@@ -194,7 +194,9 @@ jobs:
 
   shell-tests:
     name: Shell Tests
-    runs-on: ubuntu-latest
+    # Ubuntu 26.04's uutils mkdir can report multiple winners for one lock.
+    # Keep the concurrency tests on the LTS image with GNU coreutils.
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       actions: read
