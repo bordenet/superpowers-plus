@@ -11,7 +11,10 @@ setup() {
     mkdir -p "$SANDBOX/tools" "$BATS_TEST_TMPDIR/bin"
     export INSTALL_HOOKS_FIXTURE_TOKEN_DIR="$BATS_TEST_TMPDIR/review-tokens"
     export INSTALL_HOOKS_REAL_MKDIR
-    INSTALL_HOOKS_REAL_MKDIR="$(type -P mkdir)"
+    INSTALL_HOOKS_REAL_MKDIR=$(type -P mkdir) || return 1
+    if [[ "$INSTALL_HOOKS_REAL_MKDIR" != /* ]]; then
+        INSTALL_HOOKS_REAL_MKDIR="$PWD/$INSTALL_HOOKS_REAL_MKDIR"
+    fi
     cat > "$BATS_TEST_TMPDIR/bin/mkdir" <<'EOF'
 #!/usr/bin/env bash
 if [[ $# -eq 2 && $1 == -p && $2 == "$HOME/.codex/review-tokens" ]]; then
