@@ -178,6 +178,10 @@ fi
 # (tools/, setup/, lib/) will break sourcing or execution.
 # Use grep -rl (not -lq — -q suppresses -l output, breaking the pipeline).
 if [ -n "$(find "$SCRIPT_DIR" -name '*.sh' -exec grep -rl $'\r' {} + 2>/dev/null | head -1)" ]; then
+    if [[ "${_SPP_CRLF_RESTART:-}" == 1 ]]; then
+        echo "ERROR: Installer scripts still contain carriage returns after repair." >&2
+        exit 1
+    fi
     # Cross-platform CRLF strip using explicit temp rewrites to avoid stray in-place temp files.
     find "$SCRIPT_DIR" -name "*.sh" -print0 | while IFS= read -r -d '' f; do
         # GNU -c first, not BSD -f: on GNU coreutils, -f means "filesystem
@@ -198,12 +202,11 @@ if [ -n "$(find "$SCRIPT_DIR" -name '*.sh' -exec grep -rl $'\r' {} + 2>/dev/null
         mv "${f}.tmp" "$f"
     done
     echo "[WARN] Fixed Windows line endings (CRLF → LF) in installer scripts."
-    echo "       Re-run: $0 $*"
-    echo ""
-    echo "       To prevent this, configure git:"
-    echo "         git config --global core.autocrlf input"
-    exit 0
+    # Reopen the repaired entry point and preserve the caller's arguments.
+    export _SPP_CRLF_RESTART=1
+    exec "$BASH" "$SCRIPT_DIR/install.sh" "$@"
 fi
+unset _SPP_CRLF_RESTART
 
 # --- Source modules in dependency order ---
 INSTALL_LIB_DIR="${SCRIPT_DIR}/lib/install"
