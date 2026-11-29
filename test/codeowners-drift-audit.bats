@@ -9,9 +9,13 @@
 # instead of ever touching a real API.
 
 SKILL_MD="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)/skills/engineering/codeowners-drift-audit/skill.md"
-BARE_PATH="/usr/bin:/bin"
 
 setup() {
+  BARE_PATH="$BATS_TEST_TMPDIR/audit-bin"
+  mkdir -p "$BARE_PATH"
+  for command in bash git grep tr sed awk sort; do
+    ln -s "$(type -P "$command")" "$BARE_PATH/$command"
+  done
   SCRIPT="$(mktemp -t codeowners-drift-audit.XXXXXX.sh)"
   awk '/^```bash$/{f=1;next} /^```$/{if(f)exit} f' "$SKILL_MD" > "$SCRIPT"
   SANDBOX="$(mktemp -d -t codeowners-drift-audit.XXXXXX)"
@@ -408,12 +412,13 @@ EOF
 }
 
 @test "running under zsh fails loudly instead of silently corrupting results" {
-  command -v zsh >/dev/null 2>&1 || skip "zsh not installed on this machine"
+  local zsh_bin
+  zsh_bin=$(type -P zsh) || skip "zsh not installed on this machine"
   mkdir -p src/apps
   printf 'apps/ @user1\n' > CODEOWNERS
   echo x > src/apps/foo.js
   git add -A && git commit -q -m init
-  PATH="$BARE_PATH" run zsh "$SCRIPT"
+  PATH="$BARE_PATH" run "$zsh_bin" "$SCRIPT"
   [ "$status" -eq 1 ]
   [[ "$output" == *"requires bash"* ]]
 }
