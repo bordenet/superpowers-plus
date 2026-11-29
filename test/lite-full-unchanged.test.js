@@ -8,8 +8,8 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-// Full source checkpoint includes the explicitly added we-done-yet skill.
-const ORACLE = 'fcdffac6de1f1a5ff9eee39e8b54ebc72564c66c';
+// The installer restart changes source only. Installed output retains its earlier checkpoint.
+const ORACLE = '3396e5278f6da45d6c762d604e4954daa9eafeba';
 
 // P1 changes metadata/CI only. Freeze both payload and installer/runtime inputs
 // to prove that Full sees no new file, changed byte, destination, or command.
