@@ -1,0 +1,17 @@
+{
+  "skill_path": "skills/productivity/we-done-yet/skill.md",
+  "must_match": [
+    "^disable-model-invocation: true$",
+    "^triggers: \\[\"/we-done-yet\"\\]$",
+    "## 1\\. Finish and verify[\\s\\S]*## 2\\. Preserve what would be lost[\\s\\S]*## 3\\. Report and ask one question"
+  ],
+  "required_phrases": [
+    "Continue independent items around blockers",
+    "Preserve approval boundaries",
+    "If everything needed is already durable, skip the write",
+    "report what could not be preserved",
+    "earlier questions and commitments may be missing",
+    "Ask only the highest-impact question",
+    "re-evaluate before asking another question"
+  ]
+}

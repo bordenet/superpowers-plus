@@ -28,33 +28,17 @@ if [ "${BASH_VERSINFO[0]}" -lt 4 ]; then
     exit 1
 fi
 
-# --- CRLF self-heal ---
-_SCRIPT_DIR_EARLY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-if [ -n "$(find "$_SCRIPT_DIR_EARLY" -maxdepth 1 -name '*.sh' -exec grep -rl $'\r' {} + 2>/dev/null | head -1)" ]; then
-    find "$_SCRIPT_DIR_EARLY" -maxdepth 1 -name "*.sh" -print0 | while IFS= read -r -d '' f; do
-        # GNU -c first, not BSD -f: on GNU coreutils, -f means "filesystem
-        # info" not "format string" like BSD -- trying BSD-style `-f FORMAT`
-        # first on GNU (this loop's own target platform: WSL/Linux) doesn't
-        # error, it silently prints a multi-line filesystem-info dump instead
-        # of an octal mode, so `mode` would be garbage and the chmod below
-        # would fail, stripping the executable bit off every CRLF-healed
-        # script. BSD cleanly rejects unrecognized -c, so GNU-first is safe
-        # on both platforms.
-        mode="$(stat -c '%a' "$f" 2>/dev/null || stat -f '%Lp' "$f" 2>/dev/null || true)"
-        tr -d '\r' < "$f" > "${f}.tmp"
-        if [[ -n "$mode" ]]; then
-            chmod "$mode" "${f}.tmp"
-        elif [[ -x "$f" ]]; then
-            chmod +x "${f}.tmp"
-        fi
-        mv "${f}.tmp" "$f"
-    done
-    exec bash "$0" "$@"
-fi
-unset _SCRIPT_DIR_EARLY
-
-# --- Configuration ---
+# --- Configuration and CRLF repair ---
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -f "$SCRIPT_DIR/lib/install/repair-crlf.py" ]] && command -v python3 >/dev/null 2>&1; then
+    _crlf_repairs="$(cd "$SCRIPT_DIR" && python3 lib/install/repair-crlf.py --top-level)"
+    if [[ "$_crlf_repairs" != 0 ]]; then
+        export _SPP_CRLF_RESTART=1
+        exec "$BASH" "$SCRIPT_DIR/uninstall.sh" "$@"
+    fi
+fi
+unset _crlf_repairs _SPP_CRLF_RESTART
+
 CODEX_DIR="${HOME}/.codex"
 ENV_FILE="${CODEX_DIR}/.env"
 SKILLS_DIR="${CODEX_DIR}/skills"

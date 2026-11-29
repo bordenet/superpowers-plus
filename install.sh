@@ -170,40 +170,15 @@ if ! [[ -t 0 ]]; then
     YES=true
 fi
 
-# --- CRLF self-heal (WSL + Windows git clone with core.autocrlf=true) ---
-# If this script or its modules have Windows line endings, bash will fail with
-# cryptic errors like "syntax error near unexpected token `$'\r'". Fix them
-# before sourcing anything.
-# Recursively check ALL .sh files in the repo — a CRLF module anywhere
-# (tools/, setup/, lib/) will break sourcing or execution.
-# Use grep -rl (not -lq — -q suppresses -l output, breaking the pipeline).
-if [ -n "$(find "$SCRIPT_DIR" -name '*.sh' -exec grep -rl $'\r' {} + 2>/dev/null | head -1)" ]; then
-    # Cross-platform CRLF strip using explicit temp rewrites to avoid stray in-place temp files.
-    find "$SCRIPT_DIR" -name "*.sh" -print0 | while IFS= read -r -d '' f; do
-        # GNU -c first, not BSD -f: on GNU coreutils, -f means "filesystem
-        # info" not "format string" like BSD -- trying BSD-style `-f FORMAT`
-        # first on GNU (this loop's own target platform: WSL/Linux) doesn't
-        # error, it silently prints a multi-line filesystem-info dump instead
-        # of an octal mode, so `mode` would be garbage and the chmod below
-        # would fail, stripping the executable bit off every CRLF-healed
-        # script. BSD cleanly rejects unrecognized -c, so GNU-first is safe
-        # on both platforms.
-        mode="$(stat -c '%a' "$f" 2>/dev/null || stat -f '%Lp' "$f" 2>/dev/null || true)"
-        tr -d '\r' < "$f" > "${f}.tmp"
-        if [[ -n "$mode" ]]; then
-            chmod "$mode" "${f}.tmp"
-        elif [[ -x "$f" ]]; then
-            chmod +x "${f}.tmp"
-        fi
-        mv "${f}.tmp" "$f"
-    done
+# Inspect and repair bytes before sourcing any modules. Git Bash's text tools
+# can disagree about carriage returns.
+_crlf_repairs="$(cd "$SCRIPT_DIR" && python3 lib/install/repair-crlf.py)"
+if [[ "$_crlf_repairs" != 0 ]]; then
     echo "[WARN] Fixed Windows line endings (CRLF → LF) in installer scripts."
-    echo "       Re-run: $0 $*"
-    echo ""
-    echo "       To prevent this, configure git:"
-    echo "         git config --global core.autocrlf input"
-    exit 0
+    export _SPP_CRLF_RESTART=1
+    exec "$BASH" "$SCRIPT_DIR/install.sh" "$@"
 fi
+unset _crlf_repairs _SPP_CRLF_RESTART
 
 # --- Source modules in dependency order ---
 INSTALL_LIB_DIR="${SCRIPT_DIR}/lib/install"
