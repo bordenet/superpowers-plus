@@ -55,6 +55,7 @@ jobs:
           git config --global user.name "CI Runner"
 
       - name: install.ps1 (Git Bash bootstrap + install.sh)
+        id: install
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -NoPrereqInstall
 
@@ -124,20 +125,25 @@ jobs:
           # -Force must not run git clean -fd in the managed checkout.
           test -e "$sentinel"
 
-      # Advisory until the suite is ported to Git Bash; failures are reported, not blocking.
-      - name: Bats under Git Bash (advisory)
-        continue-on-error: true
+      # Linux CI runs the full Bats suite, including POSIX-only fixtures.
+      - name: Installer regressions under Git Bash
+        timeout-minutes: 8
         shell: bash
         run: |
           npm install -g bats
           export PATH="$HOME/.local/bin:$PATH" PYTHONUTF8=1
-          bats test/
+          bats test/install-crlf.bats test/install-hooks.bats test/install-patterns-merge.bats
 
       - name: install.ps1 -Uninstall
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         shell: powershell
         run: |
+          $userScript = "$HOME\.local\bin\sp-ci-user-owned"
+          Set-Content -LiteralPath $userScript -Encoding Ascii -Value '# user-owned script'
           powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -Uninstall
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (Test-Path "$HOME\.local\bin\python3") { throw 'python3 shim not removed' }
           if (Test-Path "$HOME\.local\bin\python3.cmd") { throw 'python3.cmd shim not removed' }
-          if (@(Get-ChildItem "$HOME\.local\bin\sp-*" -ErrorAction SilentlyContinue).Count -ne 0) { throw 'sp-* wrappers not removed' }
+          if ((Get-Content -LiteralPath $userScript -Raw).TrimEnd() -ne '# user-owned script') { throw 'user-owned sp-* script changed' }
+          $remaining = @(Get-ChildItem "$HOME\.local\bin\sp-*" -ErrorAction SilentlyContinue | Where-Object { $_.FullName -ne $userScript })
+          if ($remaining.Count -ne 0) { throw 'installer sp-* wrappers not removed' }
