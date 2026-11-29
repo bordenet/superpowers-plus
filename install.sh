@@ -171,40 +171,8 @@ if ! [[ -t 0 ]]; then
 fi
 
 # Inspect and repair bytes before sourcing any modules. Git Bash's text tools
-# can disagree about carriage returns. Only rewrite actual CRLF in shell files.
-_crlf_repairs="$(
-    cd "$SCRIPT_DIR" && python3 - <<'PYTHON'
-import os
-import tempfile
-from pathlib import Path
-
-repaired = 0
-restarted = os.environ.get("_SPP_CRLF_RESTART") == "1"
-for directory, subdirs, files in os.walk("."):
-    subdirs[:] = [name for name in subdirs if name not in {".git", "node_modules"}]
-    for name in files:
-        path = Path(directory, name)
-        if path.suffix != ".sh" or path.is_symlink() or not path.is_file():
-            continue
-        original = path.read_bytes()
-        normalized = original.replace(b"\r\n", b"\n")
-        if normalized == original:
-            continue
-        if restarted:
-            raise SystemExit(f"ERROR: CRLF remains after installer restart: {path}")
-        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as output:
-            temporary = Path(output.name)
-            try:
-                output.write(normalized)
-                output.close()
-                temporary.chmod(path.stat().st_mode)
-                temporary.replace(path)
-            finally:
-                temporary.unlink(missing_ok=True)
-        repaired += 1
-print(repaired, end="")
-PYTHON
-)"
+# can disagree about carriage returns.
+_crlf_repairs="$(cd "$SCRIPT_DIR" && python3 lib/install/repair-crlf.py)"
 if [[ "$_crlf_repairs" != 0 ]]; then
     echo "[WARN] Fixed Windows line endings (CRLF → LF) in installer scripts."
     export _SPP_CRLF_RESTART=1
