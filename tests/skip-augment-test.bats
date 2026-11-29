@@ -14,6 +14,10 @@
 REPO_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)"
 INSTALLER="$REPO_ROOT/install.sh"
 
+setup() {
+    unset SKIP_AUGMENT
+}
+
 @test "--help documents --skip-augment with all four target paths" {
     run bash "$INSTALLER" --help
     [ "$status" -eq 0 ]

@@ -397,20 +397,18 @@ m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
         assert.strictEqual(f.count(), 3, 'commit identity alone does not invalidate the staged input');
     });
     await test('identical linked worktree uses the common-dir receipt', () => {
-        // Git records executable bits, but receipts bind to the full file mode.
-        // Create the fixture and linked checkout with the same standard modes.
-        const previousMask = process.umask(0o022);
-        try {
-            const f = fixture(); passed(f.run());
-            const sibling = path.join(f.area, 'linked worktree');
-            f.git(['worktree', 'add', '--detach', sibling, 'HEAD']);
-            passed(spawnSync('bash', [path.join(sibling, 'tools/test-all.sh'), '--fast'], {
-                cwd: sibling, env: f.env, encoding: 'utf8', timeout: 15000,
-            }));
-            assert.strictEqual(f.count(), 1);
-        } finally {
-            process.umask(previousMask);
+        const f = fixture(); passed(f.run());
+        const sibling = path.join(f.area, 'linked worktree');
+        f.git(['worktree', 'add', '--detach', sibling, 'HEAD']);
+        // Git preserves the executable bit, while receipts compare full file modes.
+        for (const file of f.git(['ls-files', '-z']).split('\0').filter(Boolean)) {
+            const mode = fs.statSync(path.join(f.root, file)).mode & 0o777;
+            fs.chmodSync(path.join(sibling, file), mode);
         }
+        passed(spawnSync('bash', [path.join(sibling, 'tools/test-all.sh'), '--fast'], {
+            cwd: sibling, env: f.env, encoding: 'utf8', timeout: 15000,
+        }));
+        assert.strictEqual(f.count(), 1);
     });
     await test('new inputs, executable bits, symlink targets and ignored dependencies invalidate', () => {
         const f = fixture(); passed(f.run());
