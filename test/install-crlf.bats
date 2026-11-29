@@ -34,3 +34,18 @@ REPO_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)"
     [[ "$output" != *"Fixed Windows line endings"* ]]
     cmp "$source_dir/original" "$source_dir/example.sh"
 }
+
+@test "one uninstaller invocation repairs CRLF and processes its original arguments" {
+    source_dir="$BATS_TEST_TMPDIR/uninstall with spaces"
+    mkdir -p "$source_dir/lib"
+    cp "$REPO_ROOT/uninstall.sh" "$source_dir/"
+    cp -R "$REPO_ROOT/lib/install" "$source_dir/lib/"
+    printf '# Windows line ending\r\n# embedded\rreturn\n' > "$source_dir/example.sh"
+
+    run bash "$source_dir/uninstall.sh" --version
+
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"uninstall.sh version "* ]]
+    printf '# Windows line ending\n# embedded\rreturn\n' > "$source_dir/expected"
+    cmp "$source_dir/expected" "$source_dir/example.sh"
+}
