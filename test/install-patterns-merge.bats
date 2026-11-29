@@ -53,11 +53,11 @@ assert_no_missing_patterns() {
 
 @test "install-patterns: identical destination is left byte-identical (idempotent)" {
     cp "$TEMPLATE" "$DEST"
-    local before
-    before="$(shasum < "$DEST")"
+    local before="$BATS_TEST_TMPDIR/patterns-before"
+    cp "$DEST" "$before"
     run_installer
     [ "$status" -eq 0 ]
-    [ "$(shasum < "$DEST")" = "$before" ]
+    cmp "$before" "$DEST"
 }
 
 @test "install-patterns: stale destination gains every missing template pattern" {
@@ -109,11 +109,11 @@ STALE
     # Same active patterns, different comments -- nothing is missing, so the
     # installer must not churn the file or spawn a backup.
     { echo "# a locally reworded header comment"; active "$TEMPLATE"; } > "$DEST"
-    local before
-    before="$(shasum < "$DEST")"
+    local before="$BATS_TEST_TMPDIR/patterns-before"
+    cp "$DEST" "$before"
     run_installer
     [ "$status" -eq 0 ]
-    [ "$(shasum < "$DEST")" = "$before" ]
+    cmp "$before" "$DEST"
     [ -z "$(find "$DEST_DIR" -maxdepth 1 -name 'red-autonomy-patterns.txt.bak-*')" ]
 }
 
