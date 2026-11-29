@@ -397,13 +397,20 @@ m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
         assert.strictEqual(f.count(), 3, 'commit identity alone does not invalidate the staged input');
     });
     await test('identical linked worktree uses the common-dir receipt', () => {
-        const f = fixture(); passed(f.run());
-        const sibling = path.join(f.area, 'linked worktree');
-        f.git(['worktree', 'add', '--detach', sibling, 'HEAD']);
-        passed(spawnSync('bash', [path.join(sibling, 'tools/test-all.sh'), '--fast'], {
-            cwd: sibling, env: f.env, encoding: 'utf8', timeout: 15000,
-        }));
-        assert.strictEqual(f.count(), 1);
+        // Git records executable bits, but receipts bind to the full file mode.
+        // Create the fixture and linked checkout with the same standard modes.
+        const previousMask = process.umask(0o022);
+        try {
+            const f = fixture(); passed(f.run());
+            const sibling = path.join(f.area, 'linked worktree');
+            f.git(['worktree', 'add', '--detach', sibling, 'HEAD']);
+            passed(spawnSync('bash', [path.join(sibling, 'tools/test-all.sh'), '--fast'], {
+                cwd: sibling, env: f.env, encoding: 'utf8', timeout: 15000,
+            }));
+            assert.strictEqual(f.count(), 1);
+        } finally {
+            process.umask(previousMask);
+        }
     });
     await test('new inputs, executable bits, symlink targets and ignored dependencies invalidate', () => {
         const f = fixture(); passed(f.run());
