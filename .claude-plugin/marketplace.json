@@ -1,6 +1,6 @@
 {
   "name": "superpowers-plus-marketplace",
-  "description": "Marketplace for superpowers-plus: AI slop detection/elimination plus 125 skills across engineering, wiki, issue tracking, security, and productivity",
+  "description": "Marketplace for superpowers-plus: AI slop detection/elimination plus 126 skills across engineering, wiki, issue tracking, security, and productivity",
   "owner": {
     "name": "Matt Bordenet",
     "email": "bordenet@users.noreply.github.com"
@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "superpowers-plus",
-      "description": "AI slop detection (300+ patterns, 0-100 scoring) and elimination (GVR loop) plus 125 skills for engineering gates, wiki, issue tracking, security audits, and productivity orchestration.",
+      "description": "AI slop detection (300+ patterns, 0-100 scoring) and elimination (GVR loop) plus 126 skills for engineering gates, wiki, issue tracking, security audits, and productivity orchestration.",
       "version": "5.3.0",
       "source": "./"
     }
