@@ -8,9 +8,8 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-// The native Windows installer changed four source inputs. Installed output
-// is still checked against the earlier Full oracle by lite-full-installed.
-const ORACLE = 'a5875bf634ed15498e027269df9c0860f7e9e04c';
+// Full source checkpoint includes the explicitly added we-done-yet skill.
+const ORACLE = 'fcdffac6de1f1a5ff9eee39e8b54ebc72564c66c';
 
 // P1 changes metadata/CI only. Freeze both payload and installer/runtime inputs
 // to prove that Full sees no new file, changed byte, destination, or command.

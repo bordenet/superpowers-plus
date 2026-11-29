@@ -2,7 +2,7 @@
 
 Complete list of skills in superpowers-plus. Auto-trigger skills fire based on context; explicit skills are invoked manually.
 
-<!-- SKILL-COUNT: 125 -->
+<!-- SKILL-COUNT: 126 -->
 <!-- Generated from skills/ directory. Update when adding or removing skills. -->
 
 ## Engineering (56)
@@ -66,7 +66,7 @@ Complete list of skills in superpowers-plus. Auto-trigger skills fire based on c
 | `using-superpowers` | Use when starting any conversation — establishes how to find and use skills. |
 | `verification-before-completion` | Evidence before assertions. Runs verification commands before claiming done. |
 
-## Productivity (26)
+## Productivity (27)
 
 | Skill | Description |
 |-------|-------------|
@@ -96,6 +96,7 @@ Complete list of skills in superpowers-plus. Auto-trigger skills fire based on c
 | `todo-guardian` | Auto-extracts TODOs from outputs, detects stale items, blocks completion if open TODOs exist. |
 | `todo-management` | Task capture, tracking, triage, history queries, multi-step plan execution. |
 | `update-superpowers` | Updates superpowers-plus to latest, reruns install cascade, verifies with doctor. |
+| `we-done-yet` | Manual session closeout. Finishes and verifies pending work, preserves resumable state, and asks blocking questions one at a time. |
 
 ## Writing (10)
 
