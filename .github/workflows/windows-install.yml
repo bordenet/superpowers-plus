@@ -66,6 +66,8 @@ jobs:
           test -n "$(ls -A "$HOME/.claude/skills")"
           test -n "$(ls -A "$HOME/.codex/skills")"
           test -n "$(ls -A "$HOME/.agents/skills")"
+          test -d "$HOME/.claude/skills/we-done-yet"
+          test -d "$HOME/.codex/skills/we-done-yet"
           test -x "$HOME/.claude/hooks/pre-tool-use-red-autonomy.sh"
           "$HOME/.local/bin/python3" -c 'import sys; assert sys.version_info >= (3, 8)'
           [ "$(powershell -NoProfile -Command "[Environment]::GetEnvironmentVariable('PYTHONUTF8','User')" | tr -d '\r')" = "1" ]
@@ -136,6 +138,7 @@ jobs:
 
       - name: install.ps1 -Uninstall
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        timeout-minutes: 8
         shell: powershell
         run: |
           $userScript = "$HOME\.local\bin\sp-ci-user-owned"
@@ -144,6 +147,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (Test-Path "$HOME\.local\bin\python3") { throw 'python3 shim not removed' }
           if (Test-Path "$HOME\.local\bin\python3.cmd") { throw 'python3.cmd shim not removed' }
+          foreach ($installed in @("$HOME\.claude\skills\we-done-yet", "$HOME\.codex\skills\we-done-yet", "$HOME\.claude\hooks\pre-tool-use-red-autonomy.sh")) {
+            if (Test-Path -LiteralPath $installed) { throw "installed artifact not removed: $installed" }
+          }
           if ((Get-Content -LiteralPath $userScript -Raw).TrimEnd() -ne '# user-owned script') { throw 'user-owned sp-* script changed' }
           $remaining = @(Get-ChildItem "$HOME\.local\bin\sp-*" -ErrorAction SilentlyContinue | Where-Object { $_.FullName -ne $userScript })
           if ($remaining.Count -ne 0) { throw 'installer sp-* wrappers not removed' }
