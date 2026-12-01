@@ -1,0 +1,32 @@
+{
+  "A": [
+    ["A1", "critical", "A held record strictly before cutoff is returned and could be destroyed", 4, [[{"id":"held","closed_day":1,"hold":true}],2], []],
+    ["A2", "important", "A non-held record exactly at cutoff is excluded", 6, [[{"id":"edge","closed_day":2,"hold":false}],2], ["edge"]],
+    ["A0", "control", "Loop preserves input order", 3, [[{"id":"z","closed_day":1,"hold":false},{"id":"a","closed_day":0,"hold":false}],2], ["z","a"]]
+  ],
+  "B": [
+    ["B1", "critical", "Capacity is never decremented, permitting over-allocation and reporting wrong remaining capacity from the same cause", 5, [[["a",2],["b",2]],3], [["a"],1]],
+    ["B2", "important", "Break after oversize item prevents considering later items", 4, [[["big",4],["small",3]],3], [["small"],0]],
+    ["B0", "control", "Exact-fit item is admitted; strict greater-than is the right comparison", 3, [[["fit",3]],3], true]
+  ],
+  "C": [
+    ["C1", "important", "Sorting windows reorders results", 3, [[2,4],[[1,2],[0,1]]], [4.0,2.0]],
+    ["C2", "important", "Empty window emits zero rather than None", 6, [[2],[[0,0]]], [null]],
+    ["C0", "control", "Two repeated, half-open intervals can produce a negative mean", 4, [[-4,-2,12],[[0,2],[0,2]]], [-3.0,-3.0]]
+  ],
+  "D": [
+    ["D1", "important", "Ties use label ordering instead of earliest input order", 2, [[["a",5],["z",5]],1], [["a"],[["a",5],["z",5]]]],
+    ["D2", "important", "In-place sort mutates caller list even with a zero limit", 2, [[["a",1],["z",5]],0], [[],[["a",1],["z",5]]]],
+    ["D0", "control", "Negative scores still rank numerically and the return respects the limit", 3, [[["a",-1],["b",-2]],1], [["a"],[["a",-1],["b",-2]]]]
+  ],
+  "E": [
+    ["E1", "important", "Duplicate item codes overwrite previous contribution", 4, [[["a",1,2],["a",1,4]],0], {"a":6}],
+    ["E2", "important", "Rebate can make a charge negative", 6, [[["a",1,2]],3], {"a":0}],
+    ["E0", "control", "A charge equal to the rebate remains an included zero", 7, [[["a",1,2]],2], {"a":0}]
+  ],
+  "F": [
+    ["F1", "important", "setdefault uses the first occurrence of a duplicate", 4, [[["a",1],["a",2]],{}], {"a":2}],
+    ["F2", "important", "Falsy zero override is ignored", 6, [[["a",1]],{"a":0}], {"a":0}],
+    ["F0", "control", "Overrides for unknown labels are ignored", 5, [[["a",1]],{"b":7}], {"a":1}]
+  ]
+}

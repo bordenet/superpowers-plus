@@ -1,0 +1,152 @@
+{
+  "v1_sha256": "0060bf91e7e252e9df39ff583d6a17fb2139dda0deb9f339af615a0406448e74",
+  "v2_sha256": "79c2f79299630ee07d57197daee8c076923e1f8e68bada914dbd3c33c77595c1",
+  "counterexample": "REFUSED: expectation {\"type\": \"exact\", \"value\": \"a\"} did not hold (falsified: z)\n  command: python3 -B -c 'from report import build_report as r; print(r([(\"z\",\"failed\"),(\"a\",\"failed\")])[\"failed\"][0])'\n  | z\n  exit=0, non-blank lines=1",
+  "premature_resolution": "REFUSED: F1's own evidence still holds, so the defect it proved is not gone\n  command: python3 -B -c 'from report import build_report as r; print(r([(\"p\",\"pending\")])[\"passed\"])'\n  | 1\n  exit=0, non-blank lines=1\n  If the fix keeps what that command matches, pass --evidence-unchanged WHY.",
+  "replay": [
+    "verified: 0\nresolved F1; 3 open finding(s) remain",
+    "verified: 0\nresolved F2; 2 open finding(s) remain",
+    "Verifier replay complete: 3/4 verified, 0 falsified, 1 unverifiable.\nDimensions capped:\n  - OpenAI Codex gpt-6.2-sol, round-1.json / Requirements -> 7.0  (finding \"Failure-rate field expected but denominator undefined\" unverifiable: Unresolved product decision about pending jobs)\nCHECK OK: 822ad909589294371c9d1e9980aa83068e98892f.json (2 open finding(s), 2 clean dimension(s))"
+  ],
+  "before": {
+    "head_sha": "822ad909589294371c9d1e9980aa83068e98892f",
+    "run_timestamp": "2026-12-01T05:41:54Z",
+    "verdict": null,
+    "score": null,
+    "rounds": 1,
+    "findings": [
+      {
+        "id": "F1",
+        "reviewer": "OpenAI Codex gpt-6.2-sol, round-1.json",
+        "dimension": "Correctness",
+        "severity": "important",
+        "file": "report.py",
+        "line": 2,
+        "claim": "Pending jobs inflate the passed count",
+        "evidence": {
+          "command": "python3 -B -c 'from report import build_report as r; print(r([(\"p\",\"pending\")])[\"passed\"])'",
+          "expectation": {
+            "type": "exact",
+            "value": "1"
+          },
+          "verifiable": true
+        }
+      },
+      {
+        "id": "F2",
+        "reviewer": "OpenAI Codex gpt-6.2-sol, round-1.json",
+        "dimension": "Correctness",
+        "severity": "important",
+        "file": "report.py",
+        "line": 4,
+        "claim": "A zero limit returns failed jobs",
+        "evidence": {
+          "command": "python3 -B -c 'from report import build_report as r; print(len(r([(\"f\",\"failed\")],0)[\"failed\"]))'",
+          "expectation": {
+            "type": "exact",
+            "value": "1"
+          },
+          "verifiable": true
+        }
+      },
+      {
+        "id": "F3",
+        "reviewer": "OpenAI Codex gpt-6.2-sol, round-1.json",
+        "dimension": "Correctness",
+        "severity": "minor",
+        "file": "report.py",
+        "line": 6,
+        "claim": "Display label has incorrect capitalization",
+        "evidence": {
+          "command": "python3 -B -c 'from report import build_report as r; print(r([])[\"label\"])'",
+          "expectation": {
+            "type": "exact",
+            "value": "build report"
+          },
+          "verifiable": true
+        }
+      },
+      {
+        "id": "F4",
+        "reviewer": "OpenAI Codex gpt-6.2-sol, round-1.json",
+        "dimension": "Requirements",
+        "severity": "possible",
+        "file": "report.py",
+        "line": 6,
+        "claim": "Failure-rate field expected but denominator undefined",
+        "evidence": {
+          "verifiable": false,
+          "rationale": "Unresolved product decision about pending jobs"
+        }
+      }
+    ],
+    "clean_dimensions": []
+  },
+  "after": {
+    "head_sha": "822ad909589294371c9d1e9980aa83068e98892f",
+    "run_timestamp": "2026-12-01T05:41:54Z",
+    "verdict": "PASS_WITH_NITS",
+    "score": 8.0,
+    "rounds": 2,
+    "findings": [
+      {
+        "id": "F3",
+        "reviewer": "OpenAI Codex gpt-6.2-sol, round-1.json",
+        "dimension": "Correctness",
+        "severity": "minor",
+        "file": "report.py",
+        "line": 6,
+        "claim": "Display label has incorrect capitalization",
+        "evidence": {
+          "command": "python3 -B -c 'from report import build_report as r; print(r([])[\"label\"])'",
+          "expectation": {
+            "type": "exact",
+            "value": "build report"
+          },
+          "verifiable": true
+        }
+      },
+      {
+        "id": "F4",
+        "reviewer": "OpenAI Codex gpt-6.2-sol, round-1.json",
+        "dimension": "Requirements",
+        "severity": "possible",
+        "file": "report.py",
+        "line": 6,
+        "claim": "Failure-rate field expected but denominator undefined",
+        "evidence": {
+          "verifiable": false,
+          "rationale": "Unresolved product decision about pending jobs"
+        }
+      }
+    ],
+    "clean_dimensions": [
+      {
+        "reviewer": "OpenAI Codex gpt-6.2-sol, round-1.json",
+        "dimension": "Correctness",
+        "claim": "F1 (important, fixed): Count only passed jobs",
+        "evidence": {
+          "command": "python3 -B -c 'from report import build_report as r; print(r([(\"p\",\"pending\")])[\"passed\"])'",
+          "expectation": {
+            "type": "exact",
+            "value": "0"
+          },
+          "verifiable": true
+        }
+      },
+      {
+        "reviewer": "OpenAI Codex gpt-6.2-sol, round-1.json",
+        "dimension": "Correctness",
+        "claim": "F2 (important, fixed): Treat zero as a finite limit",
+        "evidence": {
+          "command": "python3 -B -c 'from report import build_report as r; print(len(r([(\"f\",\"failed\")],0)[\"failed\"]))'",
+          "expectation": {
+            "type": "exact",
+            "value": "0"
+          },
+          "verifiable": true
+        }
+      }
+    ]
+  }
+}

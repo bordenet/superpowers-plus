@@ -1,0 +1,682 @@
+{
+  "attempts_by_family": {
+    "claude": 24,
+    "codex": 24,
+    "ollama": 24
+  },
+  "errors": [
+    {
+      "trial": "b50268deb4e3",
+      "family": "ollama",
+      "artifact": "E",
+      "repetition": 2,
+      "condition": "blind",
+      "seed": 1534806687,
+      "prompt_sha256": "0c7ba67df557d124cc431b37ab85edc6fac4f5c68883a7da970ec3f3665c4b5a",
+      "error": "timed out",
+      "seconds": 120.095
+    },
+    {
+      "trial": "4b1d3e7604e0",
+      "family": "ollama",
+      "artifact": "D",
+      "repetition": 1,
+      "condition": "blind",
+      "seed": 452780786,
+      "prompt_sha256": "5ddc9c14f7c40c2bce3bb88cf3fd99d0c7e67a18f69b60e8f254d1aff37d02e4",
+      "error": "timed out",
+      "seconds": 120.029
+    }
+  ],
+  "unscorable": [],
+  "excluded_families": [
+    "codex"
+  ],
+  "all_clients_sensitivity": {
+    "n_pairs": 34,
+    "counts": {
+      "conventional": {
+        "reviews": 34,
+        "hits": 52,
+        "opportunities": 68,
+        "supported": 54,
+        "claims": 64,
+        "severity_correct": 43,
+        "critical": 9,
+        "critical_opportunities": 12,
+        "tokens": 340531,
+        "output_tokens": 5503,
+        "seconds": 339.5439999999999,
+        "cached_input_tokens": 200761,
+        "novel": 2
+      },
+      "blind": {
+        "reviews": 34,
+        "hits": 52,
+        "opportunities": 68,
+        "supported": 54,
+        "claims": 74,
+        "severity_correct": 44,
+        "critical": 8,
+        "critical_opportunities": 12,
+        "tokens": 335427,
+        "output_tokens": 6127,
+        "seconds": 526.4310000000002,
+        "cached_input_tokens": 168121,
+        "novel": 2
+      }
+    },
+    "rates": {
+      "conventional": {
+        "recall": 0.7647058823529411,
+        "precision": 0.84375,
+        "severity_accuracy": 0.8269230769230769,
+        "critical_detection": 0.75
+      },
+      "blind": {
+        "recall": 0.7647058823529411,
+        "precision": 0.7297297297297297,
+        "severity_accuracy": 0.8461538461538461,
+        "critical_detection": 0.6666666666666666
+      }
+    },
+    "effects": {
+      "recall": 0.0,
+      "precision": -0.11402027027027029,
+      "severity_accuracy": 0.019230769230769273,
+      "critical_detection": -0.08333333333333337,
+      "token_ratio": 0.9850116435801733,
+      "time_ratio": 1.5504058384185857
+    }
+  },
+  "overall": {
+    "n_pairs": 22,
+    "counts": {
+      "conventional": {
+        "reviews": 22,
+        "hits": 28,
+        "opportunities": 44,
+        "supported": 28,
+        "claims": 38,
+        "severity_correct": 20,
+        "critical": 5,
+        "critical_opportunities": 8,
+        "tokens": 25082,
+        "output_tokens": 3474,
+        "seconds": 224.04699999999994,
+        "cached_input_tokens": 7993
+      },
+      "blind": {
+        "reviews": 22,
+        "hits": 28,
+        "opportunities": 44,
+        "supported": 28,
+        "claims": 48,
+        "severity_correct": 21,
+        "critical": 4,
+        "critical_opportunities": 8,
+        "tokens": 24482,
+        "output_tokens": 4062,
+        "seconds": 409.39000000000004,
+        "cached_input_tokens": 7609
+      }
+    },
+    "rates": {
+      "conventional": {
+        "recall": 0.6363636363636364,
+        "precision": 0.7368421052631579,
+        "severity_accuracy": 0.7142857142857143,
+        "critical_detection": 0.625
+      },
+      "blind": {
+        "recall": 0.6363636363636364,
+        "precision": 0.5833333333333334,
+        "severity_accuracy": 0.75,
+        "critical_detection": 0.5
+      }
+    },
+    "effects": {
+      "recall": 0.0,
+      "precision": -0.15350877192982448,
+      "severity_accuracy": 0.0357142857142857,
+      "critical_detection": -0.125,
+      "token_ratio": 0.9760784626425325,
+      "time_ratio": 1.8272505322543937
+    }
+  },
+  "by_artifact": {
+    "A": {
+      "n_pairs": 4,
+      "counts": {
+        "conventional": {
+          "reviews": 4,
+          "hits": 4,
+          "opportunities": 8,
+          "supported": 4,
+          "claims": 7,
+          "severity_correct": 4,
+          "critical": 2,
+          "critical_opportunities": 4,
+          "tokens": 4400,
+          "output_tokens": 590,
+          "seconds": 40.691,
+          "cached_input_tokens": 1338
+        },
+        "blind": {
+          "reviews": 4,
+          "hits": 4,
+          "opportunities": 8,
+          "supported": 4,
+          "claims": 8,
+          "severity_correct": 4,
+          "critical": 2,
+          "critical_opportunities": 4,
+          "tokens": 4225,
+          "output_tokens": 627,
+          "seconds": 57.177,
+          "cached_input_tokens": 1274
+        }
+      },
+      "rates": {
+        "conventional": {
+          "recall": 0.5,
+          "precision": 0.5714285714285714,
+          "severity_accuracy": 1.0,
+          "critical_detection": 0.5
+        },
+        "blind": {
+          "recall": 0.5,
+          "precision": 0.5,
+          "severity_accuracy": 1.0,
+          "critical_detection": 0.5
+        }
+      },
+      "effects": {
+        "recall": 0.0,
+        "precision": -0.0714285714285714,
+        "severity_accuracy": 0.0,
+        "critical_detection": 0.0,
+        "token_ratio": 0.9602272727272727,
+        "time_ratio": 1.4051510161952274
+      }
+    },
+    "B": {
+      "n_pairs": 4,
+      "counts": {
+        "conventional": {
+          "reviews": 4,
+          "hits": 5,
+          "opportunities": 8,
+          "supported": 5,
+          "claims": 7,
+          "severity_correct": 3,
+          "critical": 3,
+          "critical_opportunities": 4,
+          "tokens": 4596,
+          "output_tokens": 814,
+          "cached_input_tokens": 1337,
+          "seconds": 61.769999999999996
+        },
+        "blind": {
+          "reviews": 4,
+          "hits": 4,
+          "opportunities": 8,
+          "supported": 4,
+          "claims": 6,
+          "severity_correct": 2,
+          "critical": 2,
+          "critical_opportunities": 4,
+          "tokens": 4145,
+          "output_tokens": 575,
+          "cached_input_tokens": 1273,
+          "seconds": 57.007999999999996
+        }
+      },
+      "rates": {
+        "conventional": {
+          "recall": 0.625,
+          "precision": 0.7142857142857143,
+          "severity_accuracy": 0.6,
+          "critical_detection": 0.75
+        },
+        "blind": {
+          "recall": 0.5,
+          "precision": 0.6666666666666666,
+          "severity_accuracy": 0.5,
+          "critical_detection": 0.5
+        }
+      },
+      "effects": {
+        "recall": -0.125,
+        "precision": -0.04761904761904767,
+        "severity_accuracy": -0.09999999999999998,
+        "critical_detection": -0.25,
+        "token_ratio": 0.9018711923411662,
+        "time_ratio": 0.9229075603043548
+      }
+    },
+    "C": {
+      "n_pairs": 4,
+      "counts": {
+        "conventional": {
+          "reviews": 4,
+          "hits": 6,
+          "opportunities": 8,
+          "supported": 6,
+          "claims": 6,
+          "severity_correct": 4,
+          "tokens": 4332,
+          "output_tokens": 454,
+          "cached_input_tokens": 1356,
+          "seconds": 33.571999999999996
+        },
+        "blind": {
+          "reviews": 4,
+          "hits": 5,
+          "opportunities": 8,
+          "supported": 5,
+          "claims": 7,
+          "severity_correct": 4,
+          "tokens": 4178,
+          "output_tokens": 512,
+          "cached_input_tokens": 1292,
+          "seconds": 44.985
+        }
+      },
+      "rates": {
+        "conventional": {
+          "recall": 0.75,
+          "precision": 1.0,
+          "severity_accuracy": 0.6666666666666666,
+          "critical_detection": null
+        },
+        "blind": {
+          "recall": 0.625,
+          "precision": 0.7142857142857143,
+          "severity_accuracy": 0.8,
+          "critical_detection": null
+        }
+      },
+      "effects": {
+        "recall": -0.125,
+        "precision": -0.2857142857142857,
+        "severity_accuracy": 0.13333333333333341,
+        "token_ratio": 0.9644506001846722,
+        "time_ratio": 1.3399559156439893
+      }
+    },
+    "D": {
+      "n_pairs": 3,
+      "counts": {
+        "conventional": {
+          "reviews": 3,
+          "hits": 5,
+          "opportunities": 6,
+          "supported": 5,
+          "claims": 5,
+          "severity_correct": 5,
+          "tokens": 3590,
+          "output_tokens": 446,
+          "seconds": 25.987000000000002,
+          "cached_input_tokens": 1304
+        },
+        "blind": {
+          "reviews": 3,
+          "hits": 5,
+          "opportunities": 6,
+          "supported": 5,
+          "claims": 5,
+          "severity_correct": 5,
+          "tokens": 3661,
+          "output_tokens": 687,
+          "seconds": 49.558,
+          "cached_input_tokens": 1240
+        }
+      },
+      "rates": {
+        "conventional": {
+          "recall": 0.8333333333333334,
+          "precision": 1.0,
+          "severity_accuracy": 1.0,
+          "critical_detection": null
+        },
+        "blind": {
+          "recall": 0.8333333333333334,
+          "precision": 1.0,
+          "severity_accuracy": 1.0,
+          "critical_detection": null
+        }
+      },
+      "effects": {
+        "recall": 0.0,
+        "precision": 0.0,
+        "severity_accuracy": 0.0,
+        "token_ratio": 1.0197771587743734,
+        "time_ratio": 1.907030438296071
+      }
+    },
+    "E": {
+      "n_pairs": 3,
+      "counts": {
+        "conventional": {
+          "reviews": 3,
+          "hits": 4,
+          "opportunities": 6,
+          "supported": 4,
+          "claims": 5,
+          "tokens": 3668,
+          "output_tokens": 446,
+          "cached_input_tokens": 1331,
+          "seconds": 22.806,
+          "severity_correct": 1
+        },
+        "blind": {
+          "reviews": 3,
+          "hits": 6,
+          "opportunities": 6,
+          "supported": 6,
+          "claims": 10,
+          "severity_correct": 3,
+          "tokens": 3797,
+          "output_tokens": 745,
+          "cached_input_tokens": 1267,
+          "seconds": 69.73
+        }
+      },
+      "rates": {
+        "conventional": {
+          "recall": 0.6666666666666666,
+          "precision": 0.8,
+          "severity_accuracy": 0.25,
+          "critical_detection": null
+        },
+        "blind": {
+          "recall": 1.0,
+          "precision": 0.6,
+          "severity_accuracy": 0.5,
+          "critical_detection": null
+        }
+      },
+      "effects": {
+        "recall": 0.33333333333333337,
+        "precision": -0.20000000000000007,
+        "severity_accuracy": 0.25,
+        "token_ratio": 1.0351690294438387,
+        "time_ratio": 3.057528720512146
+      }
+    },
+    "F": {
+      "n_pairs": 4,
+      "counts": {
+        "conventional": {
+          "reviews": 4,
+          "hits": 4,
+          "opportunities": 8,
+          "supported": 4,
+          "claims": 8,
+          "severity_correct": 3,
+          "tokens": 4496,
+          "output_tokens": 724,
+          "cached_input_tokens": 1327,
+          "seconds": 39.221000000000004
+        },
+        "blind": {
+          "reviews": 4,
+          "hits": 4,
+          "opportunities": 8,
+          "supported": 4,
+          "claims": 12,
+          "severity_correct": 3,
+          "tokens": 4476,
+          "output_tokens": 916,
+          "cached_input_tokens": 1263,
+          "seconds": 130.93200000000002
+        }
+      },
+      "rates": {
+        "conventional": {
+          "recall": 0.5,
+          "precision": 0.5,
+          "severity_accuracy": 0.75,
+          "critical_detection": null
+        },
+        "blind": {
+          "recall": 0.5,
+          "precision": 0.3333333333333333,
+          "severity_accuracy": 0.75,
+          "critical_detection": null
+        }
+      },
+      "effects": {
+        "recall": 0.0,
+        "precision": -0.16666666666666669,
+        "severity_accuracy": 0.0,
+        "token_ratio": 0.9955516014234875,
+        "time_ratio": 3.3383136584992736
+      }
+    }
+  },
+  "by_family": {
+    "claude": {
+      "n_pairs": 12,
+      "counts": {
+        "conventional": {
+          "reviews": 12,
+          "hits": 24,
+          "opportunities": 24,
+          "supported": 24,
+          "claims": 26,
+          "severity_correct": 19,
+          "critical": 4,
+          "critical_opportunities": 4,
+          "tokens": 18609,
+          "output_tokens": 2599,
+          "seconds": 59.476,
+          "cached_input_tokens": 7993
+        },
+        "blind": {
+          "reviews": 12,
+          "hits": 24,
+          "opportunities": 24,
+          "supported": 24,
+          "claims": 24,
+          "severity_correct": 19,
+          "critical": 4,
+          "critical_opportunities": 4,
+          "tokens": 17481,
+          "output_tokens": 2239,
+          "seconds": 60.14900000000001,
+          "cached_input_tokens": 7609
+        }
+      },
+      "rates": {
+        "conventional": {
+          "recall": 1.0,
+          "precision": 0.9230769230769231,
+          "severity_accuracy": 0.7916666666666666,
+          "critical_detection": 1.0
+        },
+        "blind": {
+          "recall": 1.0,
+          "precision": 1.0,
+          "severity_accuracy": 0.7916666666666666,
+          "critical_detection": 1.0
+        }
+      },
+      "effects": {
+        "recall": 0.0,
+        "precision": 0.07692307692307687,
+        "severity_accuracy": 0.0,
+        "critical_detection": 0.0,
+        "token_ratio": 0.9393841689505078,
+        "time_ratio": 1.011315488600444
+      }
+    },
+    "codex": {
+      "n_pairs": 12,
+      "counts": {
+        "conventional": {
+          "reviews": 12,
+          "hits": 24,
+          "opportunities": 24,
+          "supported": 26,
+          "claims": 26,
+          "severity_correct": 23,
+          "critical": 4,
+          "critical_opportunities": 4,
+          "tokens": 315449,
+          "output_tokens": 2029,
+          "cached_input_tokens": 192768,
+          "seconds": 115.497,
+          "novel": 2
+        },
+        "blind": {
+          "reviews": 12,
+          "hits": 24,
+          "opportunities": 24,
+          "supported": 26,
+          "claims": 26,
+          "severity_correct": 23,
+          "critical": 4,
+          "critical_opportunities": 4,
+          "tokens": 310945,
+          "output_tokens": 2065,
+          "cached_input_tokens": 160512,
+          "seconds": 117.041,
+          "novel": 2
+        }
+      },
+      "rates": {
+        "conventional": {
+          "recall": 1.0,
+          "precision": 1.0,
+          "severity_accuracy": 0.9583333333333334,
+          "critical_detection": 1.0
+        },
+        "blind": {
+          "recall": 1.0,
+          "precision": 1.0,
+          "severity_accuracy": 0.9583333333333334,
+          "critical_detection": 1.0
+        }
+      },
+      "effects": {
+        "recall": 0.0,
+        "precision": 0.0,
+        "severity_accuracy": 0.0,
+        "critical_detection": 0.0,
+        "token_ratio": 0.9857219392041185,
+        "time_ratio": 1.013368312596864
+      }
+    },
+    "ollama": {
+      "n_pairs": 10,
+      "counts": {
+        "conventional": {
+          "reviews": 10,
+          "opportunities": 20,
+          "claims": 12,
+          "critical_opportunities": 4,
+          "tokens": 6473,
+          "output_tokens": 875,
+          "seconds": 164.57099999999997,
+          "hits": 4,
+          "supported": 4,
+          "critical": 1,
+          "severity_correct": 1
+        },
+        "blind": {
+          "reviews": 10,
+          "opportunities": 20,
+          "claims": 24,
+          "critical_opportunities": 4,
+          "tokens": 7001,
+          "output_tokens": 1823,
+          "seconds": 349.24100000000004,
+          "hits": 4,
+          "supported": 4,
+          "severity_correct": 2
+        }
+      },
+      "rates": {
+        "conventional": {
+          "recall": 0.2,
+          "precision": 0.3333333333333333,
+          "severity_accuracy": 0.25,
+          "critical_detection": 0.25
+        },
+        "blind": {
+          "recall": 0.2,
+          "precision": 0.16666666666666666,
+          "severity_accuracy": 0.5,
+          "critical_detection": 0.0
+        }
+      },
+      "effects": {
+        "recall": 0.0,
+        "precision": -0.16666666666666666,
+        "severity_accuracy": 0.25,
+        "critical_detection": -0.25,
+        "token_ratio": 1.0815695967866523,
+        "time_ratio": 2.1221296583237637
+      }
+    }
+  },
+  "intervals": {
+    "recall": {
+      "interval": [
+        -0.08695652173913049,
+        0.125
+      ],
+      "defined_draws": 10000
+    },
+    "precision": {
+      "interval": [
+        -0.2208462332301342,
+        -0.07777777777777783
+      ],
+      "defined_draws": 10000
+    },
+    "severity_accuracy": {
+      "interval": [
+        -0.01777777777777778,
+        0.10669975186104219
+      ],
+      "defined_draws": 10000
+    },
+    "critical_detection": {
+      "interval": [
+        -0.25,
+        0.0
+      ],
+      "defined_draws": 9120
+    },
+    "token_ratio": {
+      "interval": [
+        0.9389447815067967,
+        1.0106117353308364
+      ],
+      "defined_draws": 10000
+    },
+    "time_ratio": {
+      "interval": [
+        1.1950780156922007,
+        2.748101589692344
+      ],
+      "defined_draws": 10000
+    }
+  },
+  "critical_disagreements": [
+    {
+      "pair": [
+        "B",
+        "ollama",
+        2
+      ],
+      "conventional_only": [
+        "B1"
+      ],
+      "blind_only": []
+    }
+  ]
+}

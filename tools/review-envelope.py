@@ -40,8 +40,10 @@ What each subcommand guarantees:
       first replays finding ID's own evidence and requires it to FAIL now (the
       defect it proved is gone), then runs CMD as proof of the fix. Only then
       is ID removed from findings[] and recorded as a clean dimension
-      "ID (<severity>, fixed): <claim>". When the finding's evidence cannot go
-      false (for example it greps a line the fix keeps), pass
+      "ID (<severity>, fixed): <claim>". That entry retains the full original
+      finding in original_finding. The verifier replays the entry's fix evidence.
+      When the finding's evidence cannot go false (for example it greps a line
+      the fix keeps), pass
       --evidence-unchanged WHY; the reason is recorded in the claim. An S0 or
       critical finding never takes that route, and neither does a judgment
       (--unverifiable) one: it stays open until its own evidence fails.
@@ -411,12 +413,14 @@ def cmd_resolve(args):
     text = args.claim or finding.get("claim", "")
     clean = {"reviewer": finding.get("reviewer"), "dimension": finding.get("dimension"),
              "claim": "%s (%s, fixed): %s%s" % (args.id, finding.get("severity"), text, note),
+             "original_finding": finding,
              "evidence": {"command": args.cmd, "expectation": parse_expect(args.expect),
                           "verifiable": True}}
     require_verified(clean, root)
     with locked(path):
         env = load(path)
-        open_finding(env, args.id)  # still open after the replays?
+        if open_finding(env, args.id) != finding:
+            raise Refused("%s changed during evidence replay; review the current finding" % args.id)
         env["findings"] = [f for f in env["findings"] if f.get("id") != args.id]
         env["clean_dimensions"].append(clean)
         save(path, env)
