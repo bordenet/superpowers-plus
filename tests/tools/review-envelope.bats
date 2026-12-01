@@ -85,19 +85,34 @@ env_file() { "$TOOL" path "$@"; }
   [[ "$output" == *"skill-review scale"* ]]
 }
 
-@test "resolve moves a finding into clean_dimensions" {
+@test "resolve preserves the original finding alongside replayable fix evidence" {
   "$TOOL" init --kind battery
   "$TOOL" add-finding --severity important --file notes.txt --line 2 \
     --reviewer "Defect Finder" --dimension Correctness --claim "beta is present" \
     --cmd "grep beta notes.txt" --expect "count==1"
+  cp "$(env_file)" before.json
   printf 'alpha\n' > notes.txt
   run "$TOOL" resolve F1 --cmd "grep beta notes.txt" --expect absent --claim "beta removed"
   [ "$status" -eq 0 ]
-  run python3 -c '
-import json,sys
-e=json.load(open(sys.argv[1]))
-print(len(e["findings"]), e["clean_dimensions"][0]["claim"], e["clean_dimensions"][0]["reviewer"])' "$(env_file)"
-  [ "$output" = "0 F1 (important, fixed): beta removed Defect Finder" ]
+  python3 - "$(env_file)" <<'PYTHON'
+import json
+import sys
+
+with open("before.json") as stream:
+    original = json.load(stream)["findings"][0]
+with open(sys.argv[1]) as stream:
+    envelope = json.load(stream)
+resolution = envelope["clean_dimensions"][0]
+assert not envelope["findings"]
+assert resolution["claim"] == "F1 (important, fixed): beta removed"
+assert resolution["reviewer"] == original["reviewer"]
+assert resolution["original_finding"] == original
+assert resolution["evidence"]["expectation"]["type"] == "absent"
+PYTHON
+  "$TOOL" set --verdict PASS --score 9
+  run "$TOOL" check
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"1/1 verified"* ]]
 }
 
 @test "resolve refuses when the fix is not proven" {
@@ -108,6 +123,36 @@ print(len(e["findings"]), e["clean_dimensions"][0]["claim"], e["clean_dimensions
   [ "$status" -eq 1 ]
   run python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["findings"]))' "$(env_file)"
   [ "$output" = "1" ]
+}
+
+@test "resolve refuses to archive a same-ID finding changed during replay" {
+  "$TOOL" init --kind battery
+  "$TOOL" add-finding --severity important --file notes.txt --line 2 --reviewer R \
+    --dimension D --claim beta --cmd "grep beta notes.txt" --expect "count=1"
+  printf 'alpha\n' > notes.txt
+  cat > replace-finding.py <<'PYTHON'
+import json
+from pathlib import Path
+
+path = next(Path(".cr-battery-runs").glob("*.json"))
+envelope = json.loads(path.read_text())
+envelope["findings"][0]["claim"] = "replacement"
+path.write_text(json.dumps(envelope))
+print("new behavior verified")
+PYTHON
+  run "$TOOL" resolve F1 --cmd "python3 replace-finding.py" --expect "exact=new behavior verified"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"F1 changed during evidence replay"* ]]
+  python3 - "$(env_file)" <<'PYTHON'
+import json
+import sys
+
+with open(sys.argv[1]) as stream:
+    envelope = json.load(stream)
+assert envelope["findings"][0]["id"] == "F1"
+assert envelope["findings"][0]["claim"] == "replacement"
+assert envelope["clean_dimensions"] == []
+PYTHON
 }
 
 @test "skill-review gate refuses an open S1, then passes after resolve" {
