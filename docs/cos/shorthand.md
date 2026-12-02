@@ -1,7 +1,9 @@
+<!-- COS:stamp version=0.1.0 source=bordenet/chief-of-staff -->
+<!-- COS:portable:start -->
 # CoS shorthand (portable)
 
-A single intake door so Matt can ask any surface to run Chief-of-Staff
-workflow against any project.
+A single intake door so the human operator can ask any surface to run
+Chief-of-Staff workflow against any project.
 
 ## Invocation
 
@@ -24,9 +26,9 @@ may be omitted:
 CoS: continue the ready milestone
 ```
 
-Strip the first `CoS:` (and the project token when present). Do not ask Matt
-to restate the request. Do not search for a separate "Chief of Staff agent"
-unless the project's placement rules name one.
+Strip the first `CoS:` (and the project token when present). Do not ask the
+operator to restate the request. Do not search for a separate "Chief of Staff
+agent" unless the project's placement rules name one.
 
 ## What CoS always does
 
@@ -39,8 +41,8 @@ unless the project's placement rules name one.
    parallel packets.
 5. **Closeout** only on independent QA PASS (or the project's equivalent),
    then publish under that project's git rules.
-6. **Escalate to Matt** only for authority, spend, credentials, or a change to
-   sealed acceptance criteria.
+6. **Escalate to the operator** only for authority, spend, credentials, or a
+   change to sealed acceptance criteria.
 
 ## Public / private boundary
 
@@ -73,9 +75,11 @@ A repo is CoS-ready when it has:
 
 Optional: a harness skill that triggers on the `CoS:` prefix.
 
-## Spin-off status
+## Source of truth
 
-This file is the portable contract seed. Install by copying into a project's
-`docs/cos/` and, where the harness supports it, a `CoS:` skill that points
-here. Do not pull in another project's private toolchain or link private
-repos from a public tree.
+Portable files are maintained in
+[bordenet/chief-of-staff](https://github.com/bordenet/chief-of-staff).
+Install or refresh with `adopt-cos.sh --adopt` / `--upgrade`. Project-local
+queue and placement rules stay in this repository's `docs/cos/operating.md`
+project section.
+<!-- COS:portable:end -->
