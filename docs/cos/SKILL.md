@@ -20,3 +20,4 @@ description: >
    packet, dispatch implementer and independent QA as separate workers,
    publish only after acceptance evidence.
 6. Report status in a few lines: active packet, workers, blockers, next proof.
+
