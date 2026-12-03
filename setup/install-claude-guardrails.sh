@@ -80,7 +80,7 @@ _kill_switch_check() {
 # ---------------------------------------------------------------------------
 _verify_bypass_clause() {
   local h missing=0
-  for h in "$HOOKS_SRC"/*.sh; do
+  for h in "$HOOKS_SRC"/*.sh "$HOOKS_SRC"/context-ferry-first.py; do
     [[ -f "$h" ]] || continue
     if ! grep -q 'CLAUDE_HOOKS_BYPASS' "$h"; then
       log_error "Hook missing bypass clause: $h"
@@ -126,6 +126,10 @@ _install_hook_scripts() {
     install -m 0755 "$h" "$CLAUDE_HOOKS_DIR/$(basename "$h")"
     count=$((count + 1))
   done
+  if [[ -f "$HOOKS_SRC/context-ferry-first.py" ]]; then
+    install -m 0755 "$HOOKS_SRC/context-ferry-first.py" "$CLAUDE_HOOKS_DIR/context-ferry-first.py"
+    count=$((count + 1))
+  fi
   log_info "Hooks installed: $count script(s) → $CLAUDE_HOOKS_DIR"
 }
 
