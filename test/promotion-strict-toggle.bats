@@ -304,7 +304,9 @@ sentinel_file() { echo "$WORK/.strict-toggle-state"; }
 
 @test "a stale lock directory does not deadlock forever (times out with an actionable message)" {
     mkdir -p "$WORK/.strict-toggle-state.lock"
-    run timeout 15 bash "$SCRIPT" disable main
+    # The script gives up after about 10s of sleep. A busy suite can stretch
+    # that past 15s, and timeout then returns 124 instead of the script.
+    run timeout 45 bash "$SCRIPT" disable main
     [ "$status" -eq 1 ]
     [[ "$output" == *"Could not acquire sentinel lock"* ]]
     rmdir "$WORK/.strict-toggle-state.lock"

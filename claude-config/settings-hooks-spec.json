@@ -49,6 +49,16 @@
             "command": "$HOME/.claude/hooks/pre-compact-context-ferry.sh"
           }
         ]
+      },
+      {
+        "matcher": "auto",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.claude/hooks/context-ferry-first.py gate",
+            "timeout": 20
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [
@@ -58,6 +68,11 @@
           {
             "type": "command",
             "command": "$HOME/.claude/hooks/user-prompt-submit-skill-router.sh"
+          },
+          {
+            "type": "command",
+            "command": "$HOME/.claude/hooks/context-ferry-first.py warn",
+            "timeout": 10
           }
         ]
       }
@@ -69,6 +84,16 @@
           {
             "type": "command",
             "command": "$HOME/.claude/hooks/post-tool-use-verify.sh"
+          }
+        ]
+      },
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.claude/hooks/context-ferry-first.py warn",
+            "timeout": 10
           }
         ]
       }

@@ -3784,3 +3784,46 @@ _legacy() { jq -cn --arg t "$1" '{type:"user",message:{role:"user",content:$t}}'
   _red_run "$h"; rm -rf "$h"
   [ "$status" -eq 2 ]
 }
+
+# ---------------------------------------------------------------------------
+# context-ferry-first — auto-compaction waits for a completed ferry
+# ---------------------------------------------------------------------------
+
+@test "context-ferry-first: settings spec wires the warning and the auto gate" {
+  python3 -c "
+import json, sys
+spec = json.load(open('$REPO_ROOT/claude-config/settings-hooks-spec.json'))
+hooks = spec['hooks']
+def cmds(event, matcher=None):
+    out = []
+    for blk in hooks[event]:
+        if matcher is not None and blk.get('matcher') != matcher:
+            continue
+        out += [h.get('command','') for h in blk.get('hooks',[])]
+    return out
+if not any(c.endswith('context-ferry-first.py warn') for c in cmds('UserPromptSubmit', '')):
+    sys.exit('warn missing from UserPromptSubmit')
+if not any(c.endswith('context-ferry-first.py warn') for c in cmds('PostToolUse', '')):
+    sys.exit('warn missing from PostToolUse')
+if not any(c.endswith('context-ferry-first.py gate') for c in cmds('PreCompact', 'auto')):
+    sys.exit('gate missing from PreCompact auto')
+"
+}
+
+@test "context-ferry-first: retries do not skip the ferry, and a completed ferry allows compaction" {
+  local hook="$REPO_ROOT/claude-config/context-ferry-first.py"
+  local transcript="$BATS_TEST_TMPDIR/ferry-transcript.jsonl"
+  printf '%s\n' '{"type":"assistant","timestamp":"2026-12-03T00:00:01Z","message":{"model":"claude-opus-5-5","usage":{"input_tokens":300000}}}' > "$transcript"
+  local payload
+  payload="$(python3 -c 'import json,sys; print(json.dumps({"session_id":"sess","transcript_path":sys.argv[1],"trigger":"auto","hook_event_name":"PreCompact"}))' "$transcript")"
+  local i
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    run "$hook" gate <<<"$payload"
+    [ "$status" -eq 2 ]
+  done
+  printf 'Session: sess\nDecisions recorded.\n' > "$HOME/context-ferry-done.md"
+  run "$hook" gate <<<"$payload"
+  [ "$status" -eq 0 ]
+  CLAUDE_HOOKS_BYPASS=1 run "$hook" gate <<<"$payload"
+  [ "$status" -eq 0 ]
+}
