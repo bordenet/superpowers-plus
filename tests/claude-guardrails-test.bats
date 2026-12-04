@@ -2252,9 +2252,9 @@ _make_router_boundary_catalog() {
   # entries in addition to the repository's 25 routable names. Preserve the
   # real 27-document IDF denominator without importing machine-local files.
   mkdir -p "$skills_dir/catalog-personal-1" "$skills_dir/catalog-personal-2"
-  printf -- '---\nname: phone-screen-prep\ndescription: "Unrelated hiring workflow"\n---\nBody.\n' \
+  printf -- '---\nname: personal-fixture-a\ndescription: "Unrelated personal workflow"\n---\nBody.\n' \
     > "$skills_dir/catalog-personal-1/skill.md"
-  printf -- '---\nname: resume-screening\ndescription: "Unrelated hiring workflow"\n---\nBody.\n' \
+  printf -- '---\nname: personal-fixture-b\ndescription: "Unrelated personal workflow"\n---\nBody.\n' \
     > "$skills_dir/catalog-personal-2/skill.md"
 }
 
