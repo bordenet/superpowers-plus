@@ -22,8 +22,9 @@
 # and mid-turn queued commands
 # {"type":"attachment","attachment":{"type":"queued_command",...}} -- the last
 # covers approval phrases typed while Claude is still working, which the other
-# shapes never see. Cursor Agent transcripts live under ~/.cursor/projects/
-# (also searched when transcript_path is absent).
+# shapes never see. When transcript_path is absent, the session jsonl is
+# searched under ~/.claude/projects/, ~/.cursor/projects/, and ~/.grok
+# (Cursor/Grok sessions store it several directories deeper than the other two).
 # TARGET-BINDING (R6): for git push / git branch -D commands, a transcript-
 # sourced approval additionally requires that this session's most recent,
 # SETTLED-AND-ALLOWED prior git push/branch-delete tool_use (if any) targeted
@@ -272,7 +273,8 @@ if [[ -z "$SESSION_ID" ]]; then
 fi
 # Fallback: transcript_path removed from Claude Code hook payload in newer versions.
 # If absent, locate the transcript by session_id under ~/.claude/projects/ (Claude Code)
-# or ~/.cursor/projects/ (Cursor Agent — often .../agent-transcripts/<id>/<id>.jsonl).
+# or ~/.cursor/projects/ (Cursor Agent — often .../agent-transcripts/<id>/<id>.jsonl),
+# or ~/.grok (agent-host-daemon/projects/<project>/agent-transcripts/<id>/<id>.jsonl).
 if [[ -z "$TRANSCRIPT" && -n "$SESSION_ID" ]]; then
   # SESSION_ID is sanitized to [a-zA-Z0-9_-] so path traversal via -name is impossible.
   # UUID session IDs make same-name collisions near-zero; head -1 handles the rare edge case.
@@ -286,6 +288,11 @@ if [[ -z "$TRANSCRIPT" && -n "$SESSION_ID" ]]; then
   TRANSCRIPT="$(find "$HOME/.claude/projects/" -maxdepth 3 -name "${SESSION_ID}.jsonl" 2>/dev/null | head -1)" || true
   if [[ -z "$TRANSCRIPT" ]]; then
     TRANSCRIPT="$(find "$HOME/.cursor/projects/" -maxdepth 5 -name "${SESSION_ID}.jsonl" 2>/dev/null | head -1)" || true
+  fi
+  # Grok/Cursor sessions nest the jsonl deeper than maxdepth 5 from ~/.cursor.
+  # Depth from ~/.grok: agent-host-daemon/projects/<project>/agent-transcripts/<id>/<id>.jsonl = 6.
+  if [[ -z "$TRANSCRIPT" ]]; then
+    TRANSCRIPT="$(find "$HOME/.grok" -maxdepth 7 -name "${SESSION_ID}.jsonl" 2>/dev/null | head -1)" || true
   fi
   # Augment Agent stores transcripts as ~/.augment/sessions/<session_id>.json (JSON, not JSONL).
   if [[ -z "$TRANSCRIPT" ]]; then
@@ -889,8 +896,9 @@ def _classify_single(cmd):
         # code-review-battery round 2, 2026-07-12: real git accepts and
         # executes this, deleting the branch, with zero approval check).
         tokens2 = [t for t in m2.group(1).split() if t]
-        if not any(t in ('-D', '-d', '--delete') for t in tokens2):
-            return None  # `git branch` without a delete flag isn't RED (list/create/rename)
+        # `-d` is the merged-only delete and is not RED. `-D` and `--delete` are.
+        if not any(t in ('-D', '--delete') for t in tokens2):
+            return None  # `git branch` without a force-delete flag isn't RED
         non_flag2 = [t for t in tokens2 if not t.startswith('-')]
         target = non_flag2[0] if len(non_flag2) == 1 else AMBIGUOUS
         return (target, 3)

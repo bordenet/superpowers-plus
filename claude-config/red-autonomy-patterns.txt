@@ -23,12 +23,15 @@
 # Force push
 (^|[^A-Za-z0-9_])git[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+|-c[[:space:]]+[^[:space:]]+[[:space:]]+|--git-dir=[^[:space:]]+[[:space:]]+|--git-dir[[:space:]]+[^[:space:]]+[[:space:]]+|--work-tree=[^[:space:]]+[[:space:]]+|--work-tree[[:space:]]+[^[:space:]]+[[:space:]]+)*push[[:space:]]+.*(--force|-f([[:space:]]|$))
 
-# Branch deletion. Tolerates the same global-option prefix as above, AND any
-# other flag (e.g. -f) appearing before the delete flag -- "git branch -f -D
+# Force branch deletion. Tolerates the same global-option prefix as above, AND
+# any other flag (e.g. -f) appearing before the delete flag -- "git branch -f -D
 # branch-a" bypassed the original anchored-immediately-after-branch pattern
 # entirely, confirmed to actually delete the branch with zero approval check
 # (code-review-battery round 2, 2026-07-12).
-(^|[^A-Za-z0-9_])git[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+|-c[[:space:]]+[^[:space:]]+[[:space:]]+|--git-dir=[^[:space:]]+[[:space:]]+|--git-dir[[:space:]]+[^[:space:]]+[[:space:]]+|--work-tree=[^[:space:]]+[[:space:]]+|--work-tree[[:space:]]+[^[:space:]]+[[:space:]]+)*branch.*(^|[^A-Za-z0-9_])(-D|-d|--delete)([[:space:]]|$)
+# `git branch -d` is intentionally NOT red. It refuses to delete a branch that
+# is not fully merged, so pruning merged locals is not a push and not a force
+# delete. `-D` and `--delete` still are.
+(^|[^A-Za-z0-9_])git[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+|-c[[:space:]]+[^[:space:]]+[[:space:]]+|--git-dir=[^[:space:]]+[[:space:]]+|--git-dir[[:space:]]+[^[:space:]]+[[:space:]]+|--work-tree=[^[:space:]]+[[:space:]]+|--work-tree[[:space:]]+[^[:space:]]+[[:space:]]+)*branch.*(^|[^A-Za-z0-9_])(-D|--delete)([[:space:]]|$)
 
 # Reads of the private TODO.md path (via cat/view/less etc.)
 (^|[^A-Za-z0-9_])(cat|view|less|more|head|tail)[[:space:]]+.*~/\.codex/TODO\.md

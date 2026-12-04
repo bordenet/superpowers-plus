@@ -3827,3 +3827,57 @@ if not any(c.endswith('context-ferry-first.py gate') for c in cmds('PreCompact',
   CLAUDE_HOOKS_BYPASS=1 run "$hook" gate <<<"$payload"
   [ "$status" -eq 0 ]
 }
+
+@test "item 10: approval in a grok transcript is found when transcript_path is absent" {
+  local fake_home sid hook dest
+  fake_home="$(_fresh_home)"
+  sid="grok-approve-sid"
+  dest="$fake_home/.grok/agent-host-daemon/projects/demo/agent-transcripts/$sid"
+  mkdir -p "$dest"
+  printf '%s\n' '{"role":"user","message":{"content":[{"type":"text","text":"approve push"}]}}' > "$dest/$sid.jsonl"
+  hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
+  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
+    run bash "$hook" \
+    <<<"$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin dev"},"session_id":"%s","cwd":"/tmp"}' "$sid")"
+  rm -rf "$fake_home"
+  [ "$status" -eq 0 ]
+}
+
+@test "item 10: a grok transcript without an approval phrase still blocks" {
+  local fake_home sid hook dest
+  fake_home="$(_fresh_home)"
+  sid="grok-noapprove-sid"
+  dest="$fake_home/.grok/agent-host-daemon/projects/demo/agent-transcripts/$sid"
+  mkdir -p "$dest"
+  printf '%s\n' '{"role":"user","message":{"content":[{"type":"text","text":"prune nothing"}]}}' > "$dest/$sid.jsonl"
+  hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
+  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
+    run bash "$hook" \
+    <<<"$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin dev"},"session_id":"%s","cwd":"/tmp"}' "$sid")"
+  rm -rf "$fake_home"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"RED action without explicit approval"* ]]
+}
+
+@test "item 10: git branch -d is not a push and does not require approval" {
+  local fake_home hook
+  fake_home="$(_fresh_home)"
+  hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
+  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
+    run bash "$hook" \
+    <<<"$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git branch -d stale-merged"},"session_id":"branch-d-not-red","cwd":"/tmp"}')"
+  rm -rf "$fake_home"
+  [ "$status" -eq 0 ]
+}
+
+@test "item 10: git branch -D still requires approval" {
+  local fake_home hook
+  fake_home="$(_fresh_home)"
+  hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
+  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
+    run bash "$hook" \
+    <<<"$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git branch -D stale-merged"},"session_id":"branch-D-still-red","cwd":"/tmp"}')"
+  rm -rf "$fake_home"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"RED action without explicit approval"* ]]
+}
