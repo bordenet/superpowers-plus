@@ -337,6 +337,15 @@ PYEOF
 # origin anywhere predates the field or comes from another client (Cursor,
 # legacy JSONL, Augment); there the older shape rules apply. Anything unread
 # simply cannot approve, so unknown shapes fail closed.
+#
+# Grok stores machine status pings as role:user with no origin, inside
+# <user_query>, so the legacy path counted them. A burst of those pings
+# filled the 10-message lookback and pushed a real approval out of it.
+# A record counts as a ping only when every <user_query> is exactly that
+# prompt and no other text remains outside <user_query>, <timestamp>,
+# <system_reminder>, and <system_notification>. A query that also contains
+# an approval stays human. The window is not widened, and assistant text
+# is still never an approval.
 HUMAN_MESSAGES_PY=$(cat <<'PYLIB'
 import json, re
 
@@ -363,6 +372,13 @@ _HARNESS_PREFIXES = ("<task-notification>", "<bash-input>", "<bash-stdout>", "<b
                      "<command-message>", "<system-reminder>")
 _NOT_HUMAN_TURNS = {"peer", "task_notification", "task-notification", "auto_continuation",
                     "auto-continuation", "system"}
+# Exact machine prompt, whitespace-collapsed and lowercased. A human message
+# that continues past this sentence is not a ping.
+_STATUS_PING = (
+    "briefly inform the user about the task result and perform any follow-up "
+    "actions (if needed). if there's no follow-ups needed, don't explicitly say that."
+)
+_PING_WRAPPERS = ("user_query", "timestamp", "system_reminder", "system_notification")
 
 def _first_text(content):
     if isinstance(content, str):
@@ -373,12 +389,46 @@ def _first_text(content):
                 return p["text"]
     return ""
 
+def _joined_text(content):
+    """Plain text of a user record, or None when a non-text part is present."""
+    if isinstance(content, str):
+        return content
+    if not isinstance(content, list):
+        return None
+    parts = []
+    for p in content:
+        if isinstance(p, str):
+            parts.append(p)
+        elif isinstance(p, dict) and p.get("type", "text") == "text" and isinstance(p.get("text"), str):
+            parts.append(p["text"])
+        else:
+            return None
+    return "\n".join(parts)
+
+def _status_ping_only(content):
+    """True only for a machine status ping, never for a message that also approves."""
+    text = _joined_text(content)
+    if not isinstance(text, str) or "<user_query>" not in text.lower():
+        return False
+    queries = re.findall(r"<user_query>(.*?)</user_query>", text, flags=re.DOTALL | re.IGNORECASE)
+    if not queries:
+        return False
+    for q in queries:
+        if " ".join(q.split()).lower() != _STATUS_PING:
+            return False
+    stripped = text
+    for tag in _PING_WRAPPERS:
+        stripped = re.sub(r"(?is)<%s>.*?</%s>" % (tag, tag), "", stripped)
+    return stripped.strip() == ""
+
 def _legacy_not_human(obj, content):
     if obj.get("isSidechain") is True:
         return True
     if obj.get("promptSource") == "system" or obj.get("turnOrigin") in _NOT_HUMAN_TURNS:
         return True
-    return _first_text(content).lstrip().startswith(_HARNESS_PREFIXES)
+    if _first_text(content).lstrip().startswith(_HARNESS_PREFIXES):
+        return True
+    return _status_ping_only(content)
 
 def _text(content, ask_ids, obj, modern):
     """Text of a user-role record: plain text parts, plus answers to an
