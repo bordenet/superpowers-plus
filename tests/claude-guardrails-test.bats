@@ -3811,7 +3811,7 @@ if not any(c.endswith('context-ferry-first.py gate') for c in cmds('PreCompact',
 }
 
 @test "context-ferry-first: retries do not skip the ferry, and a completed ferry allows compaction" {
-  local hook="$REPO_ROOT/tools/claude-hooks/context-ferry-first.py"
+  local hook="$REPO_ROOT/claude-config/context-ferry-first.py"
   local transcript="$BATS_TEST_TMPDIR/ferry-transcript.jsonl"
   printf '%s\n' '{"type":"assistant","timestamp":"2026-12-03T00:00:01Z","message":{"model":"claude-opus-5-5","usage":{"input_tokens":300000}}}' > "$transcript"
   local payload
