@@ -9,7 +9,7 @@ const { spawnSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 // The installer restart changes source only. Installed output retains its earlier checkpoint.
-const ORACLE = '7c77dfd8b46d9e9d8826e280433ee374ca7f51b8';
+const ORACLE = 'a8bd0ea2a3e7dee5649858e4833a9f5d5d1b67f3';
 
 // P1 changes metadata/CI only. Freeze both payload and installer/runtime inputs
 // to prove that Full sees no new file, changed byte, destination, or command.
