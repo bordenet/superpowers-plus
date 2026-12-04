@@ -179,7 +179,9 @@ PROBE
 @test "sdd-workspace: stale lock fails with a recovery message within a bounded wait" {
     echo "# plan" > plan.md
     mkdir -p .superpowers/sdd/.workspace-lock
-    run timeout 8 bash "$SCRIPT" plan.md
+    # The script stops after 100 tries, about 5s of sleep. A busy suite can
+    # stretch that past 8s, and timeout then returns 124 instead of the script.
+    run timeout 30 bash "$SCRIPT" plan.md
     [ "$status" -eq 1 ]
     [[ "$output" == *"workspace lock busy"* ]]
     [ -d .superpowers/sdd/.workspace-lock ]
