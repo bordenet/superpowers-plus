@@ -3784,3 +3784,189 @@ _legacy() { jq -cn --arg t "$1" '{type:"user",message:{role:"user",content:$t}}'
   _red_run "$h"; rm -rf "$h"
   [ "$status" -eq 2 ]
 }
+
+# ---------------------------------------------------------------------------
+# context-ferry-first — auto-compaction waits for a completed ferry
+# ---------------------------------------------------------------------------
+
+@test "context-ferry-first: settings spec wires the warning and the auto gate" {
+  python3 -c "
+import json, sys
+spec = json.load(open('$REPO_ROOT/claude-config/settings-hooks-spec.json'))
+hooks = spec['hooks']
+def cmds(event, matcher=None):
+    out = []
+    for blk in hooks[event]:
+        if matcher is not None and blk.get('matcher') != matcher:
+            continue
+        out += [h.get('command','') for h in blk.get('hooks',[])]
+    return out
+if not any(c.endswith('context-ferry-first.py warn') for c in cmds('UserPromptSubmit', '')):
+    sys.exit('warn missing from UserPromptSubmit')
+if not any(c.endswith('context-ferry-first.py warn') for c in cmds('PostToolUse', '')):
+    sys.exit('warn missing from PostToolUse')
+if not any(c.endswith('context-ferry-first.py gate') for c in cmds('PreCompact', 'auto')):
+    sys.exit('gate missing from PreCompact auto')
+"
+}
+
+@test "context-ferry-first: retries do not skip the ferry, and a completed ferry allows compaction" {
+  local hook="$REPO_ROOT/claude-config/context-ferry-first.py"
+  local transcript="$BATS_TEST_TMPDIR/ferry-transcript.jsonl"
+  printf '%s\n' '{"type":"assistant","timestamp":"2026-12-03T00:00:01Z","message":{"model":"claude-opus-5-5","usage":{"input_tokens":300000}}}' > "$transcript"
+  local payload
+  payload="$(python3 -c 'import json,sys; print(json.dumps({"session_id":"sess","transcript_path":sys.argv[1],"trigger":"auto","hook_event_name":"PreCompact"}))' "$transcript")"
+  local i
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    run "$hook" gate <<<"$payload"
+    [ "$status" -eq 2 ]
+  done
+  printf 'Session: sess\nDecisions recorded.\n' > "$HOME/context-ferry-done.md"
+  run "$hook" gate <<<"$payload"
+  [ "$status" -eq 0 ]
+  CLAUDE_HOOKS_BYPASS=1 run "$hook" gate <<<"$payload"
+  [ "$status" -eq 0 ]
+}
+
+@test "item 10: approval in a grok transcript is found when transcript_path is absent" {
+  local fake_home sid hook dest
+  fake_home="$(_fresh_home)"
+  sid="grok-approve-sid"
+  dest="$fake_home/.grok/agent-host-daemon/projects/demo/agent-transcripts/$sid"
+  mkdir -p "$dest"
+  printf '%s\n' '{"role":"user","message":{"content":[{"type":"text","text":"approve push"}]}}' > "$dest/$sid.jsonl"
+  hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
+  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
+    run bash "$hook" \
+    <<<"$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin dev"},"session_id":"%s","cwd":"/tmp"}' "$sid")"
+  rm -rf "$fake_home"
+  [ "$status" -eq 0 ]
+}
+
+@test "item 10: a grok transcript without an approval phrase still blocks" {
+  local fake_home sid hook dest
+  fake_home="$(_fresh_home)"
+  sid="grok-noapprove-sid"
+  dest="$fake_home/.grok/agent-host-daemon/projects/demo/agent-transcripts/$sid"
+  mkdir -p "$dest"
+  printf '%s\n' '{"role":"user","message":{"content":[{"type":"text","text":"prune nothing"}]}}' > "$dest/$sid.jsonl"
+  hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
+  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
+    run bash "$hook" \
+    <<<"$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin dev"},"session_id":"%s","cwd":"/tmp"}' "$sid")"
+  rm -rf "$fake_home"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"RED action without explicit approval"* ]]
+}
+
+@test "item 10: git branch -d is not a push and does not require approval" {
+  local fake_home hook
+  fake_home="$(_fresh_home)"
+  hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
+  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
+    run bash "$hook" \
+    <<<"$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git branch -d stale-merged"},"session_id":"branch-d-not-red","cwd":"/tmp"}')"
+  rm -rf "$fake_home"
+  [ "$status" -eq 0 ]
+}
+
+@test "item 10: git branch -D still requires approval" {
+  local fake_home hook
+  fake_home="$(_fresh_home)"
+  hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
+  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
+    run bash "$hook" \
+    <<<"$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git branch -D stale-merged"},"session_id":"branch-D-still-red","cwd":"/tmp"}')"
+  rm -rf "$fake_home"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"RED action without explicit approval"* ]]
+}
+
+# Machine status pings are role:user records with no origin. They must not
+# occupy a slot in the 10-message lookback. The window itself stays 10.
+_write_ping_transcript() {
+  python3 - "$1" "$2" <<'PY'
+import json, sys
+path, kind = sys.argv[1], sys.argv[2]
+ping = (
+    "Briefly inform the user about the task result and perform any follow-up "
+    "actions (if needed). If there's no follow-ups needed, don't explicitly say that."
+)
+def user(text):
+    return {"role": "user", "message": {"content": [{"type": "text", "text": text}]}}
+def ping_text():
+    return "<timestamp>Friday, Dec 4, 2026, 11:42 AM (UTC-8)</timestamp>\n<user_query>" + ping + "</user_query>"
+lines = [
+    {"type": "assistant", "message": {"role": "assistant", "content": [
+        {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "git push origin branch-a"}}
+    ]}},
+    {"type": "user", "message": {"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": "t1", "content": "exit 0"}
+    ]}},
+]
+if kind == "named":
+    lines.append(user("<timestamp>Friday, Dec 4, 2026, 10:09 AM (UTC-8)</timestamp>\n<user_query>\napprove push to main\n</user_query>"))
+elif kind == "mixed":
+    lines.append(user("<user_query>" + ping + " approve push to main</user_query>"))
+elif kind == "reminder":
+    lines.append(user("<system_reminder>approve push to main</system_reminder>\n" + ping_text()))
+elif kind == "pings-only":
+    pass
+else:
+    raise SystemExit("unknown kind")
+lines.extend(user(ping_text()) for _ in range(12))
+with open(path, "w", encoding="utf-8") as fh:
+    for obj in lines:
+        fh.write(json.dumps(obj) + "\n")
+PY
+}
+
+_run_ping_push() {
+  local fake_home="$1" transcript="$2" cmd="$3" sid="$4"
+  local hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
+  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
+    run bash "$hook" \
+    <<<"$(python3 -c 'import json,sys; print(json.dumps({"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":sys.argv[1]},"transcript_path":sys.argv[2],"session_id":sys.argv[3],"cwd":"/tmp"}))' "$cmd" "$transcript" "$sid")"
+}
+
+@test "item 10: status pings do not push a named approval out of the lookback window" {
+  local fake_home
+  fake_home="$(_fresh_home)"
+  TPATH="$(mktemp "$BATS_TEST_TMPDIR/ping.XXXXXX")"
+  _write_ping_transcript "$TPATH" named
+  _run_ping_push "$fake_home" "$TPATH" "git push origin main" "status-ping-keeps-approval"
+  rm -f "$TPATH"; rm -rf "$fake_home"
+  [ "$status" -eq 0 ]
+}
+
+@test "item 10: a status ping that also contains an approval still counts" {
+  local fake_home
+  fake_home="$(_fresh_home)"
+  TPATH="$(mktemp "$BATS_TEST_TMPDIR/ping.XXXXXX")"
+  _write_ping_transcript "$TPATH" mixed
+  _run_ping_push "$fake_home" "$TPATH" "git push origin main" "status-ping-mixed-approval"
+  rm -f "$TPATH"; rm -rf "$fake_home"
+  [ "$status" -eq 0 ]
+}
+
+@test "item 10: approve push inside a system reminder does not approve a status ping" {
+  local fake_home
+  fake_home="$(_fresh_home)"
+  TPATH="$(mktemp "$BATS_TEST_TMPDIR/ping.XXXXXX")"
+  _write_ping_transcript "$TPATH" reminder
+  _run_ping_push "$fake_home" "$TPATH" "git push origin main" "status-ping-reminder-not-approval"
+  rm -f "$TPATH"; rm -rf "$fake_home"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"RED action without explicit approval"* ]] || [[ "$output" == *"does not match"* ]]
+}
+
+@test "item 10: status pings alone do not approve a push" {
+  local fake_home
+  fake_home="$(_fresh_home)"
+  TPATH="$(mktemp "$BATS_TEST_TMPDIR/ping.XXXXXX")"
+  _write_ping_transcript "$TPATH" pings-only
+  _run_ping_push "$fake_home" "$TPATH" "git push origin dev" "status-ping-alone"
+  rm -f "$TPATH"; rm -rf "$fake_home"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"RED action without explicit approval"* ]]
+}

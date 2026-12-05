@@ -1,0 +1,3 @@
+version=0.1.0
+source=bordenet/chief-of-staff
+triggered=user-auth
