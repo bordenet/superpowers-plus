@@ -1,21 +1,21 @@
 {
   "schema": 1,
-  "oracle": "fcdffac6de1f1a5ff9eee39e8b54ebc72564c66c",
+  "oracle": "725d867e671b33ce909853a8e56ede50fe29f40b",
   "roots": {
     ".codex/skills": {
       "entries": 298,
-      "bytes": 2060871,
-      "sha256": "7c55e9d154be1b66ca66e92333e9caae972b1ec15829cad73cb7b0ec54eacf42"
+      "bytes": 2060405,
+      "sha256": "b510ba4a2ef4badca4242c4d5bcf29ddfb1270deec3fe9a9b78ee74513adf674"
     },
     ".claude/skills": {
       "entries": 298,
-      "bytes": 2060871,
-      "sha256": "7c55e9d154be1b66ca66e92333e9caae972b1ec15829cad73cb7b0ec54eacf42"
+      "bytes": 2060405,
+      "sha256": "b510ba4a2ef4badca4242c4d5bcf29ddfb1270deec3fe9a9b78ee74513adf674"
     },
     ".agents/skills": {
       "entries": 179,
-      "bytes": 1450541,
-      "sha256": "17ec9aae4fe0eff48f54725ece2a8622168bc46688362a159b7dd0524cb64880"
+      "bytes": 1450071,
+      "sha256": "74f8658ebb8b341a60fcc70beeea961528e0aff01fbdf9c850995a7d30f887c1"
     },
     ".augment/rules": {
       "entries": 1,

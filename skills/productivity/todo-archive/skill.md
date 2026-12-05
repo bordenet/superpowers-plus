@@ -102,7 +102,7 @@ Rebuild INDEX.md from all archive files:
 | Month | Tasks | Top Tags | Related Issues |
 |-------|-------|----------|---------------|
 | 2026-03 | 42 | #engineering (18) | PROJ-$1, PROJ-$1 |
-| 2026-02 | 38 | #recruiting (12) | PROJ-$1 |
+| 2026-02 | 38 | #process (12) | PROJ-$1 |
 ```
 
 ### Step 6: Remove archived tasks from TODO.md
