@@ -8,7 +8,22 @@ REPO_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)"
 
 setup() {
     SANDBOX="$BATS_TEST_TMPDIR/repo"
-    mkdir -p "$SANDBOX/tools"
+    mkdir -p "$SANDBOX/tools" "$BATS_TEST_TMPDIR/bin"
+    export INSTALL_HOOKS_FIXTURE_TOKEN_DIR="$BATS_TEST_TMPDIR/review-tokens"
+    export INSTALL_HOOKS_REAL_MKDIR
+    INSTALL_HOOKS_REAL_MKDIR=$(type -P mkdir) || return 1
+    if [[ "$INSTALL_HOOKS_REAL_MKDIR" != /* ]]; then
+        INSTALL_HOOKS_REAL_MKDIR="$PWD/$INSTALL_HOOKS_REAL_MKDIR"
+    fi
+    cat > "$BATS_TEST_TMPDIR/bin/mkdir" <<'EOF'
+#!/usr/bin/env bash
+if [[ $# -eq 2 && $1 == -p && $2 == "$HOME/.codex/review-tokens" ]]; then
+    exec "$INSTALL_HOOKS_REAL_MKDIR" -p "$INSTALL_HOOKS_FIXTURE_TOKEN_DIR"
+fi
+exec "$INSTALL_HOOKS_REAL_MKDIR" "$@"
+EOF
+    chmod +x "$BATS_TEST_TMPDIR/bin/mkdir"
+    export PATH="$BATS_TEST_TMPDIR/bin:$PATH"
     cp "$REPO_ROOT/tools/install-hooks.sh" "$SANDBOX/tools/install-hooks.sh"
     # Provide stub hook sources so install_hook has something to install.
     for h in pre-commit pre-push commit-msg post-commit; do
@@ -28,6 +43,7 @@ setup() {
     [ -x .git/hooks/pre-push ]
     [ -x .git/hooks/commit-msg ]
     [ -x .git/hooks/post-commit ]
+    [ -d "$INSTALL_HOOKS_FIXTURE_TOKEN_DIR" ]
 }
 
 @test "install-hooks: first install backs up an existing hook to .bak" {

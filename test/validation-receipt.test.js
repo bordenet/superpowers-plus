@@ -400,6 +400,11 @@ m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
         const f = fixture(); passed(f.run());
         const sibling = path.join(f.area, 'linked worktree');
         f.git(['worktree', 'add', '--detach', sibling, 'HEAD']);
+        // Git preserves the executable bit, while receipts compare full file modes.
+        for (const file of f.git(['ls-files', '-z']).split('\0').filter(Boolean)) {
+            const mode = fs.statSync(path.join(f.root, file)).mode & 0o777;
+            fs.chmodSync(path.join(sibling, file), mode);
+        }
         passed(spawnSync('bash', [path.join(sibling, 'tools/test-all.sh'), '--fast'], {
             cwd: sibling, env: f.env, encoding: 'utf8', timeout: 15000,
         }));

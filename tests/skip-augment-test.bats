@@ -14,6 +14,10 @@
 REPO_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)"
 INSTALLER="$REPO_ROOT/install.sh"
 
+setup() {
+    unset SKIP_AUGMENT
+}
+
 @test "--help documents --skip-augment with all four target paths" {
     run bash "$INSTALLER" --help
     [ "$status" -eq 0 ]
@@ -25,14 +29,14 @@ INSTALLER="$REPO_ROOT/install.sh"
 }
 
 @test "--skip-augment --check passes and omits Augment target from listing" {
-    run bash "$INSTALLER" --skip-augment --check
+    run bash "$INSTALLER" --skip-augment --check --verbose
     [ "$status" -eq 0 ]
     [[ "$output" == *".claude/skills"* ]]
     [[ "$output" != *"target: "*".codex/skills"* ]]
 }
 
 @test "default --check (no flag) still lists both Augment and Claude targets" {
-    run bash "$INSTALLER" --check
+    run bash "$INSTALLER" --check --verbose
     [ "$status" -eq 0 ]
     [[ "$output" == *".claude/skills"* ]]
     # Augment target line is shown unless explicitly skipped
@@ -40,7 +44,7 @@ INSTALLER="$REPO_ROOT/install.sh"
 }
 
 @test "SKIP_AUGMENT=true env var produces same --check output as --skip-augment flag" {
-    run env SKIP_AUGMENT=true bash "$INSTALLER" --check
+    run env SKIP_AUGMENT=true bash "$INSTALLER" --check --verbose
     [ "$status" -eq 0 ]
     [[ "$output" != *"target: "*".codex/skills"* ]]
 }
@@ -52,7 +56,7 @@ INSTALLER="$REPO_ROOT/install.sh"
 }
 
 @test "--skip-augment flag (not env) does NOT emit inheritance warning" {
-    run bash "$INSTALLER" --skip-augment --check
+    run bash "$INSTALLER" --skip-augment --check --verbose
     [ "$status" -eq 0 ]
     [[ "$output" != *"inherited from environment"* ]]
 }
