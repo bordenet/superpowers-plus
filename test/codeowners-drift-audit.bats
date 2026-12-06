@@ -9,9 +9,17 @@
 # instead of ever touching a real API.
 
 SKILL_MD="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)/skills/engineering/codeowners-drift-audit/skill.md"
-BARE_PATH="/usr/bin:/bin"
 
 setup() {
+  BARE_PATH="$BATS_TEST_TMPDIR/audit-bin"
+  mkdir -p "$BARE_PATH"
+  local executable executable_path
+  for executable in bash git grep tr sed awk sort; do
+    executable_path=$(type -P "$executable") || return 1
+    [[ "$executable_path" == /* ]] || executable_path="$PWD/$executable_path"
+    printf '#!/bin/bash\nexec %q "$@"\n' "$executable_path" > "$BARE_PATH/$executable"
+    chmod +x "$BARE_PATH/$executable"
+  done
   SCRIPT="$(mktemp -t codeowners-drift-audit.XXXXXX.sh)"
   awk '/^```bash$/{f=1;next} /^```$/{if(f)exit} f' "$SKILL_MD" > "$SCRIPT"
   SANDBOX="$(mktemp -d -t codeowners-drift-audit.XXXXXX)"
@@ -408,12 +416,14 @@ EOF
 }
 
 @test "running under zsh fails loudly instead of silently corrupting results" {
-  command -v zsh >/dev/null 2>&1 || skip "zsh not installed on this machine"
+  local zsh_bin
+  zsh_bin=$(type -P zsh) || skip "zsh not installed on this machine"
+  [[ "$zsh_bin" == /* ]] || zsh_bin="$PWD/$zsh_bin"
   mkdir -p src/apps
   printf 'apps/ @user1\n' > CODEOWNERS
   echo x > src/apps/foo.js
   git add -A && git commit -q -m init
-  PATH="$BARE_PATH" run zsh "$SCRIPT"
+  PATH="$BARE_PATH" run "$zsh_bin" "$SCRIPT"
   [ "$status" -eq 1 ]
   [[ "$output" == *"requires bash"* ]]
 }

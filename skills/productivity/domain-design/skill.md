@@ -36,7 +36,7 @@ composition:
 ## When to Use
 
 - Designing a brand-new superpowers skill family from scratch
-- Planning which skills should exist for a new domain (e.g., "call review," "recruiting")
+- Planning which skills should exist for a new domain (e.g., "call review," "incident response")
 - Running a structured brainstorm → prioritize → document cycle for skill architecture
 - Evaluating whether an existing domain needs restructuring or new sub-skills
 

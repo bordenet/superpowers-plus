@@ -43,7 +43,10 @@ done
 # overlay installs additional skills (e.g., org-specific guardrails,
 # API wrappers) that share triggers with public skills, you will see
 # trigger-sharing warnings from this doctor. Those are NOT public repo
-# bugs — add the overlay collision groups to your private repo's config.
+# bugs. Silence them from the overlay repo, not here: list collision groups
+# in <overlay>/tools/doctor-known-collision-groups.txt and dormant skills in
+# <overlay>/tools/doctor-explicit-skills.txt, and register the overlay as
+# <PREFIX>_SOURCE_DIR in ~/.codex/.env.
 KNOWN_COLLISION_GROUPS=(
   # Hub→child: thinking-orchestrator delegates to specialized skills.
   # Names are INSTALLED dir names (from ~/.codex/skills/), not source dir names:
@@ -55,8 +58,6 @@ KNOWN_COLLISION_GROUPS=(
   # Pre-commit chain: unified-commit-gate (→sp-commit) is the hub; delegate skills share
   # commit/push triggers. enforce-style-guide → sp-style after renaming.
   "sp-commit sp-style progressive-code-review-gate professional-language-audit public-repo-ip-audit"
-  # Resume screening: generic vs source-specific
-  "resume-screening cv-review-external"
   # Security: vulnerability scanning vs repo secret scanning
   "security-upgrade repo-security-scan"
   # Skill creation: authoring workflow vs writing conventions
