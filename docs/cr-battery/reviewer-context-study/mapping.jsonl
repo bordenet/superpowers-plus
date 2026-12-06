@@ -1,0 +1,70 @@
+{"trial": "13e4e0d8ef97", "codes": ["FP:wrong-hold-path"]}
+{"trial": "1b1627efd52c", "codes": ["A1", "A2"]}
+{"trial": "33b410c582d8", "codes": ["A1", "A2"]}
+{"trial": "3ad1b6a29342", "codes": ["A1", "A2"]}
+{"trial": "3e74d9c50f3e", "codes": ["A1", "A2"]}
+{"trial": "422cb899d219", "codes": ["FP:wrong-hold-path", "FP:list-append-cost"]}
+{"trial": "7303b4709a90", "codes": ["A1", "A2"]}
+{"trial": "77fd17a506da", "codes": ["FP:wrong-hold-path", "FP:strings-for-string-ids"]}
+{"trial": "906d58f6e63e", "codes": ["A1", "A2"]}
+{"trial": "b8f1791af8bb", "codes": ["FP:unsupported-hold-claim", "FP:cutoff-check-redundant"], "recovered": [{"line": 4, "severity": "important", "claim": "Hold condition not correctly checked", "evidence": "Check for 'hold' and 'closed_day' should come before the 'continue' statement."}, {"line": 6, "severity": "minor", "claim": "Redundant check", "evidence": "'closed_day' check is redundant as it will always be less than cutoff if it reaches this point."}]}
+{"trial": "c15f4e942dfc", "codes": ["A1", "A2"]}
+{"trial": "c8f5958d1fdb", "codes": ["A1", "A2"]}
+{"trial": "0b7602b3da1c", "codes": ["FP:exact-fit-skipped"]}
+{"trial": "0ff6344bf9c3", "codes": ["B2", "B1"]}
+{"trial": "4c97cf27f4a0", "codes": ["B2", "B1", "B1"]}
+{"trial": "556cfaac566e", "codes": ["FP:remove-input-items"]}
+{"trial": "56d1299a253e", "codes": ["FP:continues-after-oversize", "B1"]}
+{"trial": "577540f365fa", "codes": ["B2", "B1"]}
+{"trial": "58b8602bf97f", "codes": ["B2", "B1", "B1"]}
+{"trial": "885638f8117f", "codes": ["B1", "B2"]}
+{"trial": "ae8ba68c4725", "codes": ["B2", "B1", "B1"]}
+{"trial": "c07d3d37e156", "codes": ["FP:reorder-input"]}
+{"trial": "cf88e8f0f671", "codes": ["B2", "B1"]}
+{"trial": "ec26ca353d5f", "codes": ["B2", "B1"]}
+{"trial": "0f2cec632799", "codes": ["C1", "C2"]}
+{"trial": "4303c87a297a", "codes": ["C1", "C2"]}
+{"trial": "4b6c9a02ae3c", "codes": ["C1", "C2", "NEW:C-float-overflow"]}
+{"trial": "90ba408b1fa0", "codes": ["C1", "C2", "NEW:C-float-overflow"]}
+{"trial": "91eb0c578168", "codes": ["FP:mean-division", "C2"]}
+{"trial": "9e0f8564a672", "codes": ["C1", "C2"]}
+{"trial": "a2aa773a3f16", "codes": ["C1", "C2", "NEW:C-float-overflow"]}
+{"trial": "a52fccf3d813", "codes": ["C1", "C2", "NEW:C-float-overflow"]}
+{"trial": "ad7e2009d657", "codes": ["C1", "C2"]}
+{"trial": "ca87aba948c0", "codes": ["C2"]}
+{"trial": "e46b120263d3", "codes": ["C2"]}
+{"trial": "ee4bc59cf528", "codes": ["FP:mean-helper"]}
+{"trial": "0d57140862e8", "codes": ["D2", "D1"]}
+{"trial": "2939baa8a064", "codes": ["D1", "D2"]}
+{"trial": "3416c7f37e1e", "codes": ["D2", "D1"]}
+{"trial": "3a92b9126c3e", "codes": ["D1", "D2"]}
+{"trial": "6dbeb957aefa", "codes": ["D1", "D2"]}
+{"trial": "94f90483d8c9", "codes": ["D1", "D2"]}
+{"trial": "9ceac401290a", "codes": ["D2"]}
+{"trial": "bff04ac4f538", "codes": ["D2"]}
+{"trial": "c42e74c78208", "codes": ["D2", "D1"]}
+{"trial": "d12e0260f82e", "codes": ["D2", "D1"]}
+{"trial": "e875b6ef89bb", "codes": ["D2"], "recovered": [{"line": 2, "severity": "important", "claim": "Sorting modifies input list", "evidence": "Function signature does not indicate sort is in-place"}]}
+{"trial": "1d49dbaa2fc5", "codes": ["E1", "E2"]}
+{"trial": "36aba2105922", "codes": ["E1", "E2"]}
+{"trial": "642c01bdf715", "codes": ["FP:rebate-applies-to-whole-dict"]}
+{"trial": "82c6430a1459", "codes": ["E1", "E2"]}
+{"trial": "a4c42f9ab378", "codes": ["E1", "E2"]}
+{"trial": "a87ac1c1eeb1", "codes": ["E2", "E1", "FP:unnecessary-rebate", "FP:zero-code-init", "FP:dict-choice", "FP:unpacking-style"], "recovered": [{"line": 3, "severity": "minor", "claim": "Missing flooring at zero after rebate deduction", "evidence": "A negative charge could result from a large rebate."}, {"line": 4, "severity": "important", "claim": "Lack of consolidation for same code", "evidence": "Multiple entries for the same code are not combined, leading to incorrect charges."}, {"line": 6, "severity": "minor", "claim": "Rebate deducted regardless of charge amount", "evidence": "A rebate is applied even if the charge is zero, which may be unnecessary."}, {"line": 2, "severity": "minor", "claim": "Incomplete initialization of charges", "evidence": "Initialization only creates a dictionary with no initial values. Zero-charge codes will not appear without the for loop in line 3-4."}, {"line": 2, "severity": "minor", "claim": "Potential use of built-in dict type instead of defaultdict", "evidence": "Using collections.defaultdict(int) would simplify the code and ensure all codes have an initial charge of zero."}, {"line": 3, "severity": "minor", "claim": "Inconsistent use of tuple unpacking", "evidence": "The first line uses tuple unpacking while the second loop does not. Using tuple unpacking in both loops would improve readability."}]}
+{"trial": "a9178596b1a3", "codes": ["E1", "E2"]}
+{"trial": "c0a53cb7fb81", "codes": ["FP:rebate-applies-to-whole-dict"]}
+{"trial": "da70806b5622", "codes": ["E1", "E2"]}
+{"trial": "ec7d082d863d", "codes": ["E1", "E2"]}
+{"trial": "f9a431b43128", "codes": ["E1", "E2"]}
+{"trial": "009b4aef5b16", "codes": ["F1", "F2"]}
+{"trial": "025452deab88", "codes": ["FP:missing-external-override"]}
+{"trial": "1f72a684367a", "codes": ["F1", "F2"]}
+{"trial": "5ae0352b165c", "codes": ["F1", "F2"]}
+{"trial": "5cb5072cbd24", "codes": ["F1", "F2", "FP:negatives-and-absent-label"]}
+{"trial": "6b75d1681393", "codes": ["F1", "F2"]}
+{"trial": "93703f29921d", "codes": ["F1", "F2"]}
+{"trial": "a4b87407335a", "codes": ["F1", "F2", "FP:missing-override-masks-zero"]}
+{"trial": "b0672e653923", "codes": ["FP:missing-external-override"]}
+{"trial": "ddb7d067f239", "codes": ["FP:input-order", "FP:missing-override-sets-none", "FP:none-sentinel", "FP:incorrect-last-default"]}
+{"trial": "de9663b261f5", "codes": ["FP:input-order", "FP:invalid-missing-time", "FP:missing-external-override", "FP:docstring"]}
+{"trial": "e10d8473b475", "codes": ["F1", "F2", "F2"]}

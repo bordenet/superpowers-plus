@@ -29,6 +29,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`update-superpowers` and `superpowers-help` corrected:** they now describe what `sp-update` actually does (`install.sh --yes`, then each managed overlay's installer), and `superpowers-help` drops an inaccurate description of skill-name prefixes; `install.sh --check` help no longer mentions a separate core. A new test fails if retired fork or `superpowers-core` references come back.
 - **Small fixes:** the `install.sh` header comment version matches its `VERSION` variable; `GEMINI.md` title names both Gemini CLI and Gemini Code Assist.
 
+### Removed
+
+- **Recruiting references:** superpowers-plus no longer routes to, exempts, or documents recruiting skills. Removed the resume/CV intent pattern from `lib/intent-patterns.js`, the `resume-screening`/`cv-review-external` doctor collision group, the `phone-screen-*` trigger-validator exemptions, the `RECRUITING_DIR` example, the todo-management recruiting tags, and recruiting examples in skill docs. The router test fixture keeps its 27-document catalog with neutral names. Overlay repos silence doctor warnings for their own skills through `tools/doctor-explicit-skills.txt` and `tools/doctor-known-collision-groups.txt`.
+
 ### Fixed
 
 - **Doctor and installer see skills in a repo checked out under `.worktrees/`:** the skill-name index and the doctor's metadata and reference checks skipped any path containing `.worktrees/`, so a checkout under such a directory looked empty. They now skip only a nested worktree inside the tree being scanned. New tests in `test/test_dest_name_index.bats`.

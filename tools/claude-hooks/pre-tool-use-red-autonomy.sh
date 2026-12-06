@@ -22,8 +22,9 @@
 # and mid-turn queued commands
 # {"type":"attachment","attachment":{"type":"queued_command",...}} -- the last
 # covers approval phrases typed while Claude is still working, which the other
-# shapes never see. Cursor Agent transcripts live under ~/.cursor/projects/
-# (also searched when transcript_path is absent).
+# shapes never see. When transcript_path is absent, the session jsonl is
+# searched under ~/.claude/projects/, ~/.cursor/projects/, and ~/.grok
+# (Cursor/Grok sessions store it several directories deeper than the other two).
 # TARGET-BINDING (R6): for git push / git branch -D commands, a transcript-
 # sourced approval additionally requires that this session's most recent,
 # SETTLED-AND-ALLOWED prior git push/branch-delete tool_use (if any) targeted
@@ -272,7 +273,8 @@ if [[ -z "$SESSION_ID" ]]; then
 fi
 # Fallback: transcript_path removed from Claude Code hook payload in newer versions.
 # If absent, locate the transcript by session_id under ~/.claude/projects/ (Claude Code)
-# or ~/.cursor/projects/ (Cursor Agent — often .../agent-transcripts/<id>/<id>.jsonl).
+# or ~/.cursor/projects/ (Cursor Agent — often .../agent-transcripts/<id>/<id>.jsonl),
+# or ~/.grok (agent-host-daemon/projects/<project>/agent-transcripts/<id>/<id>.jsonl).
 if [[ -z "$TRANSCRIPT" && -n "$SESSION_ID" ]]; then
   # SESSION_ID is sanitized to [a-zA-Z0-9_-] so path traversal via -name is impossible.
   # UUID session IDs make same-name collisions near-zero; head -1 handles the rare edge case.
@@ -286,6 +288,11 @@ if [[ -z "$TRANSCRIPT" && -n "$SESSION_ID" ]]; then
   TRANSCRIPT="$(find "$HOME/.claude/projects/" -maxdepth 3 -name "${SESSION_ID}.jsonl" 2>/dev/null | head -1)" || true
   if [[ -z "$TRANSCRIPT" ]]; then
     TRANSCRIPT="$(find "$HOME/.cursor/projects/" -maxdepth 5 -name "${SESSION_ID}.jsonl" 2>/dev/null | head -1)" || true
+  fi
+  # Grok/Cursor sessions nest the jsonl deeper than maxdepth 5 from ~/.cursor.
+  # Depth from ~/.grok: agent-host-daemon/projects/<project>/agent-transcripts/<id>/<id>.jsonl = 6.
+  if [[ -z "$TRANSCRIPT" ]]; then
+    TRANSCRIPT="$(find "$HOME/.grok" -maxdepth 7 -name "${SESSION_ID}.jsonl" 2>/dev/null | head -1)" || true
   fi
   # Augment Agent stores transcripts as ~/.augment/sessions/<session_id>.json (JSON, not JSONL).
   if [[ -z "$TRANSCRIPT" ]]; then
@@ -330,6 +337,15 @@ PYEOF
 # origin anywhere predates the field or comes from another client (Cursor,
 # legacy JSONL, Augment); there the older shape rules apply. Anything unread
 # simply cannot approve, so unknown shapes fail closed.
+#
+# Grok stores machine status pings as role:user with no origin, inside
+# <user_query>, so the legacy path counted them. A burst of those pings
+# filled the 10-message lookback and pushed a real approval out of it.
+# A record counts as a ping only when every <user_query> is exactly that
+# prompt and no other text remains outside <user_query>, <timestamp>,
+# <system_reminder>, and <system_notification>. A query that also contains
+# an approval stays human. The window is not widened, and assistant text
+# is still never an approval.
 HUMAN_MESSAGES_PY=$(cat <<'PYLIB'
 import json, re
 
@@ -356,6 +372,13 @@ _HARNESS_PREFIXES = ("<task-notification>", "<bash-input>", "<bash-stdout>", "<b
                      "<command-message>", "<system-reminder>")
 _NOT_HUMAN_TURNS = {"peer", "task_notification", "task-notification", "auto_continuation",
                     "auto-continuation", "system"}
+# Exact machine prompt, whitespace-collapsed and lowercased. A human message
+# that continues past this sentence is not a ping.
+_STATUS_PING = (
+    "briefly inform the user about the task result and perform any follow-up "
+    "actions (if needed). if there's no follow-ups needed, don't explicitly say that."
+)
+_PING_WRAPPERS = ("user_query", "timestamp", "system_reminder", "system_notification")
 
 def _first_text(content):
     if isinstance(content, str):
@@ -366,12 +389,46 @@ def _first_text(content):
                 return p["text"]
     return ""
 
+def _joined_text(content):
+    """Plain text of a user record, or None when a non-text part is present."""
+    if isinstance(content, str):
+        return content
+    if not isinstance(content, list):
+        return None
+    parts = []
+    for p in content:
+        if isinstance(p, str):
+            parts.append(p)
+        elif isinstance(p, dict) and p.get("type", "text") == "text" and isinstance(p.get("text"), str):
+            parts.append(p["text"])
+        else:
+            return None
+    return "\n".join(parts)
+
+def _status_ping_only(content):
+    """True only for a machine status ping, never for a message that also approves."""
+    text = _joined_text(content)
+    if not isinstance(text, str) or "<user_query>" not in text.lower():
+        return False
+    queries = re.findall(r"<user_query>(.*?)</user_query>", text, flags=re.DOTALL | re.IGNORECASE)
+    if not queries:
+        return False
+    for q in queries:
+        if " ".join(q.split()).lower() != _STATUS_PING:
+            return False
+    stripped = text
+    for tag in _PING_WRAPPERS:
+        stripped = re.sub(r"(?is)<%s>.*?</%s>" % (tag, tag), "", stripped)
+    return stripped.strip() == ""
+
 def _legacy_not_human(obj, content):
     if obj.get("isSidechain") is True:
         return True
     if obj.get("promptSource") == "system" or obj.get("turnOrigin") in _NOT_HUMAN_TURNS:
         return True
-    return _first_text(content).lstrip().startswith(_HARNESS_PREFIXES)
+    if _first_text(content).lstrip().startswith(_HARNESS_PREFIXES):
+        return True
+    return _status_ping_only(content)
 
 def _text(content, ask_ids, obj, modern):
     """Text of a user-role record: plain text parts, plus answers to an
@@ -889,8 +946,9 @@ def _classify_single(cmd):
         # code-review-battery round 2, 2026-07-12: real git accepts and
         # executes this, deleting the branch, with zero approval check).
         tokens2 = [t for t in m2.group(1).split() if t]
-        if not any(t in ('-D', '-d', '--delete') for t in tokens2):
-            return None  # `git branch` without a delete flag isn't RED (list/create/rename)
+        # `-d` is the merged-only delete and is not RED. `-D` and `--delete` are.
+        if not any(t in ('-D', '--delete') for t in tokens2):
+            return None  # `git branch` without a force-delete flag isn't RED
         non_flag2 = [t for t in tokens2 if not t.startswith('-')]
         target = non_flag2[0] if len(non_flag2) == 1 else AMBIGUOUS
         return (target, 3)

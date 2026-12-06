@@ -15,16 +15,6 @@ Tags are auto-inferred from keywords in the task description. **Customize for yo
 | `#engineering-testing` | test, coverage, unit, integration, QA |
 | `#engineering-docs` | documentation, README, wiki, spec, ADR |
 
-## Recruiting Tags
-
-| Tag | Trigger Keywords |
-|-----|------------------|
-| `#recruiting-sourcer` | source, outreach, LinkedIn, pipeline, candidate search |
-| `#recruiting-scheduler` | schedule, calendar, Zoom, interview time, availability |
-| `#recruiting-admin` | offer, letter, system, ATS, paperwork |
-| `#recruiting-interviewer` | interview, prep, feedback, scorecard, debrief |
-| `#recruiting-hr` | comp, compensation, policy, HR, benefits |
-
 ## General Tags (auto-inferred from context)
 
 | Tag | Trigger Context |

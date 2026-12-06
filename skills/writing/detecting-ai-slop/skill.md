@@ -31,7 +31,7 @@ composition:
 
 ## Runtime Enforcement Tool
 
-**`tools/slop-check.sh`** is the executable implementation of the pattern catalog in `reference.md`. It is the shared gate used by all prose publication paths — wiki writes, PHR gates, Linear comment gates, and recruiting docs — so patterns are enforced consistently and only need to be maintained in one place.
+**`tools/slop-check.sh`** is the executable implementation of the pattern catalog in `reference.md`. It is the shared gate used by all prose publication paths — wiki writes, PHR gates, and Linear comment gates — so patterns are enforced consistently and only need to be maintained in one place.
 
 | Caller | Invocation |
 |--------|------------|
