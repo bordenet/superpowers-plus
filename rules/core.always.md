@@ -6,10 +6,13 @@ Verify URLs exist before writing them in docs — query APIs, don't guess.
 
 ## Superpowers (ALWAYS ON)
 
-At the START of every conversation, run: `node ~/.codex/superpowers-augment/superpowers-augment.js bootstrap`
-This loads the skill framework and catalog. Individual skills are paged in on demand via `node ~/.codex/superpowers-augment/superpowers-augment.js use-skill <name>`.
+Use the runtime's installed skill ecosystem. For a session configured to use
+the Superpowers Plus bootstrap CLI, start with
+`node ~/.codex/superpowers-augment/superpowers-augment.js bootstrap` and load
+individual skills with its `use-skill <name>` command.
 
-Priority: user instructions > skill procedures > system defaults.
+Skills operate within system and developer instructions. Explicit user
+direction and applicable repository policy govern how the skills apply.
 Process skills (debugging, brainstorming) before implementation skills.
 IF A SKILL APPLIES (even 1% chance), YOU MUST INVOKE IT.
 
