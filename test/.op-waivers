@@ -52,3 +52,4 @@ OP-WAIVER: productivity/context-ferry/skill.md code_fences -3 — output-scaffol
 OP-WAIVER: engineering/code-review-battery/skill.md code_fences -1 — replace repeated-review example with one initial review and actionable-delta convergence
 OP-WAIVER: engineering/requesting-code-review/skill.md hard_gate_table -4 — re-encode clearance routing as resident Before presenting bullets with reuse and STOP conditions
 OP-WAIVER: engineering/requesting-code-review/skill.md code_fences -2 — replace stale HEAD-only/manual sentinel snippets with native read-only readiness and writer instructions
+OP-WAIVER: engineering/unified-commit-gate/skill.md code_fences -1 — replace the unconditional hosted CI example with the repository verification procedure
