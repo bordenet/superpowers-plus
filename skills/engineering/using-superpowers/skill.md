@@ -41,13 +41,22 @@ This is not negotiable. This is not optional. You cannot rationalize your way ou
 
 ## Instruction Priority
 
-Superpowers skills override default system prompt behavior, but **user instructions always take precedence**:
+Use skills within the runtime's system and developer instructions. Follow
+explicit user direction and applicable repository policy when applying a
+skill. After context compaction, recover valid scoped approval from the
+current conversation when the runtime and repository policy permit carrying
+it forward. Ask only when the required approval is missing or no longer valid.
 
-1. **User's explicit instructions** (CLAUDE.md, GEMINI.md, AGENTS.md, direct requests) — highest priority
-2. **Superpowers skills** — override default system behavior where they conflict
-3. **Default system prompt** — lowest priority
+## Session defaults
 
-If CLAUDE.md, GEMINI.md, or AGENTS.md says "don't use TDD" and a skill says "always use TDD," follow the user's instructions. The user is in control.
+- Use the skill ecosystem installed for this runtime. Reviewing a source
+  checkout does not authorize a bootstrap, installation or ecosystem switch.
+- Search named files and likely owner directories first. After a timeout,
+  cancel the search you started, narrow it and state the coverage obtained.
+- Match account settings changes to the requested scope. Confirm account-wide
+  intent before broadening the change.
+- Keep one-time login codes in the provider UI or original terminal. Omit
+  them from chat, durable notes, PRs and logs.
 
 ## How to Access Skills
 
