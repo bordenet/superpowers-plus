@@ -8,7 +8,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 
-const ORACLE = '725d867e671b33ce909853a8e56ede50fe29f40b';
+const ORACLE = 'bd9508cdfcb00a91f130b2ef6cfc1ae937541ce0';
 const ROOTS = ['.codex/skills', '.claude/skills', '.agents/skills',
     '.augment/rules', '.claude/commands', '.local/bin'];
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');

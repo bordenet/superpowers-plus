@@ -66,14 +66,19 @@ Load `reference.md` for full grep commands and checklists behind each lens (sect
 
 ## Phase 1: Cross-Repo Entry Point Search (10 min)
 
-Run these searches across ALL repos in scope. Record every hit.
+Start with the named files and likely entry directories in each in-scope
+repository. Expand the search when the evidence points elsewhere.
 
 ```bash
-# Primary search — adapt KEYWORD to feature area, EXTS to language
-grep -rn 'KEYWORD' --include="*.ts" --include="*.js" --include="*.py" REPO_PATH | head -50
+rg --files REPO_PATH/ENTRY_DIRECTORY
+rg -n -g '*.ts' -g '*.js' -g '*.py' -- 'KEYWORD' REPO_PATH/ENTRY_DIRECTORY
 ```
 
-**Output:** A ranked list of files by relevance. Open the top 5-10 in the viewer to understand data flow.
+Rank relevant files and open the top 5–10 to understand data flow. Label
+samples, truncation, errors and timeouts as partial coverage. Use a real
+command deadline where available. After a timeout, cancel only the search
+you started and narrow the next search. Receiving partial tool output can
+leave the process running.
 
 ---
 
