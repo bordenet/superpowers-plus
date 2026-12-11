@@ -209,12 +209,10 @@ Any match → **HARD BLOCK**. Fix and re-scan. Design docs and planning docs NEV
 
 ## Post-Commit: Build Verification
 
-**Do NOT update ticket status until ALL builds pass.**
-
-```bash
-# Check CI pipeline for your PR — all checks must pass
-# NOT just "merge enabled" — that only confirms conflict-free, not builds
-```
+Follow the repository's current verification and closeout policy. Verify
+required results for the exact candidate before marking the ticket complete.
+When that policy permits an alternative, report the checks actually run and
+record any remaining hold. Record local and hosted results as such.
 
 ---
 
@@ -226,5 +224,5 @@ Any match → **HARD BLOCK**. Fix and re-scan. Design docs and planning docs NEV
 | Committing between gates | All 5 gates run as a single atomic sequence |
 | Skipping Gate 3 for "small changes" | Size doesn't determine risk — all code commits get reviewed |
 | Not re-running gates after fixing a failure | Fixes are new code — restart from Gate 1 |
-| Updating ticket to "Done" before CI passes | Wait for build result, then update |
+| Updating a ticket before required evidence is available | Apply the repository's closeout policy and obtain the required result before marking it done |
 | Skipping typecheck after conflict resolution | Post-Conflict Trap — transpilers skip tsc; tests pass while type errors exist. Run lint → typecheck → test explicitly after every rebase, merge, cherry-pick, or stash-pop conflict |

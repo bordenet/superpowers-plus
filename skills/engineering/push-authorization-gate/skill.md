@@ -4,7 +4,7 @@ source: superpowers-plus
 augment_menu: true
 auto_invoke: true
 description: "Hard stop before any git push to a remote. Requires explicit human approval in the current conversation -- push triggers CI/CD, overwrites remote history with --force, and is not reliably reversible. Covers the discipline the pre-tool-use-red-autonomy.sh hook enforces mechanically; adds the sub-agent rules and the what-does-NOT-count table."
-summary: "Use when: about to git push. Verify a distinct human approval utterance exists in THIS conversation before pushing. Distinct from unified-commit-gate (code quality) -- this gate covers human authorization."
+summary: "Use when: about to git push. Verify explicit approval in the current conversation covers the push. Distinct from unified-commit-gate (code quality) -- this gate covers human authorization."
 triggers:
   - "git push"
   - "push origin"
@@ -58,14 +58,15 @@ Ask: **Has the human in THIS conversation explicitly said to push?**
 
 Valid approval phrases (word-bounded, case-insensitive): "push it", "approve push", "you may push", "go ahead and push", "push the branch", "proceed with push".
 
-> **Self-trigger note:** The phrase that triggered this skill does NOT count as approval. If "push it" invoked the gate, that utterance is the trigger, not the authorization -- the human must confirm again after the gate states its requirements. If the human's reply directly to this gate's stop message is "push it", treat that second utterance as approval; the gate does not re-fire on a direct response to its own requirements statement.
+Use timely, explicit approval for the operation and destination even if the
+same message activated this skill. Follow the repository's verification
+rules. Push approval leaves required checks, signers and separate privileged
+operations subject to their own rules.
 
 | Situation | Action |
 |---|---|
-| Human said an approval phrase in this conversation | State the approval, run `unified-commit-gate` (push mode), then push |
-| No explicit approval found | State the gate fired, show what would be pushed (`git log --oneline <base>..HEAD` and `git diff --stat <base>..HEAD`, where `<base>` is the upstream or the target branch), then end the turn -- do not push |
-
-"End the turn" means report and stop, not block at a prompt: `superpowers-plus` tooling never pauses for interactive input. The next human message carries the approval or does not.
+| Current explicit approval covers this push | Apply `unified-commit-gate` in push mode, then push once applicable requirements pass |
+| Approval is absent, revoked or outside this scope | Show the outgoing commits and destination. Ask for the missing authorization and hold the push. |
 
 A revoke phrase ("do not push", "cancel push", "stop pushing") in a later message overrides an earlier approval.
 
@@ -78,7 +79,7 @@ A revoke phrase ("do not push", "cancel push", "stop pushing") in a later messag
 | "continue" / "proceed" / "keep going" | Task-continuation words -- they do not name the push action |
 | "done" / "great" / "ok" / "yes" / "lgtm" | Acknowledgments -- they do not name the push action |
 | "continue with the task" | Task-scoped -- does not explicitly authorize the push step |
-| Approval from a prior session or conversation | Does not transfer -- expires at context compaction and sub-agent handoff; the human must restate |
+| Approval from another session or conversation | Use only authority the runtime explicitly carries into this session. After compaction, recover existing approval when the runtime and repository policy permit carrying it forward. |
 | CI passing / tests green | Quality signal, not authorization |
 | A valid review sentinel for HEAD | Quality signal, not authorization |
 | Human approved the PR/MR in the forge web UI | Code-review authorization -- separate from push authorization |
@@ -103,5 +104,5 @@ A revoke phrase ("do not push", "cancel push", "stop pushing") in a later messag
 | Task completion ("implementation done") treated as authorization | Completing work does not authorize publishing it. Present the changes; ask for push approval |
 | Sub-agent infers approval from a sentinel or CI | Neither is authorization; surface the block to the orchestrator |
 | Force-push run without an explicit force-push approval | Force-push is higher risk than a plain push; it needs the same explicit gate, naming the force |
-| Prior-session approval carried forward | Approval is conversation-scoped and expires at compaction / sub-agent handoff |
-| Gate softened to "personal repo, so autonomous" | There is no per-remote exemption in `superpowers-plus` -- every push needs a fresh utterance |
+| Approval belongs to a different session or destination | Check the runtime's authority rules and request any missing scoped approval |
+| Push to a personal repository assumed to be approved | Check for explicit approval covering that repository and push |

@@ -508,7 +508,7 @@ function bootstrap() {
     console.log(`# Superpowers
 
 Before acting, check if a skill applies. Even 1% chance → load it.
-Priority: user instructions > skills > system defaults.
+Apply skills within system and developer instructions, following explicit user direction and applicable repository policy.
 Process skills (debugging, brainstorming) before implementation skills.
 
 ## Critical auto-triggers (ALWAYS apply — never skip)
