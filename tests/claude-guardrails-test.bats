@@ -1656,6 +1656,26 @@ EOF
   [[ "$output" == *"does not match this command's target"* ]]
 }
 
+@test "item 10: an unwritable audit log still blocks when the recorded transcript cannot be updated" {
+  local fake_home sid transcript
+  fake_home="$(_fresh_home)"
+  sid="readonly-log-session"
+  transcript="$fake_home/.cursor/projects/grok-sessions/agent-transcripts/$sid/$sid.jsonl"
+  mkdir -p "$(dirname "$transcript")" "$fake_home/.claude/hooks"
+  printf '{"role":"user","origin":{"kind":"human"},"message":{"content":"approve push"}}\n' \
+    > "$transcript"
+  chmod 444 "$transcript"
+  : > "$fake_home/.claude/hooks/hook-audit.log"
+  chmod 444 "$fake_home/.claude/hooks/hook-audit.log"
+  local hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
+  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
+    run bash "$hook" \
+    <<<"$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin branch-a"},"transcript_path":"","session_id":"%s","cwd":"/tmp"}' "$sid")"
+  chmod 644 "$transcript" "$fake_home/.claude/hooks/hook-audit.log"
+  rm -rf "$fake_home"
+  [ "$status" -eq 2 ]
+}
+
 @test "item 10: an unwritable recorded Grok transcript does not allow an unbound push" {
   local fake_home sid transcript
   fake_home="$(_fresh_home)"

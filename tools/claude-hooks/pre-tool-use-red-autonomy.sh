@@ -187,7 +187,9 @@ log() {
     line+=" class=${class:-unknown} sid=$AUDIT_SID"
   fi
   [[ -n "$metadata" ]] && line+=" $metadata"
-  echo "$line" >> "$LOG"
+  # Audit logging must not change the hook exit. Under set -e, a failed
+  # append would abort with exit 1, and a non-2 exit is treated as allow.
+  echo "$line" >> "$LOG" 2>/dev/null || true
 }
 
 set_audit_metadata() {
