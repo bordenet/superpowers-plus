@@ -50,6 +50,10 @@ directory = os.path.join(
 )
 os.makedirs(directory, mode=0o700, exist_ok=True)
 path = os.path.join(directory, sid + ".jsonl")
+# A FIFO or symlink here would block or redirect the append. Skip the
+# record rather than stall UserPromptSubmit.
+if os.path.lexists(path) and (os.path.islink(path) or not os.path.isfile(path)):
+    raise SystemExit(0)
 record = {
     "role": "user",
     "origin": {"kind": "human"},

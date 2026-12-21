@@ -1556,6 +1556,81 @@ _fixture_transcript_cursor() {
   rm -rf "$skills_dir" "$cache_dir"
 }
 
+@test "item 10: a FIFO transcript path does not stall the prompt recorder" {
+  local fake_home sid transcript_dir
+  fake_home="$(_fresh_home)"
+  sid="fifo-session"
+  transcript_dir="$fake_home/.cursor/projects/grok-sessions/agent-transcripts/$sid"
+  mkdir -p "$transcript_dir"
+  mkfifo "$transcript_dir/$sid.jsonl"
+  local hook="$REPO_ROOT/tools/claude-hooks/user-prompt-submit-record-transcript.sh"
+  HOME="$fake_home" run bash -c 'python3 -c "
+import subprocess, sys
+payload = sys.stdin.read()
+try:
+    completed = subprocess.run([\"bash\", sys.argv[1]], input=payload, text=True, timeout=2)
+except subprocess.TimeoutExpired:
+    raise SystemExit(124)
+raise SystemExit(completed.returncode)
+" "$1" <<'"'"'EOF'"'"'
+{"hook_event_name":"UserPromptSubmit","prompt":"approve push","session_id":"fifo-session","cwd":"/tmp"}
+EOF
+' _ "$hook"
+  rm -rf "$fake_home"
+  [ "$status" -eq 0 ]
+}
+
+@test "item 10: a runtime Grok transcript wins over the prompt-only recorded file" {
+  local fake_home sid grok_dir recorded_dir
+  fake_home="$(_fresh_home)"
+  sid="shadow-session"
+  grok_dir="$fake_home/.grok/agent-host-daemon/projects/proj/agent-transcripts/$sid"
+  recorded_dir="$fake_home/.cursor/projects/grok-sessions/agent-transcripts/$sid"
+  mkdir -p "$grok_dir" "$recorded_dir"
+  printf '{"role":"user","origin":{"kind":"human"},"message":{"content":"please review"}}\n' \
+    > "$grok_dir/$sid.jsonl"
+  printf '{"role":"user","origin":{"kind":"human"},"message":{"content":"approve push"}}\n' \
+    > "$recorded_dir/$sid.jsonl"
+  local hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
+  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
+    run bash "$hook" \
+    <<<"$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin feature/x"},"transcript_path":"","session_id":"%s","cwd":"/tmp"}' "$sid")"
+  rm -rf "$fake_home"
+  [ "$status" -eq 2 ]
+}
+
+@test "item 6: skill-router records an approval that sits past the scoring cap" {
+  local skills_dir cache_dir sid transcript payload
+  skills_dir="$(mktemp -d)"
+  cache_dir="$(mktemp -d)"
+  sid="long-record-session"
+  mkdir -p "$HOME/.claude/hooks"
+  cp "$REPO_ROOT/tools/claude-hooks/user-prompt-submit-record-transcript.sh" \
+    "$HOME/.claude/hooks/user-prompt-submit-record-transcript.sh"
+  chmod 755 "$HOME/.claude/hooks/user-prompt-submit-record-transcript.sh"
+  transcript="$HOME/.cursor/projects/grok-sessions/agent-transcripts/$sid/$sid.jsonl"
+  payload="$(python3 - "$sid" <<'PY'
+import json, sys
+print(json.dumps({
+    "hook_event_name": "UserPromptSubmit",
+    "prompt": ("x" * 70000) + " approve push",
+    "session_id": sys.argv[1],
+    "cwd": "/tmp",
+}))
+PY
+)"
+
+  CODEX_SKILLS_DIR="$skills_dir" \
+  CLAUDE_SKILL_ROUTER_CACHE="$cache_dir/skill-router-cache.json" \
+  CLAUDE_SKILL_ROUTER_METRICS="$cache_dir/skill-router-metrics.jsonl" \
+  CLAUDE_HOOKS_BYPASS=0 \
+    run bash "$REPO_ROOT/tools/claude-hooks/user-prompt-submit-skill-router.sh" <<<"$payload"
+
+  [ "$status" -eq 0 ]
+  grep -q 'approve push' "$transcript"
+  rm -rf "$skills_dir" "$cache_dir"
+}
+
 @test "item 11: settings spec registers the prompt recorder before the skill router" {
   run python3 - "$REPO_ROOT/claude-config/settings-hooks-spec.json" <<'PY'
 import json, sys

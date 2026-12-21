@@ -292,13 +292,15 @@ if [[ -z "$TRANSCRIPT" && -n "$SESSION_ID" ]]; then
   # TRANSCRIPT empty, which the rest of the script already handles safely via
   # `[[ -f "$TRANSCRIPT" ]]` checks (code-review-battery, 2026-07-12).
   TRANSCRIPT="$(find "$HOME/.claude/projects/" -maxdepth 3 -name "${SESSION_ID}.jsonl" 2>/dev/null | head -1)" || true
-  if [[ -z "$TRANSCRIPT" ]]; then
-    TRANSCRIPT="$(find "$HOME/.cursor/projects/" -maxdepth 5 -name "${SESSION_ID}.jsonl" 2>/dev/null | head -1)" || true
-  fi
-  # Grok/Cursor sessions nest the jsonl deeper than maxdepth 5 from ~/.cursor.
+  # Prefer a runtime Grok transcript over the prompt-only file recorded
+  # under ~/.cursor/projects/grok-sessions. The recorded file has no
+  # tool-use history, so finding it first would drop target-binding.
   # Depth from ~/.grok: agent-host-daemon/projects/<project>/agent-transcripts/<id>/<id>.jsonl = 6.
   if [[ -z "$TRANSCRIPT" ]]; then
     TRANSCRIPT="$(find "$HOME/.grok" -maxdepth 7 -name "${SESSION_ID}.jsonl" 2>/dev/null | head -1)" || true
+  fi
+  if [[ -z "$TRANSCRIPT" ]]; then
+    TRANSCRIPT="$(find "$HOME/.cursor/projects/" -maxdepth 5 -name "${SESSION_ID}.jsonl" 2>/dev/null | head -1)" || true
   fi
   # Augment Agent stores transcripts as ~/.augment/sessions/<session_id>.json (JSON, not JSONL).
   if [[ -z "$TRANSCRIPT" ]]; then

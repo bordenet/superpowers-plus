@@ -155,14 +155,13 @@ fi
 # does not abort the script either. 'set -u' IS used; $HOME is defaulted
 # above so it cannot trip it.
 
-INPUT="$(head -c 65536)"
-# Grok Build delivers the human prompt here and does not write the session
-# transcript the push gate reads. Record it before any early exit. A new
-# settings.json registration is not reliably picked up by an already
-# running session; this hook is.
+# Record the full payload. Scoring still uses the historical 64 KiB cap,
+# but a longer prompt must not be truncated before the push gate sees it.
+RAW_INPUT="$(cat)"
 if [[ "${HOOK_IS_CODEX:-0}" != "1" && -x "$HOME/.claude/hooks/user-prompt-submit-record-transcript.sh" ]]; then
-  printf '%s' "$INPUT" | "$HOME/.claude/hooks/user-prompt-submit-record-transcript.sh" >/dev/null || true
+  printf '%s' "$RAW_INPUT" | "$HOME/.claude/hooks/user-prompt-submit-record-transcript.sh" >/dev/null || true
 fi
+INPUT="${RAW_INPUT:0:65536}"
 PROMPT="$(printf '%s' "$INPUT" | python3 -c "
 import sys, json
 try:
