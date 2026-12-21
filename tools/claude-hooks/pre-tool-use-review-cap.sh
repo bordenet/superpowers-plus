@@ -24,17 +24,22 @@
 #   docs/skill-designs/
 # Classification never reads the prompt body. It reads description and
 # subagent_type only. cwd is taken from .cwd, then .tool_input.cwd, then
-# $PWD, so both Claude and Augment payload shapes are honored.
+# $PWD. When this process is already inside a repository, tool_input.cwd
+# is used only if it names that same repository.
 
 set -u
 
 LOCKDIR=""
+LOCKINODE=""
 
 cleanup() {
   rc=$?
-  if [[ -n "${LOCKDIR:-}" ]]; then
-    rmdir "$LOCKDIR" 2>/dev/null || true
+  if [[ -n "${LOCKDIR:-}" && -n "${LOCKINODE:-}" ]]; then
+    if [[ "$(lock_inode "$LOCKDIR")" == "$LOCKINODE" ]]; then
+      rmdir "$LOCKDIR" 2>/dev/null || true
+    fi
     LOCKDIR=""
+    LOCKINODE=""
   fi
   if [[ "$rc" -eq 2 ]]; then
     exit 2
@@ -81,10 +86,32 @@ lock_age() {
   printf '%s' "$((now - ts))"
 }
 
+lock_inode() {
+  local inode
+  inode="$(stat -c %i "$1" 2>/dev/null || stat -f %i "$1" 2>/dev/null || true)"
+  [[ "$inode" =~ ^[0-9]+$ ]] || return 1
+  printf '%s' "$inode"
+}
+
+file_bytes() {
+  local bytes
+  bytes="$(stat -c %s "$1" 2>/dev/null || stat -f %z "$1" 2>/dev/null || true)"
+  [[ "$bytes" =~ ^[0-9]+$ ]] || return 1
+  printf '%s' "$bytes"
+}
+
+own_lock() {
+  local inode
+  [[ -n "${LOCKDIR:-}" && -n "${LOCKINODE:-}" ]] || return 1
+  inode="$(lock_inode "$LOCKDIR" 2>/dev/null || true)"
+  [[ "$inode" == "$LOCKINODE" ]]
+}
+
 acquire_lock() {
   local dir="$1" i age
   if mkdir "$dir" 2>/dev/null; then
     LOCKDIR="$dir"
+    LOCKINODE="$(lock_inode "$dir")" || { rmdir "$dir" 2>/dev/null || true; LOCKDIR=""; LOCKINODE=""; return 1; }
     return 0
   fi
   age="$(lock_age "$dir" 2>/dev/null || echo 0)"
@@ -92,6 +119,7 @@ acquire_lock() {
     rmdir "$dir" 2>/dev/null || true
     if mkdir "$dir" 2>/dev/null; then
       LOCKDIR="$dir"
+      LOCKINODE="$(lock_inode "$dir")" || { rmdir "$dir" 2>/dev/null || true; LOCKDIR=""; LOCKINODE=""; return 1; }
       return 0
     fi
   fi
@@ -100,6 +128,7 @@ acquire_lock() {
     sleep 0.02
     if mkdir "$dir" 2>/dev/null; then
       LOCKDIR="$dir"
+      LOCKINODE="$(lock_inode "$dir")" || { rmdir "$dir" 2>/dev/null || true; LOCKDIR=""; LOCKINODE=""; return 1; }
       return 0
     fi
     i=$((i + 1))
@@ -119,6 +148,7 @@ block_review() {
 prune_ledger() {
   local file="$1" cutoff tmp
   [[ -f "$file" ]] || return 0
+  own_lock || return 1
   cutoff="$(( $(date +%s) - 1209600 ))"
   tmp="$(mktemp "${file}.XXXXXX")"
   awk -F'|' -v cutoff="$cutoff" '
@@ -128,7 +158,12 @@ prune_ledger() {
     }
     { print }
   ' "$file" > "$tmp"
-  mv "$tmp" "$file"
+  if own_lock; then
+    mv "$tmp" "$file"
+  else
+    rm -f "$tmp"
+    return 1
+  fi
 }
 
 count_recent() {
@@ -166,8 +201,7 @@ size_block_reason() {
   while IFS= read -r rel; do
     [[ -n "$rel" ]] || continue
     abs="$(resolve_doc "$rel" "$top")" || continue
-    bytes="$(wc -c < "$abs" | tr -d '[:space:]')"
-    [[ "$bytes" =~ ^[0-9]+$ ]] || continue
+    bytes="$(file_bytes "$abs")" || continue
     if [[ "$bytes" -gt "$max" ]]; then
       printf 'oversize'
       return 0
@@ -187,8 +221,8 @@ record_sizes() {
   while IFS= read -r rel; do
     [[ -n "$rel" ]] || continue
     abs="$(resolve_doc "$rel" "$top")" || continue
-    bytes="$(wc -c < "$abs" | tr -d '[:space:]')"
-    [[ "$bytes" =~ ^[0-9]+$ ]] || continue
+    bytes="$(file_bytes "$abs")" || continue
+    own_lock || return 1
     printf 'S|%s|%s\n' "$abs" "$bytes" >> "$ledger"
   done <<EOF
 $(printf '%s\n' "$prompt" | grep -oE '(docs/superpowers/specs|docs/superpowers/plans|docs/plans|docs/skill-designs)/[A-Za-z0-9._/-]+\.md' || true)
@@ -198,6 +232,7 @@ EOF
 main() {
   local input tool desc sub prompt cwd top branch cap max
   local dir key ledger allow raw skip count reason
+  local input_cwd process_top input_top
 
   if [[ "${CLAUDE_HOOKS_BYPASS:-0}" == "1" ]]; then
     return 0
@@ -222,15 +257,31 @@ main() {
 
   cap="${SUPERPOWERS_REVIEW_CAP:-2}"
   [[ "$cap" =~ ^[0-9]+$ ]] || return 0
+  # A bad design max must not also disable the launch cap.
   max="${SUPERPOWERS_DESIGN_MAX:-12000}"
-  [[ "$max" =~ ^[0-9]+$ ]] || return 0
+  if [[ ! "$max" =~ ^[0-9]+$ ]]; then
+    max=12000
+  fi
 
   cwd="$(jq -r '.cwd // empty' <<<"$input" 2>/dev/null)" || return 0
+  # tool_input.cwd is model-authored. When this process is already in a
+  # repository, a different path must not pick an exempt branch.
   if [[ -z "$cwd" ]]; then
-    cwd="$(jq -r '.tool_input.cwd // empty' <<<"$input" 2>/dev/null)" || return 0
-  fi
-  if [[ -z "$cwd" ]]; then
-    cwd="${PWD}"
+    input_cwd="$(jq -r '.tool_input.cwd // empty' <<<"$input" 2>/dev/null)" || return 0
+    process_top="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+    if [[ -n "$process_top" ]]; then
+      if [[ -n "$input_cwd" ]]; then
+        input_top="$(git -C "$input_cwd" rev-parse --show-toplevel 2>/dev/null || true)"
+        if [[ -n "$input_top" && "$input_top" == "$process_top" ]]; then
+          cwd="$input_cwd"
+        fi
+      fi
+      [[ -n "$cwd" ]] || cwd="${PWD}"
+    elif [[ -n "$input_cwd" ]]; then
+      cwd="$input_cwd"
+    else
+      cwd="${PWD}"
+    fi
   fi
   [[ -d "$cwd" ]] || return 0
   git -C "$cwd" rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 0
@@ -249,12 +300,14 @@ main() {
   allow="$dir/${key}.allow"
 
   acquire_lock "$dir/${key}.lock" || return 0
-  prune_ledger "$ledger"
+  own_lock || return 0
+  prune_ledger "$ledger" || return 0
 
   skip=0
   if [[ -f "$allow" ]]; then
     raw="$(tr -d '[:space:]' < "$allow" 2>/dev/null || true)"
     if [[ "$raw" =~ ^[0-9]+$ ]] && [[ "$raw" -gt 0 ]]; then
+      own_lock || return 0
       printf '%s\n' "$((raw - 1))" > "$allow"
       skip=1
     fi
@@ -271,7 +324,9 @@ main() {
     fi
   fi
 
+  own_lock || return 0
   printf 'L|%s\n' "$(date +%s)" >> "$ledger"
+  own_lock || return 0
   record_sizes "$prompt" "$top" "$ledger"
   return 0
 }

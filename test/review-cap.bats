@@ -135,6 +135,17 @@ l_lines() {
   [ "$status" -eq 2 ]
 }
 
+@test "a non-numeric design max still enforces the launch cap" {
+  make_repo feature
+  SUPERPOWERS_DESIGN_MAX=lots launch "$(payload "$REPO" Agent "Review the change" "" "")"
+  [ "$status" -eq 0 ]
+  SUPERPOWERS_DESIGN_MAX=lots launch "$(payload "$REPO" Agent "Review the change" "" "")"
+  [ "$status" -eq 0 ]
+  SUPERPOWERS_DESIGN_MAX=lots launch "$(payload "$REPO" Agent "Review the change" "" "")"
+  [ "$status" -eq 2 ]
+  [ "$(l_lines "$REPO")" -eq 2 ]
+}
+
 @test "a non-numeric cap fails open and is not counted" {
   make_repo feature
   SUPERPOWERS_REVIEW_CAP=lots launch "$(payload "$REPO" Agent "Review the change" "" "")"
@@ -316,6 +327,31 @@ PY
   [ "$status" -eq 0 ]
   launch "$(payload "$REPO" Agent "Review the change" "" "")"
   [ "$status" -eq 2 ]
+}
+
+@test "a tool_input.cwd on main does not exempt the process branch" {
+  local decoy body
+  make_repo feature
+  decoy="$TEST_ROOT/main-decoy"
+  git init -q -b main "$decoy"
+  git -C "$decoy" config user.email "test@example.com"
+  git -C "$decoy" config user.name "Test User"
+  git -C "$decoy" commit -q --allow-empty -m init
+  body="$(payload "$decoy" Agent "Review the change" "" "" input)"
+  launch_from_repo() {
+    (
+      cd "$REPO" || exit 99
+      HOME="$TEST_HOME" SUPERPOWERS_REVIEW_CAP_DIR="$STATE" bash "$HOOK" <<<"$1"
+    )
+  }
+  run launch_from_repo "$body"
+  [ "$status" -eq 0 ]
+  run launch_from_repo "$body"
+  [ "$status" -eq 0 ]
+  run launch_from_repo "$body"
+  [ "$status" -eq 2 ]
+  [ "$(l_lines "$REPO")" -eq 2 ]
+  [ "$(l_lines "$decoy")" -eq 0 ]
 }
 
 @test "cwd under tool_input is honored" {
