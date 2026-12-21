@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # user-prompt-submit-record-transcript.sh
-# Grok Build invokes UserPromptSubmit with the human prompt, but it does not
-# write the session transcript that pre-tool-use-red-autonomy.sh reads.
+# Grok Build invokes UserPromptSubmit with the submitted prompt, but it does
+# not write the session transcript that pre-tool-use-red-autonomy.sh reads.
 # Without that file, a real "approve push" in chat is invisible to the push
-# gate. This hook records only the prompt the runtime submitted, marked as a
-# human turn, at a path the push gate already searches.
+# gate. This hook records the submitted prompt at a path the push gate already
+# searches. A direct human prompt, and an agent prompt that attributes the
+# approval to the human, are marked human. An agent assignment that only
+# mentions an approval phrase is marked peer, so it cannot authorize a push.
 #
 # It never blocks. It does not record tool output, assistant text, or a
 # prompt the runtime did not submit. A missing session id or prompt is a
@@ -16,7 +18,7 @@ if [[ "${CLAUDE_HOOKS_BYPASS:-0}" == "1" ]]; then exit 0; fi
 # and the prompt would never be read. The prompt is not passed as an argument.
 exec 3<&0 || exit 0
 python3 <<'PY' || true
-import json, os, sys
+import json, os, re, sys
 
 raw = os.fdopen(3).read()
 try:
@@ -54,9 +56,24 @@ path = os.path.join(directory, sid + ".jsonl")
 # record rather than stall UserPromptSubmit.
 if os.path.lexists(path) and (os.path.islink(path) or not os.path.isfile(path)):
     raise SystemExit(0)
+collapsed = " ".join(prompt.split()).lower()
+agent_prompt = (
+    (collapsed.startswith("you are ") and len(collapsed) > 160)
+    or collapsed.startswith("delta-review")
+    or "spp_review_snapshot=" in collapsed
+    or (
+        "do not modify" in collapsed
+        and ("worktree" in collapsed or "do not push" in collapsed or "review only" in collapsed)
+    )
+)
+attributed = bool(
+    re.search(r"\bhuman said\b", collapsed)
+    or re.search(r"\bmatt\b.{0,200}\bsaid\b", collapsed)
+)
+origin_kind = "peer" if agent_prompt and not attributed else "human"
 record = {
     "role": "user",
-    "origin": {"kind": "human"},
+    "origin": {"kind": origin_kind},
     "message": {"content": prompt},
 }
 line = json.dumps(record, ensure_ascii=False) + "\n"

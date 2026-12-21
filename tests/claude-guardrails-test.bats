@@ -1580,6 +1580,61 @@ EOF
   [ "$status" -eq 0 ]
 }
 
+@test "item 10: a recorded agent prompt that only mentions approval does not authorize a push" {
+  local fake_home sid transcript
+  fake_home="$(_fresh_home)"
+  sid="agent-prompt-session"
+  transcript="$fake_home/.cursor/projects/grok-sessions/agent-transcripts/$sid/$sid.jsonl"
+  local recorder="$REPO_ROOT/tools/claude-hooks/user-prompt-submit-record-transcript.sh"
+  HOME="$fake_home" run bash "$recorder" \
+    <<<"$(printf '{"hook_event_name":"UserPromptSubmit","prompt":"You are a reviewer. The intent records approve push when the human says so. Do not modify files. Do not push. Worktree review only.","session_id":"%s","cwd":"/tmp"}' "$sid")"
+  [ "$status" -eq 0 ]
+  grep -q '"kind": "peer"' "$transcript"
+  local hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
+  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
+    run bash "$hook" \
+    <<<"$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin feature/x"},"transcript_path":"","session_id":"%s","cwd":"/tmp"}' "$sid")"
+  rm -rf "$fake_home"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"RED action without explicit approval"* ]]
+}
+
+@test "item 10: a recorded relay that attributes the human approval still authorizes a push" {
+  local fake_home sid transcript
+  fake_home="$(_fresh_home)"
+  sid="relay-prompt-session"
+  transcript="$fake_home/.cursor/projects/grok-sessions/agent-transcripts/$sid/$sid.jsonl"
+  local recorder="$REPO_ROOT/tools/claude-hooks/user-prompt-submit-record-transcript.sh"
+  HOME="$fake_home" run bash "$recorder" \
+    <<<"$(printf '{"hook_event_name":"UserPromptSubmit","prompt":"Matt said approve push, approve merge, and continue.","session_id":"%s","cwd":"/tmp"}' "$sid")"
+  [ "$status" -eq 0 ]
+  grep -q '"kind": "human"' "$transcript"
+  local hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
+  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
+    run bash "$hook" \
+    <<<"$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin feature/x"},"transcript_path":"","session_id":"%s","cwd":"/tmp"}' "$sid")"
+  rm -rf "$fake_home"
+  [ "$status" -eq 0 ]
+}
+
+@test "item 10: an agent prompt that attributes the human approval still authorizes a push" {
+  local fake_home sid transcript
+  fake_home="$(_fresh_home)"
+  sid="worker-prompt-session"
+  transcript="$fake_home/.cursor/projects/grok-sessions/agent-transcripts/$sid/$sid.jsonl"
+  local recorder="$REPO_ROOT/tools/claude-hooks/user-prompt-submit-record-transcript.sh"
+  HOME="$fake_home" run bash "$recorder" \
+    <<<"$(printf '{"hook_event_name":"UserPromptSubmit","prompt":"You are the publisher for this branch. Human said: approve push. Do not bypass the hook. Report the pull request or the exact blocker after the push finishes.","session_id":"%s","cwd":"/tmp"}' "$sid")"
+  [ "$status" -eq 0 ]
+  grep -q '"kind": "human"' "$transcript"
+  local hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
+  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
+    run bash "$hook" \
+    <<<"$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin feature/x"},"transcript_path":"","session_id":"%s","cwd":"/tmp"}' "$sid")"
+  rm -rf "$fake_home"
+  [ "$status" -eq 0 ]
+}
+
 @test "item 10: a recorded Grok approval stays bound to the first allowed push target" {
   local fake_home sid transcript_dir
   fake_home="$(_fresh_home)"
@@ -1599,6 +1654,25 @@ EOF
   rm -rf "$fake_home"
   [ "$status" -eq 2 ]
   [[ "$output" == *"does not match this command's target"* ]]
+}
+
+@test "item 10: an unwritable recorded Grok transcript does not allow an unbound push" {
+  local fake_home sid transcript
+  fake_home="$(_fresh_home)"
+  sid="readonly-session"
+  transcript="$fake_home/.cursor/projects/grok-sessions/agent-transcripts/$sid/$sid.jsonl"
+  mkdir -p "$(dirname "$transcript")"
+  printf '{"role":"user","origin":{"kind":"human"},"message":{"content":"approve push"}}\n' \
+    > "$transcript"
+  chmod 444 "$transcript"
+  local hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
+  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
+    run bash "$hook" \
+    <<<"$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin branch-a"},"transcript_path":"","session_id":"%s","cwd":"/tmp"}' "$sid")"
+  chmod 644 "$transcript"
+  rm -rf "$fake_home"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"could not record the allowed push target"* ]]
 }
 
 @test "item 10: a runtime Grok transcript wins over the prompt-only recorded file" {

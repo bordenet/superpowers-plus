@@ -23,8 +23,9 @@
 # {"type":"attachment","attachment":{"type":"queued_command",...}} -- the last
 # covers approval phrases typed while Claude is still working, which the other
 # shapes never see. When transcript_path is absent, the session jsonl is
-# searched under ~/.claude/projects/, ~/.cursor/projects/, and ~/.grok
-# (Cursor/Grok sessions store it several directories deeper than the other two).
+# searched under ~/.claude/projects/, then ~/.grok, then ~/.cursor/projects/,
+# then ~/.augment/sessions. A runtime ~/.grok transcript is preferred over the
+# prompt-only file recorded under ~/.cursor/projects/grok-sessions.
 # TARGET-BINDING (R6): for git push / git branch -D commands, a transcript-
 # sourced approval additionally requires that this session's most recent,
 # SETTLED-AND-ALLOWED prior git push/branch-delete tool_use (if any) targeted
@@ -1333,8 +1334,7 @@ fi
 # stays bound to the same target. A denied attempt never reaches this line.
 case "$TRANSCRIPT" in
   "$HOME/.cursor/projects/grok-sessions/agent-transcripts/"*)
-    if [[ -f "$TRANSCRIPT" && ! -L "$TRANSCRIPT" ]]; then
-      python3 - "$TRANSCRIPT" "$CMD" <<'PY' || true
+    if [[ ! -f "$TRANSCRIPT" || -L "$TRANSCRIPT" ]] || ! python3 - "$TRANSCRIPT" "$CMD" <<'PY'
 import json, os, sys, time
 path, command = sys.argv[1], sys.argv[2]
 tool_id = "grok-precedent-%d-%d" % (time.time_ns(), os.getpid())
@@ -1350,6 +1350,10 @@ with open(path, "a", encoding="utf-8") as handle:
     for record in records:
         handle.write(json.dumps(record) + "\n")
 PY
+    then
+      echo "BLOCKED: could not record the allowed push target for the next command." >&2
+      log 2 precedent-unrecorded fired
+      exit 2
     fi
     ;;
 esac
