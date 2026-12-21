@@ -1,0 +1,17 @@
+{
+  "_comment": "Augment PreToolUse spec. setup/install-claude-guardrails.sh copies AUGMENT_HOOK_ALLOWLIST into ~/.augment/hooks and merges this block into ~/.augment/settings.json.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "agent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.augment/hooks/pre-tool-use-review-cap.sh",
+            "timeout": 10000
+          }
+        ]
+      }
+    ]
+  }
+}

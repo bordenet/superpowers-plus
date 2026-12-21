@@ -28,6 +28,13 @@ CLAUDE_HOOKS_DIR="$HOME/.claude/hooks"
 CLAUDE_CONFIG_DIR="$HOME/.config/claude-hooks"
 SETTINGS_JSON="$HOME/.claude/settings.json"
 SPEC_JSON="$REPO_ROOT/claude-config/settings-hooks-spec.json"
+# Augment copies this allow-list only. Add a basename here to install it.
+AUGMENT_HOOK_ALLOWLIST=(
+  pre-tool-use-review-cap.sh
+)
+AUGMENT_HOOKS_DIR="$HOME/.augment/hooks"
+AUGMENT_SETTINGS_JSON="$HOME/.augment/settings.json"
+AUGMENT_SPEC_JSON="$REPO_ROOT/claude-config/augment-hooks-spec.json"
 LOG_PREFIX="[install-claude-guardrails]"
 CHECK_ONLY=0
 
@@ -133,6 +140,49 @@ _install_hook_scripts() {
     count=$((count + 1))
   fi
   log_info "Hooks installed: $count script(s) → $CLAUDE_HOOKS_DIR"
+}
+
+# ---------------------------------------------------------------------------
+# Augment: copy the allow-list and merge its PreToolUse spec.
+# ---------------------------------------------------------------------------
+_install_augment_hooks() {
+  local name src
+  mkdir -p "$AUGMENT_HOOKS_DIR" "$(dirname "$AUGMENT_SETTINGS_JSON")"
+  for name in "${AUGMENT_HOOK_ALLOWLIST[@]}"; do
+    src="$HOOKS_SRC/$name"
+    [[ -f "$src" ]] || { log_error "Augment allow-list hook missing: $name"; return 1; }
+    install -m 0755 "$src" "$AUGMENT_HOOKS_DIR/$name"
+  done
+  [[ -f "$AUGMENT_SPEC_JSON" ]] || { log_error "Augment hook spec missing: $AUGMENT_SPEC_JSON"; return 1; }
+  [[ -f "$AUGMENT_SETTINGS_JSON" ]] || printf '%s\n' '{}' > "$AUGMENT_SETTINGS_JSON"
+  python3 - "$AUGMENT_SETTINGS_JSON" "$AUGMENT_SPEC_JSON" <<'PY' || { log_error "Augment settings merge failed"; return 1; }
+import json, os, sys
+target_path, spec_path = sys.argv[1], sys.argv[2]
+with open(target_path) as handle:
+    target = json.load(handle)
+with open(spec_path) as handle:
+    spec = json.load(handle)
+if not isinstance(target, dict):
+    raise SystemExit("augment settings must be a JSON object")
+target.setdefault("hooks", {})
+for event, want_blocks in spec.get("hooks", {}).items():
+    have_blocks = target["hooks"].setdefault(event, [])
+    for want in want_blocks:
+        match = next((block for block in have_blocks if block.get("matcher") == want.get("matcher")), None)
+        if match is None:
+            have_blocks.append(want)
+            continue
+        existing = {hook.get("command") for hook in match.get("hooks", [])}
+        for hook in want.get("hooks", []):
+            if hook.get("command") not in existing:
+                match.setdefault("hooks", []).append(hook)
+temporary = target_path + ".tmp"
+with open(temporary, "w") as handle:
+    json.dump(target, handle, indent=2)
+    handle.write("\n")
+os.replace(temporary, target_path)
+PY
+  log_info "Augment hooks installed: ${#AUGMENT_HOOK_ALLOWLIST[@]} script(s) → $AUGMENT_HOOKS_DIR"
 }
 
 # ---------------------------------------------------------------------------
@@ -327,6 +377,7 @@ main() {
   _verify_bypass_clause
   _check_cli_version
   _install_hook_scripts
+  _install_augment_hooks
   _refresh_registered_codex_hooks
   if [[ -f "$REPO_ROOT/setup/install-review-strategy-hooks.py" ]]; then
     python3 "$REPO_ROOT/setup/install-review-strategy-hooks.py" --home "$HOME" --refresh-existing
