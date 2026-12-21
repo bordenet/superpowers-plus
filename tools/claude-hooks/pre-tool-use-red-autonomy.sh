@@ -23,8 +23,9 @@
 # {"type":"attachment","attachment":{"type":"queued_command",...}} -- the last
 # covers approval phrases typed while Claude is still working, which the other
 # shapes never see. When transcript_path is absent, the session jsonl is
-# searched under ~/.claude/projects/, ~/.cursor/projects/, and ~/.grok
-# (Cursor/Grok sessions store it several directories deeper than the other two).
+# searched under ~/.claude/projects/, then ~/.grok, then ~/.cursor/projects/,
+# then ~/.augment/sessions. A runtime ~/.grok transcript is preferred over the
+# prompt-only file recorded under ~/.cursor/projects/grok-sessions.
 # TARGET-BINDING (R6): for git push / git branch -D commands, a transcript-
 # sourced approval additionally requires that this session's most recent,
 # SETTLED-AND-ALLOWED prior git push/branch-delete tool_use (if any) targeted
@@ -186,7 +187,9 @@ log() {
     line+=" class=${class:-unknown} sid=$AUDIT_SID"
   fi
   [[ -n "$metadata" ]] && line+=" $metadata"
-  echo "$line" >> "$LOG"
+  # Audit logging must not change the hook exit. Under set -e, a failed
+  # append would abort with exit 1, and a non-2 exit is treated as allow.
+  echo "$line" >> "$LOG" 2>/dev/null || true
 }
 
 set_audit_metadata() {
@@ -255,6 +258,12 @@ if ! jq -e 'type == "object" and ((.tool_input // {}) | type == "object")' <<<"$
 fi
 CMD="$(jq -r '.tool_input.command // empty' <<<"$INPUT")"
 TRANSCRIPT="$(jq -r '.transcript_path // empty' <<<"$INPUT")"
+# A supplied path that is not a readable file is the same as no path. Grok
+# Build sends the key with an empty value, and a stale path must not skip
+# the session transcript search below.
+if [[ -n "$TRANSCRIPT" && ! -f "$TRANSCRIPT" ]]; then
+  TRANSCRIPT=""
+fi
 # Sanitize SESSION_ID immediately at intake — it is used in a file path below.
 # Characters outside [a-zA-Z0-9_-] are stripped; result capped at 128 chars.
 AUGMENT_SESSION=0  # set to 1 when session_id came from conversation_id (Augment Agent path)
@@ -286,13 +295,15 @@ if [[ -z "$TRANSCRIPT" && -n "$SESSION_ID" ]]; then
   # TRANSCRIPT empty, which the rest of the script already handles safely via
   # `[[ -f "$TRANSCRIPT" ]]` checks (code-review-battery, 2026-07-12).
   TRANSCRIPT="$(find "$HOME/.claude/projects/" -maxdepth 3 -name "${SESSION_ID}.jsonl" 2>/dev/null | head -1)" || true
-  if [[ -z "$TRANSCRIPT" ]]; then
-    TRANSCRIPT="$(find "$HOME/.cursor/projects/" -maxdepth 5 -name "${SESSION_ID}.jsonl" 2>/dev/null | head -1)" || true
-  fi
-  # Grok/Cursor sessions nest the jsonl deeper than maxdepth 5 from ~/.cursor.
+  # Prefer a runtime Grok transcript over the prompt-only file recorded
+  # under ~/.cursor/projects/grok-sessions. The recorded file has no
+  # tool-use history, so finding it first would drop target-binding.
   # Depth from ~/.grok: agent-host-daemon/projects/<project>/agent-transcripts/<id>/<id>.jsonl = 6.
   if [[ -z "$TRANSCRIPT" ]]; then
     TRANSCRIPT="$(find "$HOME/.grok" -maxdepth 7 -name "${SESSION_ID}.jsonl" 2>/dev/null | head -1)" || true
+  fi
+  if [[ -z "$TRANSCRIPT" ]]; then
+    TRANSCRIPT="$(find "$HOME/.cursor/projects/" -maxdepth 5 -name "${SESSION_ID}.jsonl" 2>/dev/null | head -1)" || true
   fi
   # Augment Agent stores transcripts as ~/.augment/sessions/<session_id>.json (JSON, not JSONL).
   if [[ -z "$TRANSCRIPT" ]]; then
@@ -1319,6 +1330,35 @@ except OSError:
   # Remove file-based approval token (it is single-use by design).
   rm -f "$APPROVAL_FILE_PATH" 2>/dev/null || true
 fi
+
+# The prompt-only Grok transcript has no tool-use history. Record this
+# allowed ref action so the next push or branch delete in the same session
+# stays bound to the same target. A denied attempt never reaches this line.
+case "$TRANSCRIPT" in
+  "$HOME/.cursor/projects/grok-sessions/agent-transcripts/"*)
+    if [[ ! -f "$TRANSCRIPT" || -L "$TRANSCRIPT" ]] || ! python3 - "$TRANSCRIPT" "$CMD" <<'PY'
+import json, os, sys, time
+path, command = sys.argv[1], sys.argv[2]
+tool_id = "grok-precedent-%d-%d" % (time.time_ns(), os.getpid())
+records = [
+    {"type": "assistant", "message": {"role": "assistant", "content": [
+        {"type": "tool_use", "id": tool_id, "name": "Bash", "input": {"command": command}}
+    ]}},
+    {"type": "user", "message": {"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": tool_id, "content": "exit 0"}
+    ]}},
+]
+with open(path, "a", encoding="utf-8") as handle:
+    for record in records:
+        handle.write(json.dumps(record) + "\n")
+PY
+    then
+      echo "BLOCKED: could not record the allowed push target for the next command." >&2
+      log 2 precedent-unrecorded fired
+      exit 2
+    fi
+    ;;
+esac
 
 log 0 "approved-${TOKEN_CATEGORY}(${TOKEN_SOURCE})"
 exit 0

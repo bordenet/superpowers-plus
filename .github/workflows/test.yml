@@ -14,10 +14,10 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
 
@@ -28,7 +28,7 @@ jobs:
         run: node tools/ci-validation-reuse.js plan node
 
       - name: Publish validation plan
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.inputs.outputs.plan-name }}
           path: .ci-validation/node/plan.json
@@ -184,7 +184,7 @@ jobs:
 
       - name: Publish successful validation
         if: success() && steps.reuse.outputs.skip != 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.inputs.outputs.pass-name }}
           path: .ci-validation/node/receipt.json
@@ -201,10 +201,10 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
 
@@ -215,7 +215,7 @@ jobs:
         run: node tools/ci-validation-reuse.js plan shell
 
       - name: Publish validation plan
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.inputs.outputs.plan-name }}
           path: .ci-validation/shell/plan.json
@@ -302,7 +302,7 @@ jobs:
 
       - name: Publish successful validation
         if: success() && steps.reuse.outputs.skip != 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.inputs.outputs.pass-name }}
           path: .ci-validation/shell/receipt.json
@@ -314,7 +314,7 @@ jobs:
     name: Security Scan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Dangerous pattern scan
         run: bash tools/test-all.sh --check ci:security-scan-dangerous-pattern-scan

@@ -155,7 +155,13 @@ fi
 # does not abort the script either. 'set -u' IS used; $HOME is defaulted
 # above so it cannot trip it.
 
-INPUT="$(head -c 65536)"
+# Record the full payload. Scoring still uses the historical 64 KiB cap,
+# but a longer prompt must not be truncated before the push gate sees it.
+RAW_INPUT="$(cat)"
+if [[ "${HOOK_IS_CODEX:-0}" != "1" && -x "$HOME/.claude/hooks/user-prompt-submit-record-transcript.sh" ]]; then
+  printf '%s' "$RAW_INPUT" | "$HOME/.claude/hooks/user-prompt-submit-record-transcript.sh" >/dev/null || true
+fi
+INPUT="${RAW_INPUT:0:65536}"
 PROMPT="$(printf '%s' "$INPUT" | python3 -c "
 import sys, json
 try:

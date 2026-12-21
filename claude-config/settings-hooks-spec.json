@@ -67,6 +67,10 @@
         "hooks": [
           {
             "type": "command",
+            "command": "$HOME/.claude/hooks/user-prompt-submit-record-transcript.sh"
+          },
+          {
+            "type": "command",
             "command": "$HOME/.claude/hooks/user-prompt-submit-skill-router.sh"
           },
           {
