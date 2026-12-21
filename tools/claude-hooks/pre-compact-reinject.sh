@@ -11,6 +11,9 @@ log() { echo "$(date -u +%FT%TZ) pre-compact-reinject exit=$1 reason=$2" >> "$LO
 
 INPUT="$(cat)"
 CWD="$(jq -r '.cwd // empty' <<<"$INPUT")"
+if [[ -z "$CWD" ]]; then
+  CWD="$(jq -r '.tool_input.cwd // empty' <<<"$INPUT" 2>/dev/null || true)"
+fi
 SESSION_ID="$(jq -r '.session_id // empty' <<<"$INPUT")"
 [[ -z "$CWD" ]] && CWD="$PWD"
 
