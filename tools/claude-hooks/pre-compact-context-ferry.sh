@@ -23,7 +23,10 @@ SESSION_ID=""
 
 INPUT="$(cat)"
 if command -v jq &>/dev/null; then
-    _cwd="$(jq -r '.cwd        // empty' <<<"$INPUT" 2>/dev/null || true)"
+    _cwd="$(jq -r '.cwd // empty' <<<"$INPUT" 2>/dev/null || true)"
+    if [[ -z "$_cwd" ]]; then
+      _cwd="$(jq -r '.tool_input.cwd // empty' <<<"$INPUT" 2>/dev/null || true)"
+    fi
     _sid="$(jq -r '.session_id // empty' <<<"$INPUT" 2>/dev/null || true)"
     [[ -n "$_cwd" ]] && CWD="$_cwd"
     [[ -n "$_sid" ]] && SESSION_ID="$_sid"

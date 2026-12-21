@@ -81,3 +81,18 @@ EOF
   [ "$status" -eq 0 ]
   [[ "$output" == *"REINJECT-MARKER"* ]]
 }
+
+@test "pre-compact context ferry uses tool_input.cwd when top-level cwd is absent" {
+  local hook payload plain ferry
+  make_repo
+  plain="$TEST_ROOT/plain"
+  mkdir -p "$plain"
+  hook="$REPO_ROOT/tools/claude-hooks/pre-compact-context-ferry.sh"
+  payload="$(jq -cn --arg cwd "$REPO" \
+    '{hook_event_name:"PreCompact", session_id:"cwd-test", tool_input:{cwd:$cwd}}')"
+  HOME="$TEST_HOME" run bash -c 'cd "$1" && exec bash "$2"' _ "$plain" "$hook" <<<"$payload"
+  [ "$status" -eq 0 ]
+  ferry="$(find "$TEST_HOME" -name 'context-ferry-*.md' -print -quit)"
+  [ -n "$ferry" ]
+  grep -F "Working directory: $REPO" "$ferry"
+}
