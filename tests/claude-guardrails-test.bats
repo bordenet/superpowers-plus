@@ -1493,6 +1493,273 @@ _fixture_transcript_cursor() {
   [[ "$output" == *"RED action without explicit approval"* ]]
 }
 
+@test "item 10: missing transcript_path still finds the session transcript" {
+  local fake_home sid transcript_dir
+  fake_home="$(_fresh_home)"
+  sid="missing-path-session"
+  transcript_dir="$fake_home/.cursor/projects/grok-sessions/agent-transcripts/$sid"
+  mkdir -p "$transcript_dir"
+  printf '{"role":"user","origin":{"kind":"human"},"message":{"content":"approve push"}}\n' \
+    > "$transcript_dir/$sid.jsonl"
+  local hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
+  # Assemble the command inside the test so a missing file path is the only variable.
+  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
+    run bash "$hook" \
+    <<<"$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin feature/x"},"transcript_path":"%s","session_id":"%s","cwd":"/tmp"}' "$fake_home/no-such-transcript.jsonl" "$sid")"
+  rm -rf "$fake_home"
+  [ "$status" -eq 0 ]
+}
+
+@test "item 10: prompt recorder writes one human turn and ignores a status ping" {
+  local fake_home sid transcript
+  fake_home="$(_fresh_home)"
+  sid="recorder-session"
+  transcript="$fake_home/.cursor/projects/grok-sessions/agent-transcripts/$sid/$sid.jsonl"
+  local hook="$REPO_ROOT/tools/claude-hooks/user-prompt-submit-record-transcript.sh"
+  HOME="$fake_home" run bash "$hook" \
+    <<<"$(printf '{"hook_event_name":"UserPromptSubmit","prompt":"approve push","session_id":"%s","cwd":"/tmp"}' "$sid")"
+  [ "$status" -eq 0 ]
+  HOME="$fake_home" run bash "$hook" \
+    <<<"$(printf '{"hook_event_name":"UserPromptSubmit","prompt":"approve push","session_id":"%s","cwd":"/tmp"}' "$sid")"
+  [ "$status" -eq 0 ]
+  [ "$(wc -l < "$transcript" | tr -d ' ')" -eq 1 ]
+  grep -q '"kind": "human"' "$transcript"
+  grep -q 'approve push' "$transcript"
+  HOME="$fake_home" run bash "$hook" \
+    <<<"$(printf '{"hook_event_name":"UserPromptSubmit","prompt":"%s","session_id":"%s","cwd":"/tmp"}' "Briefly inform the user about the task result and perform any follow-up actions (if needed). If there's no follow-ups needed, don't explicitly say that." "$sid")"
+  [ "$status" -eq 0 ]
+  [ "$(wc -l < "$transcript" | tr -d ' ')" -eq 1 ]
+  rm -rf "$fake_home"
+}
+
+@test "item 6: skill-router records the submitted prompt for the push gate" {
+  local skills_dir cache_dir sid transcript
+  skills_dir="$(mktemp -d)"
+  cache_dir="$(mktemp -d)"
+  sid="router-record-session"
+  mkdir -p "$HOME/.claude/hooks"
+  cp "$REPO_ROOT/tools/claude-hooks/user-prompt-submit-record-transcript.sh" \
+    "$HOME/.claude/hooks/user-prompt-submit-record-transcript.sh"
+  chmod 755 "$HOME/.claude/hooks/user-prompt-submit-record-transcript.sh"
+  transcript="$HOME/.cursor/projects/grok-sessions/agent-transcripts/$sid/$sid.jsonl"
+
+  CODEX_SKILLS_DIR="$skills_dir" \
+  CLAUDE_SKILL_ROUTER_CACHE="$cache_dir/skill-router-cache.json" \
+  CLAUDE_SKILL_ROUTER_METRICS="$cache_dir/skill-router-metrics.jsonl" \
+  CLAUDE_HOOKS_BYPASS=0 \
+    run bash "$REPO_ROOT/tools/claude-hooks/user-prompt-submit-skill-router.sh" \
+    <<<"$(printf '{"hook_event_name":"UserPromptSubmit","prompt":"approve push","session_id":"%s","cwd":"/tmp"}' "$sid")"
+
+  [ "$status" -eq 0 ]
+  [ -f "$transcript" ]
+  grep -q 'approve push' "$transcript"
+  rm -rf "$skills_dir" "$cache_dir"
+}
+
+@test "item 10: a FIFO transcript path does not stall the prompt recorder" {
+  local fake_home sid transcript_dir
+  fake_home="$(_fresh_home)"
+  sid="fifo-session"
+  transcript_dir="$fake_home/.cursor/projects/grok-sessions/agent-transcripts/$sid"
+  mkdir -p "$transcript_dir"
+  mkfifo "$transcript_dir/$sid.jsonl"
+  local hook="$REPO_ROOT/tools/claude-hooks/user-prompt-submit-record-transcript.sh"
+  HOME="$fake_home" run bash -c 'python3 -c "
+import subprocess, sys
+payload = sys.stdin.read()
+try:
+    completed = subprocess.run([\"bash\", sys.argv[1]], input=payload, text=True, timeout=2)
+except subprocess.TimeoutExpired:
+    raise SystemExit(124)
+raise SystemExit(completed.returncode)
+" "$1" <<'"'"'EOF'"'"'
+{"hook_event_name":"UserPromptSubmit","prompt":"approve push","session_id":"fifo-session","cwd":"/tmp"}
+EOF
+' _ "$hook"
+  rm -rf "$fake_home"
+  [ "$status" -eq 0 ]
+}
+
+@test "item 10: a recorded agent prompt that only mentions approval does not authorize a push" {
+  local fake_home sid transcript
+  fake_home="$(_fresh_home)"
+  sid="agent-prompt-session"
+  transcript="$fake_home/.cursor/projects/grok-sessions/agent-transcripts/$sid/$sid.jsonl"
+  local recorder="$REPO_ROOT/tools/claude-hooks/user-prompt-submit-record-transcript.sh"
+  HOME="$fake_home" run bash "$recorder" \
+    <<<"$(printf '{"hook_event_name":"UserPromptSubmit","prompt":"You are a reviewer. The intent records approve push when the human says so. Do not modify files. Do not push. Worktree review only.","session_id":"%s","cwd":"/tmp"}' "$sid")"
+  [ "$status" -eq 0 ]
+  grep -q '"kind": "peer"' "$transcript"
+  local hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
+  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
+    run bash "$hook" \
+    <<<"$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin feature/x"},"transcript_path":"","session_id":"%s","cwd":"/tmp"}' "$sid")"
+  rm -rf "$fake_home"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"RED action without explicit approval"* ]]
+}
+
+@test "item 10: a recorded relay that attributes the human approval still authorizes a push" {
+  local fake_home sid transcript
+  fake_home="$(_fresh_home)"
+  sid="relay-prompt-session"
+  transcript="$fake_home/.cursor/projects/grok-sessions/agent-transcripts/$sid/$sid.jsonl"
+  local recorder="$REPO_ROOT/tools/claude-hooks/user-prompt-submit-record-transcript.sh"
+  HOME="$fake_home" run bash "$recorder" \
+    <<<"$(printf '{"hook_event_name":"UserPromptSubmit","prompt":"Matt said approve push, approve merge, and continue.","session_id":"%s","cwd":"/tmp"}' "$sid")"
+  [ "$status" -eq 0 ]
+  grep -q '"kind": "human"' "$transcript"
+  local hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
+  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
+    run bash "$hook" \
+    <<<"$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin feature/x"},"transcript_path":"","session_id":"%s","cwd":"/tmp"}' "$sid")"
+  rm -rf "$fake_home"
+  [ "$status" -eq 0 ]
+}
+
+@test "item 10: an agent prompt that attributes the human approval still authorizes a push" {
+  local fake_home sid transcript
+  fake_home="$(_fresh_home)"
+  sid="worker-prompt-session"
+  transcript="$fake_home/.cursor/projects/grok-sessions/agent-transcripts/$sid/$sid.jsonl"
+  local recorder="$REPO_ROOT/tools/claude-hooks/user-prompt-submit-record-transcript.sh"
+  HOME="$fake_home" run bash "$recorder" \
+    <<<"$(printf '{"hook_event_name":"UserPromptSubmit","prompt":"You are the publisher for this branch. Human said: approve push. Do not bypass the hook. Report the pull request or the exact blocker after the push finishes.","session_id":"%s","cwd":"/tmp"}' "$sid")"
+  [ "$status" -eq 0 ]
+  grep -q '"kind": "human"' "$transcript"
+  local hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
+  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
+    run bash "$hook" \
+    <<<"$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin feature/x"},"transcript_path":"","session_id":"%s","cwd":"/tmp"}' "$sid")"
+  rm -rf "$fake_home"
+  [ "$status" -eq 0 ]
+}
+
+@test "item 10: a recorded Grok approval stays bound to the first allowed push target" {
+  local fake_home sid transcript_dir
+  fake_home="$(_fresh_home)"
+  sid="bound-session"
+  transcript_dir="$fake_home/.cursor/projects/grok-sessions/agent-transcripts/$sid"
+  mkdir -p "$transcript_dir"
+  printf '{"role":"user","origin":{"kind":"human"},"message":{"content":"approve push"}}\n' \
+    > "$transcript_dir/$sid.jsonl"
+  local hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
+  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
+    run bash "$hook" \
+    <<<"$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin branch-a"},"transcript_path":"","session_id":"%s","cwd":"/tmp"}' "$sid")"
+  [ "$status" -eq 0 ]
+  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
+    run bash "$hook" \
+    <<<"$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin branch-b"},"transcript_path":"","session_id":"%s","cwd":"/tmp"}' "$sid")"
+  rm -rf "$fake_home"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"does not match this command's target"* ]]
+}
+
+@test "item 10: an unwritable audit log still blocks when the recorded transcript cannot be updated" {
+  local fake_home sid transcript
+  fake_home="$(_fresh_home)"
+  sid="readonly-log-session"
+  transcript="$fake_home/.cursor/projects/grok-sessions/agent-transcripts/$sid/$sid.jsonl"
+  mkdir -p "$(dirname "$transcript")" "$fake_home/.claude/hooks"
+  printf '{"role":"user","origin":{"kind":"human"},"message":{"content":"approve push"}}\n' \
+    > "$transcript"
+  chmod 444 "$transcript"
+  : > "$fake_home/.claude/hooks/hook-audit.log"
+  chmod 444 "$fake_home/.claude/hooks/hook-audit.log"
+  local hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
+  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
+    run bash "$hook" \
+    <<<"$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin branch-a"},"transcript_path":"","session_id":"%s","cwd":"/tmp"}' "$sid")"
+  chmod 644 "$transcript" "$fake_home/.claude/hooks/hook-audit.log"
+  rm -rf "$fake_home"
+  [ "$status" -eq 2 ]
+}
+
+@test "item 10: an unwritable recorded Grok transcript does not allow an unbound push" {
+  local fake_home sid transcript
+  fake_home="$(_fresh_home)"
+  sid="readonly-session"
+  transcript="$fake_home/.cursor/projects/grok-sessions/agent-transcripts/$sid/$sid.jsonl"
+  mkdir -p "$(dirname "$transcript")"
+  printf '{"role":"user","origin":{"kind":"human"},"message":{"content":"approve push"}}\n' \
+    > "$transcript"
+  chmod 444 "$transcript"
+  local hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
+  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
+    run bash "$hook" \
+    <<<"$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin branch-a"},"transcript_path":"","session_id":"%s","cwd":"/tmp"}' "$sid")"
+  chmod 644 "$transcript"
+  rm -rf "$fake_home"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"could not record the allowed push target"* ]]
+}
+
+@test "item 10: a runtime Grok transcript wins over the prompt-only recorded file" {
+  local fake_home sid grok_dir recorded_dir
+  fake_home="$(_fresh_home)"
+  sid="shadow-session"
+  grok_dir="$fake_home/.grok/agent-host-daemon/projects/proj/agent-transcripts/$sid"
+  recorded_dir="$fake_home/.cursor/projects/grok-sessions/agent-transcripts/$sid"
+  mkdir -p "$grok_dir" "$recorded_dir"
+  printf '{"role":"user","origin":{"kind":"human"},"message":{"content":"please review"}}\n' \
+    > "$grok_dir/$sid.jsonl"
+  printf '{"role":"user","origin":{"kind":"human"},"message":{"content":"approve push"}}\n' \
+    > "$recorded_dir/$sid.jsonl"
+  local hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
+  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
+    run bash "$hook" \
+    <<<"$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin feature/x"},"transcript_path":"","session_id":"%s","cwd":"/tmp"}' "$sid")"
+  rm -rf "$fake_home"
+  [ "$status" -eq 2 ]
+}
+
+@test "item 6: skill-router records an approval that sits past the scoring cap" {
+  local skills_dir cache_dir sid transcript payload
+  skills_dir="$(mktemp -d)"
+  cache_dir="$(mktemp -d)"
+  sid="long-record-session"
+  mkdir -p "$HOME/.claude/hooks"
+  cp "$REPO_ROOT/tools/claude-hooks/user-prompt-submit-record-transcript.sh" \
+    "$HOME/.claude/hooks/user-prompt-submit-record-transcript.sh"
+  chmod 755 "$HOME/.claude/hooks/user-prompt-submit-record-transcript.sh"
+  transcript="$HOME/.cursor/projects/grok-sessions/agent-transcripts/$sid/$sid.jsonl"
+  payload="$(python3 - "$sid" <<'PY'
+import json, sys
+print(json.dumps({
+    "hook_event_name": "UserPromptSubmit",
+    "prompt": ("x" * 70000) + " approve push",
+    "session_id": sys.argv[1],
+    "cwd": "/tmp",
+}))
+PY
+)"
+
+  CODEX_SKILLS_DIR="$skills_dir" \
+  CLAUDE_SKILL_ROUTER_CACHE="$cache_dir/skill-router-cache.json" \
+  CLAUDE_SKILL_ROUTER_METRICS="$cache_dir/skill-router-metrics.jsonl" \
+  CLAUDE_HOOKS_BYPASS=0 \
+    run bash "$REPO_ROOT/tools/claude-hooks/user-prompt-submit-skill-router.sh" <<<"$payload"
+
+  [ "$status" -eq 0 ]
+  grep -q 'approve push' "$transcript"
+  rm -rf "$skills_dir" "$cache_dir"
+}
+
+@test "item 11: settings spec registers the prompt recorder before the skill router" {
+  run python3 - "$REPO_ROOT/claude-config/settings-hooks-spec.json" <<'PY'
+import json, sys
+spec = json.load(open(sys.argv[1]))
+commands = [h.get("command") for h in spec["hooks"]["UserPromptSubmit"][0]["hooks"]]
+recorder = "$HOME/.claude/hooks/user-prompt-submit-record-transcript.sh"
+router = "$HOME/.claude/hooks/user-prompt-submit-skill-router.sh"
+assert recorder in commands, commands
+assert router in commands, commands
+assert commands.index(recorder) < commands.index(router), commands
+PY
+  [ "$status" -eq 0 ]
+}
+
 # ---------------------------------------------------------------------------
 # Item 10 — STRICT-DISABLE gate (llm-skill-review S0 fix, 2026-07-17)
 # tools/promotion-strict-toggle.sh disable weakens branch protection on

@@ -189,7 +189,9 @@ for (const [name, fx] of Object.entries(skills)) {
 
     // 2. match-skills ranks target in top-3 for each trigger
     for (const trig of fx.triggers || []) {
-        const m = run(['match-skills', trig]);
+        // Force TF-IDF so a host OPENAI_API_KEY (including one loaded from
+        // ~/.codex/.env) cannot send the smoke suite through embeddings.
+        const m = run(['match-skills', '--tfidf', trig]);
         if (m.code !== 0) {
             assert(false, `${name}: match-skills "${trig}" exited ${m.code}`);
             continue;
