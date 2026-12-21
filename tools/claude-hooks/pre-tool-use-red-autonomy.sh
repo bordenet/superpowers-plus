@@ -255,6 +255,12 @@ if ! jq -e 'type == "object" and ((.tool_input // {}) | type == "object")' <<<"$
 fi
 CMD="$(jq -r '.tool_input.command // empty' <<<"$INPUT")"
 TRANSCRIPT="$(jq -r '.transcript_path // empty' <<<"$INPUT")"
+# A supplied path that is not a readable file is the same as no path. Grok
+# Build sends the key with an empty value, and a stale path must not skip
+# the session transcript search below.
+if [[ -n "$TRANSCRIPT" && ! -f "$TRANSCRIPT" ]]; then
+  TRANSCRIPT=""
+fi
 # Sanitize SESSION_ID immediately at intake — it is used in a file path below.
 # Characters outside [a-zA-Z0-9_-] are stripped; result capped at 128 chars.
 AUGMENT_SESSION=0  # set to 1 when session_id came from conversation_id (Augment Agent path)

@@ -1493,6 +1493,83 @@ _fixture_transcript_cursor() {
   [[ "$output" == *"RED action without explicit approval"* ]]
 }
 
+@test "item 10: missing transcript_path still finds the session transcript" {
+  local fake_home sid transcript_dir
+  fake_home="$(_fresh_home)"
+  sid="missing-path-session"
+  transcript_dir="$fake_home/.cursor/projects/grok-sessions/agent-transcripts/$sid"
+  mkdir -p "$transcript_dir"
+  printf '{"role":"user","origin":{"kind":"human"},"message":{"content":"approve push"}}\n' \
+    > "$transcript_dir/$sid.jsonl"
+  local hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
+  # Assemble the command inside the test so a missing file path is the only variable.
+  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
+    run bash "$hook" \
+    <<<"$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin feature/x"},"transcript_path":"%s","session_id":"%s","cwd":"/tmp"}' "$fake_home/no-such-transcript.jsonl" "$sid")"
+  rm -rf "$fake_home"
+  [ "$status" -eq 0 ]
+}
+
+@test "item 10: prompt recorder writes one human turn and ignores a status ping" {
+  local fake_home sid transcript
+  fake_home="$(_fresh_home)"
+  sid="recorder-session"
+  transcript="$fake_home/.cursor/projects/grok-sessions/agent-transcripts/$sid/$sid.jsonl"
+  local hook="$REPO_ROOT/tools/claude-hooks/user-prompt-submit-record-transcript.sh"
+  HOME="$fake_home" run bash "$hook" \
+    <<<"$(printf '{"hook_event_name":"UserPromptSubmit","prompt":"approve push","session_id":"%s","cwd":"/tmp"}' "$sid")"
+  [ "$status" -eq 0 ]
+  HOME="$fake_home" run bash "$hook" \
+    <<<"$(printf '{"hook_event_name":"UserPromptSubmit","prompt":"approve push","session_id":"%s","cwd":"/tmp"}' "$sid")"
+  [ "$status" -eq 0 ]
+  [ "$(wc -l < "$transcript" | tr -d ' ')" -eq 1 ]
+  grep -q '"kind": "human"' "$transcript"
+  grep -q 'approve push' "$transcript"
+  HOME="$fake_home" run bash "$hook" \
+    <<<"$(printf '{"hook_event_name":"UserPromptSubmit","prompt":"%s","session_id":"%s","cwd":"/tmp"}' "Briefly inform the user about the task result and perform any follow-up actions (if needed). If there's no follow-ups needed, don't explicitly say that." "$sid")"
+  [ "$status" -eq 0 ]
+  [ "$(wc -l < "$transcript" | tr -d ' ')" -eq 1 ]
+  rm -rf "$fake_home"
+}
+
+@test "item 6: skill-router records the submitted prompt for the push gate" {
+  local skills_dir cache_dir sid transcript
+  skills_dir="$(mktemp -d)"
+  cache_dir="$(mktemp -d)"
+  sid="router-record-session"
+  mkdir -p "$HOME/.claude/hooks"
+  cp "$REPO_ROOT/tools/claude-hooks/user-prompt-submit-record-transcript.sh" \
+    "$HOME/.claude/hooks/user-prompt-submit-record-transcript.sh"
+  chmod 755 "$HOME/.claude/hooks/user-prompt-submit-record-transcript.sh"
+  transcript="$HOME/.cursor/projects/grok-sessions/agent-transcripts/$sid/$sid.jsonl"
+
+  CODEX_SKILLS_DIR="$skills_dir" \
+  CLAUDE_SKILL_ROUTER_CACHE="$cache_dir/skill-router-cache.json" \
+  CLAUDE_SKILL_ROUTER_METRICS="$cache_dir/skill-router-metrics.jsonl" \
+  CLAUDE_HOOKS_BYPASS=0 \
+    run bash "$REPO_ROOT/tools/claude-hooks/user-prompt-submit-skill-router.sh" \
+    <<<"$(printf '{"hook_event_name":"UserPromptSubmit","prompt":"approve push","session_id":"%s","cwd":"/tmp"}' "$sid")"
+
+  [ "$status" -eq 0 ]
+  [ -f "$transcript" ]
+  grep -q 'approve push' "$transcript"
+  rm -rf "$skills_dir" "$cache_dir"
+}
+
+@test "item 11: settings spec registers the prompt recorder before the skill router" {
+  run python3 - "$REPO_ROOT/claude-config/settings-hooks-spec.json" <<'PY'
+import json, sys
+spec = json.load(open(sys.argv[1]))
+commands = [h.get("command") for h in spec["hooks"]["UserPromptSubmit"][0]["hooks"]]
+recorder = "$HOME/.claude/hooks/user-prompt-submit-record-transcript.sh"
+router = "$HOME/.claude/hooks/user-prompt-submit-skill-router.sh"
+assert recorder in commands, commands
+assert router in commands, commands
+assert commands.index(recorder) < commands.index(router), commands
+PY
+  [ "$status" -eq 0 ]
+}
+
 # ---------------------------------------------------------------------------
 # Item 10 — STRICT-DISABLE gate (llm-skill-review S0 fix, 2026-07-17)
 # tools/promotion-strict-toggle.sh disable weakens branch protection on
