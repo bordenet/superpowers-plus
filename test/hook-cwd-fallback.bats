@@ -51,3 +51,19 @@ EOF
   [ "$status" -eq 2 ]
   [[ "$output" == *"identity mismatch"* ]]
 }
+
+@test "session-start uses tool_input.cwd when top-level cwd is absent" {
+  local hook payload plain
+  make_repo
+  mkdir -p "$REPO/.ai-guidance"
+  printf 'invariants ok\n' > "$REPO/.ai-guidance/invariants.md"
+  plain="$TEST_ROOT/plain"
+  mkdir -p "$plain"
+  hook="$REPO_ROOT/tools/claude-hooks/session-start-rules-integrity.sh"
+  payload="$(jq -cn --arg cwd "$REPO" \
+    '{hook_event_name:"SessionStart", session_id:"cwd-test", tool_input:{cwd:$cwd}}')"
+  HOME="$TEST_HOME" run bash -c 'cd "$1" && exec bash "$2"' _ "$plain" "$hook" <<<"$payload"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"integrity OK"* ]]
+  [[ "$output" == *"$REPO/.ai-guidance/invariants.md"* ]]
+}

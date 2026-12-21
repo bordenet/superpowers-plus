@@ -282,6 +282,9 @@ log() { echo "$(date -u +%FT%TZ) session-start-integrity exit=$1 reason=$2" 2>/d
 
 INPUT="$(cat)"
 CWD="$(jq -r '.cwd // empty' <<<"$INPUT")"
+if [[ -z "$CWD" ]]; then
+  CWD="$(jq -r '.tool_input.cwd // empty' <<<"$INPUT" 2>/dev/null || true)"
+fi
 [[ -z "$CWD" ]] && CWD="$PWD"
 
 PROBLEMS=()
