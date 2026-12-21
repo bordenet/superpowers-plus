@@ -1580,6 +1580,27 @@ EOF
   [ "$status" -eq 0 ]
 }
 
+@test "item 10: a recorded Grok approval stays bound to the first allowed push target" {
+  local fake_home sid transcript_dir
+  fake_home="$(_fresh_home)"
+  sid="bound-session"
+  transcript_dir="$fake_home/.cursor/projects/grok-sessions/agent-transcripts/$sid"
+  mkdir -p "$transcript_dir"
+  printf '{"role":"user","origin":{"kind":"human"},"message":{"content":"approve push"}}\n' \
+    > "$transcript_dir/$sid.jsonl"
+  local hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
+  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
+    run bash "$hook" \
+    <<<"$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin branch-a"},"transcript_path":"","session_id":"%s","cwd":"/tmp"}' "$sid")"
+  [ "$status" -eq 0 ]
+  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
+    run bash "$hook" \
+    <<<"$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin branch-b"},"transcript_path":"","session_id":"%s","cwd":"/tmp"}' "$sid")"
+  rm -rf "$fake_home"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"does not match this command's target"* ]]
+}
+
 @test "item 10: a runtime Grok transcript wins over the prompt-only recorded file" {
   local fake_home sid grok_dir recorded_dir
   fake_home="$(_fresh_home)"

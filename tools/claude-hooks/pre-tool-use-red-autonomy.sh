@@ -1328,5 +1328,31 @@ except OSError:
   rm -f "$APPROVAL_FILE_PATH" 2>/dev/null || true
 fi
 
+# The prompt-only Grok transcript has no tool-use history. Record this
+# allowed ref action so the next push or branch delete in the same session
+# stays bound to the same target. A denied attempt never reaches this line.
+case "$TRANSCRIPT" in
+  "$HOME/.cursor/projects/grok-sessions/agent-transcripts/"*)
+    if [[ -f "$TRANSCRIPT" && ! -L "$TRANSCRIPT" ]]; then
+      python3 - "$TRANSCRIPT" "$CMD" <<'PY' || true
+import json, os, sys, time
+path, command = sys.argv[1], sys.argv[2]
+tool_id = "grok-precedent-%d-%d" % (time.time_ns(), os.getpid())
+records = [
+    {"type": "assistant", "message": {"role": "assistant", "content": [
+        {"type": "tool_use", "id": tool_id, "name": "Bash", "input": {"command": command}}
+    ]}},
+    {"type": "user", "message": {"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": tool_id, "content": "exit 0"}
+    ]}},
+]
+with open(path, "a", encoding="utf-8") as handle:
+    for record in records:
+        handle.write(json.dumps(record) + "\n")
+PY
+    fi
+    ;;
+esac
+
 log 0 "approved-${TOKEN_CATEGORY}(${TOKEN_SOURCE})"
 exit 0
