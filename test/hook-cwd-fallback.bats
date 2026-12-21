@@ -2,9 +2,15 @@
 
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd -P)"
-  TEST_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/hook-cwd.XXXXXX")"
+  # /tmp is outside the checkout. A runner TMPDIR inside the work tree makes
+  # "not a repository" fixtures walk up into this repository.
+  TEST_ROOT="$(mktemp -d /tmp/hook-cwd.XXXXXX)"
   TEST_HOME="$TEST_ROOT/home"
   mkdir -p "$TEST_HOME"
+}
+
+repo_top() {
+  git -C "$1" rev-parse --show-toplevel
 }
 
 teardown() {
@@ -65,7 +71,7 @@ EOF
   HOME="$TEST_HOME" run bash -c 'cd "$1" && exec bash "$2"' _ "$plain" "$hook" <<<"$payload"
   [ "$status" -eq 0 ]
   [[ "$output" == *"integrity OK"* ]]
-  [[ "$output" == *"$REPO/.ai-guidance/invariants.md"* ]]
+  [[ "$output" == *"$(repo_top "$REPO")/.ai-guidance/invariants.md"* ]]
 }
 
 @test "pre-compact reinject uses tool_input.cwd when top-level cwd is absent" {
