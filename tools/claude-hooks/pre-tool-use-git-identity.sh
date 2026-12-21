@@ -69,6 +69,10 @@ TOOL="$(read_input_field '.tool_name // empty')"
 CMD="$(read_input_field '.tool_input.command // empty')"
 [[ "$CMD" =~ (^|[^A-Za-z0-9_])git[[:space:]]+(commit|push)([[:space:]]|$) ]] || { log 0 not-commit-or-push; exit 0; }
 CWD="$(read_input_field '.cwd // empty')"
+# Augment puts cwd under tool_input. Without it, git -C "" cannot see the repo.
+if [[ -z "$CWD" ]]; then
+  CWD="$(read_input_field '.tool_input.cwd // empty')"
+fi
 ACTUAL="$(git -C "$CWD" config user.email 2>/dev/null || echo '')"
 URL="$(git -C "$CWD" remote get-url origin 2>/dev/null || echo '')"
 

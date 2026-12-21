@@ -32,3 +32,22 @@ make_repo() {
   [[ "$log" == *"not-github"* ]]
   [[ "$log" != *"cwd-missing"* ]]
 }
+
+@test "git-identity uses tool_input.cwd when top-level cwd is absent" {
+  local hook payload
+  make_repo
+  git -C "$REPO" remote set-url origin "https://github.com/example/repo.git"
+  cat > "$REPO/AGENTS.md" <<'EOF'
+# Test identity
+
+| Context | Email | Git User |
+|---------|-------|----------|
+| github.com/* | expected@example.com | Test User |
+EOF
+  hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-git-identity.sh"
+  payload="$(jq -cn --arg cwd "$REPO" \
+    '{tool_name:"Bash", tool_input:{command:"git commit -m test", cwd:$cwd}}')"
+  HOME="$TEST_HOME" run bash "$hook" <<<"$payload"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"identity mismatch"* ]]
+}
