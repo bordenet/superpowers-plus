@@ -68,6 +68,10 @@ set_audit_metadata "$INPUT"
 TOOL="$(read_input_field '.tool_name // empty')"
 CMD="$(read_input_field '.tool_input.command // empty')"
 CWD="$(read_input_field '.cwd // empty')"
+# Augment puts cwd under tool_input. An empty top-level cwd used to skip the scan.
+if [[ -z "$CWD" ]]; then
+  CWD="$(read_input_field '.tool_input.cwd // empty')"
+fi
 [[ "$TOOL" != "Bash" ]] && { log 0 not-bash; exit 0; }
 [[ "$CMD" =~ (^|[^A-Za-z0-9_])git[[:space:]]+push([[:space:]]|$) ]] || { log 0 not-push; exit 0; }
 
