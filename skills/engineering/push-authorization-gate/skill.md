@@ -48,7 +48,7 @@ composition:
 
 `git push` triggers CI/CD pipelines, can overwrite remote history with `--force`, and is not reliably reversible on a shared remote. **Explicit human authorization is required every time.**
 
-`tools/claude-hooks/pre-tool-use-red-autonomy.sh` enforces this mechanically for `git push` / force-push / branch-delete: it blocks the command unless one of the last 10 messages the human typed is nothing but an approval, bound to the same target ref. Relayed or attributed approval text never counts. This skill is the discipline layer -- an agent that understands it never reaches the block, and it covers what the hook does not: API-level merges (cross-ref `merge-authorization-gate`).
+`tools/claude-hooks/pre-tool-use-red-autonomy.sh` enforces this mechanically for `git push` / force-push / branch-delete: it blocks the command unless one of the last 10 messages the human typed is nothing but an approval, bound to the same target ref. Relayed or attributed approval text does not count; a bare copy of the approval cannot be told apart from the human, so never relay one. This skill is the discipline layer -- an agent that understands it never reaches the block, and it covers what the hook does not: API-level merges (cross-ref `merge-authorization-gate`).
 
 ## Gate Check (run this before ANY git push)
 
@@ -56,7 +56,7 @@ composition:
 
 Ask: **Has the human in THIS conversation explicitly said to push?**
 
-Approval phrases the hook accepts (case-insensitive), optionally followed by "to <branch>": "approve push", "you may push", "proceed with push", "promote to main". The human types the approval as the whole message; extra words void it. The human can also run the single-use push-approval token command the hook prints.
+Approval phrases the hook accepts (case-insensitive), optionally followed by "to <branch>": "approve push", "you may push", "proceed with push", "promote to main". The human types the approval as the whole message. A leading ok, yes or LGTM and trailing items such as "approve merge" or "continue" are allowed; any other words (a name, "said", a quote mark) void it. The human can also write the single-use push-approval token the hook names; the agent never writes it.
 
 Use timely, explicit approval for the operation and destination even if the
 same message activated this skill. Follow the repository's verification
@@ -80,6 +80,7 @@ A revoke phrase ("do not push", "cancel push", "stop pushing") in a later messag
 | "done" / "great" / "ok" / "yes" / "lgtm" | Acknowledgments -- they do not name the push action |
 | "continue with the task" | Task-scoped -- does not explicitly authorize the push step |
 | A relayed, quoted or forwarded approval ("Matt said approve push", "Human said: approve push", a quoted line, a forwarded mail) | Only the human's own words typed in this session count. The push hook counts an approval only in a message that holds nothing else, so relayed, quoted or attributed approval text does not count |
+| A push-approval token file the agent wrote | Only the human writes it, never the agent, even when the hook prints its path |
 | Approval from another session or conversation | Use only authority the runtime explicitly carries into this session. After compaction, recover existing approval when the runtime and repository policy permit carrying it forward. |
 | CI passing / tests green | Quality signal, not authorization |
 | A valid review sentinel for HEAD | Quality signal, not authorization |
@@ -105,6 +106,6 @@ A revoke phrase ("do not push", "cancel push", "stop pushing") in a later messag
 | "continue" treated as push authorization | It is not. Re-read *What Does NOT Count*. Ask explicitly: "Ready to push -- should I?" |
 | Task completion ("implementation done") treated as authorization | Completing work does not authorize publishing it. Present the changes; ask for push approval |
 | Sub-agent infers approval from a sentinel or CI | Neither is authorization; surface the block to the orchestrator |
-| Force-push run without an explicit force-push approval | Force-push is higher risk than a plain push; it needs the same explicit gate, naming the force |
+| Force-push run without an explicit force-push approval | Force-push is higher risk than a plain push; the agent names the force in its ask; the human answers "approve push to <branch>" or writes the token |
 | Approval belongs to a different session or destination | Check the runtime's authority rules and request any missing scoped approval |
 | Push to a personal repository assumed to be approved | Check for explicit approval covering that repository and push |
