@@ -16,7 +16,10 @@
 # Transcript scan checks the last 10 messages the HUMAN typed (most recent
 # first). Only human-authored records count -- see HUMAN_MESSAGES_PY below:
 # subagent reports and task notifications are user-role records too, and must
-# neither grant nor revoke approval. Shapes read, across 4
+# neither grant nor revoke approval.
+# Within a human record, only the human's own direct words can approve:
+# relayed, quoted, forwarded or attributed approval text never counts (see
+# DIRECT-APPROVAL PROVENANCE below; shipit issue 567). Shapes read, across 4
 # message shapes: legacy {"role":"user",...}, current Claude {"type":"user",
 # "message":{"role":"user",...}}, Cursor Agent {"role":"user","message":{"content":...}},
 # and mid-turn queued commands
@@ -555,6 +558,91 @@ def human_messages(path):
         if t.strip():
             msgs.append(t)
     return msgs
+
+# DIRECT-APPROVAL PROVENANCE (shipit issue 567). An approval phrase counts
+# only when the human typed it as their own words in this session. Text that
+# relays, quotes, forwards or attributes an approval never counts, even in a
+# record marked human, because the human may have pasted another agent's
+# relay, and a prompt-only Grok record may be one agent's assignment to
+# another. Never counted:
+#   - a whole message that carries a relay envelope: two or more mail or
+#     relay header lines (FROM:, TO:, MSG:, ...), "On ... wrote:",
+#     "--- Forwarded message", or a <cited>/<coordinator-relay>/
+#     <cross-session-message> block;
+#   - quoted text: "> " lines, fenced code blocks, and any inline code or
+#     quoted span (straight, curly or angle quotes) that holds approval
+#     wording; an unclosed opening quote runs to the end of the message;
+#   - runtime wrappers: <system_reminder>, <system_notification>, <timestamp>;
+#   - any clause (split on . ! ? ; or a newline) that attributes the words to
+#     someone: said, wrote, typed, told, relayed, forwarded, quoted, per Matt,
+#     on behalf of, or a speaker label such as "Matt:" or "Human:".
+# This fails closed: "As I said, approve push" does not count either, and the
+# human retypes the approval on its own. Revoke phrases are still read from
+# the whole message, so a quoted or relayed revoke still blocks.
+_RUNTIME_WRAPPERS = re.compile(
+    r"(?is)<(system[_-]reminder|system[_-]notification|timestamp)>.*?</\1>")
+_RELAY_ENVELOPE = re.compile(
+    r"(?im)^[ \t]*-{2,}[ \t]*(?:original|forwarded)[ \t]+message\b"
+    r"|^[ \t]*begin[ \t]+forwarded[ \t]+message"
+    r"|^[ \t]*on[ \t][^\n]{1,200}\bwrote:[ \t]*$"
+    r"|<[ \t]*/?[ \t]*(?:cited|coordinator-relay|cross-session-message)\b"
+    r"|\[agent-relay\]")
+_RELAY_HEADER = re.compile(r"(?im)^[ \t]*(?:from|to|cc|msg|type|re|subject|sent|date)[ \t]*:")
+_QUOTED_BLOCKS = (
+    re.compile(r"```.*?```", re.S),
+    re.compile(r"~~~.*?~~~", re.S),
+)
+_QUOTED_SPANS = (
+    re.compile(r"`([^`]*)`"),
+    re.compile(r'"([^"]*)"'),
+    re.compile("\u201c([^\u201d]*)\u201d"),
+    re.compile("\u00ab([^\u00bb]*)\u00bb"),
+    re.compile("\u2018([^\u2019]*)\u2019"),
+    re.compile(r"(?<!\w)'([^'\n]*)'(?!\w)"),
+)
+# A quoted span that holds approval wording is blanked; any other quoted
+# span (a branch name in backticks, say) keeps its text without the marks,
+# so "approve push to `feature/x`" still names its target.
+_APPROVAL_WORDING = re.compile(
+    r"\b(?:approve[sd]?\s+\w|approved|you\s+may\s+\w|proceed\s+with|promote\s+to)",
+    re.IGNORECASE)
+
+def _unquote(m):
+    inner = m.group(1)
+    return " " if _APPROVAL_WORDING.search(inner) else " " + inner + " "
+_OPEN_QUOTES = ('"', "\u201c", "\u00ab", "`")
+_SPEAKERS = (r"(?:matt|human|user|the\s+human|the\s+user|owner|operator|assistant|agent"
+             r"|grok[\w-]*|codex[\w-]*|claude[\w-]*)")
+_ATTRIBUTION = re.compile(
+    r"\b(?:said|says|saying|wrote|writes|written|typed|types|told|tells|stated|states"
+    r"|replied|replies|quot(?:e|es|ed|ing)|relayed|relaying|forwarded|forwarding"
+    r"|pasted|cited|according\s+to|on\s+behalf\s+of|approved\s+by|authori[sz]ed\s+by)\b"
+    r"|\b(?:per|from|via)\s+" + _SPEAKERS + r"\b"
+    r"|^\s*" + _SPEAKERS + r"\s*(?:\([^)]{0,40}\))?\s*:",
+    re.IGNORECASE)
+
+def direct_approval_text(msg):
+    """The part of a human message that is the human's own direct words,
+    with relayed, quoted and attributed text blanked out. Search approval
+    phrases (never revoke phrases) in this text only."""
+    if not isinstance(msg, str):
+        return ""
+    text = _RUNTIME_WRAPPERS.sub(" ", msg)
+    if _RELAY_ENVELOPE.search(text) or len(_RELAY_HEADER.findall(text)) >= 2:
+        return ""
+    text = re.sub(r"(?m)^[ \t]*>.*$", " ", text)
+    for pat in _QUOTED_BLOCKS:
+        text = pat.sub(" ", text)
+    for pat in _QUOTED_SPANS:
+        text = pat.sub(_unquote, text)
+    cuts = [i for i in (text.find(q) for q in _OPEN_QUOTES) if i >= 0]
+    if cuts:
+        text = text[:min(cuts)]
+    out = []
+    for m in re.finditer(r"[^.!?;\n]*(?:[.!?;\n]|$)", text):
+        clause = m.group(0)
+        out.append(" " if _ATTRIBUTION.search(clause) else clause)
+    return "".join(out)
 PYLIB
 )
 
@@ -736,8 +824,9 @@ for msg in reversed(recent_user_messages[-10:]):
     for phrase in REVOKE_PHRASES:
         if re.search(phrase, msg_lower):
             sys.exit(0)
+    direct_lower = direct_approval_text(msg).lower()
     for phrase in APPROVAL_PHRASES:
-        if re.search(phrase, msg_lower):
+        if re.search(phrase, direct_lower):
             print("strict-disable")
             sys.exit(0)
 
@@ -855,8 +944,9 @@ for msg in reversed(recent_user_messages[-10:]):
     for phrase in REVOKE_PHRASES:
         if re.search(phrase, msg_lower):
             sys.exit(0)
+    direct_lower = direct_approval_text(msg).lower()
     for phrase in APPROVAL_PHRASES:
-        if re.search(phrase, msg_lower):
+        if re.search(phrase, direct_lower):
             # Determine category (push vs release); suffix ":tr" marks transcript origin.
             # ("ship" was never added to APPROVAL_PHRASES -- see header
             # comment on why "ship it" was rejected -- so checking for it
@@ -1094,7 +1184,8 @@ def _named_target_escape_valve(path, target):
         msg_lower = msg.lower()
         if any(re.search(p, msg_lower) for p in REVOKE_PHRASES):
             return False  # a more recent revoke invalidates any earlier match
-        if any(re.search(p, msg_lower) for p in APPROVAL_PHRASES) and any(pat.search(msg) for pat in ref_patterns):
+        direct = direct_approval_text(msg)
+        if any(re.search(p, direct.lower()) for p in APPROVAL_PHRASES) and any(pat.search(direct) for pat in ref_patterns):
             return True
     return False
 
