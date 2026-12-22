@@ -375,13 +375,19 @@ _APPROVAL_QUESTION = re.compile(
     r"\b(push(es|ed|ing)?|merg(e|es|ed|ing)|releas(e|es|ed|ing)|promot\w*|deploy\w*|ship\w*|strict)\b",
     re.IGNORECASE)
 
+class _Answer(str):
+    """Text that came only from AskUserQuestion structured answers. Its
+    provenance is the human's click, so direct_approval_text does not apply
+    the typed-message shape rule to it (Claude writes the option labels,
+    such as "Approve push (Recommended)")."""
+
 def _structured_answers(obj):
     tur = obj.get("toolUseResult")
     answers = tur.get("answers") if isinstance(tur, dict) else None
     if not isinstance(answers, dict):
-        return ""
-    return " ".join(v for k, v in answers.items()
-                    if isinstance(v, str) and isinstance(k, str) and _APPROVAL_QUESTION.search(k))
+        return _Answer("")
+    return _Answer(" ".join(v for k, v in answers.items()
+                            if isinstance(v, str) and isinstance(k, str) and _APPROVAL_QUESTION.search(k)))
 
 # Records an origin-less (older or SDK) transcript still marks as not typed by
 # the human: harness wrappers, background-task results, sub-agent threads.
@@ -428,16 +434,14 @@ def _status_ping_only(content):
     text = _joined_text(content)
     if not isinstance(text, str) or "<user_query>" not in text.lower():
         return False
-    queries = re.findall(r"<user_query>(.*?)</user_query>", text, flags=re.DOTALL | re.IGNORECASE)
+    queries = _user_queries(text)
     if not queries:
         return False
     for q in queries:
         if " ".join(q.split()).lower() != _STATUS_PING:
             return False
-    stripped = text
-    for tag in _PING_WRAPPERS:
-        stripped = re.sub(r"(?is)<%s>.*?</%s>" % (tag, tag), "", stripped)
-    return stripped.strip() == ""
+    stripped = _strip_blocks(text, _PING_WRAPPERS)
+    return stripped is not None and stripped.strip() == ""
 
 def _legacy_not_human(obj, content):
     if obj.get("isSidechain") is True:
@@ -453,13 +457,18 @@ def _text(content, ask_ids, obj, modern):
     AskUserQuestion this session's assistant asked."""
     if isinstance(content, str):
         return content
-    parts = []
+    parts, answers_only = [], True
     if isinstance(content, list):
         for p in content:
             if not isinstance(p, dict):
                 continue
             if isinstance(p.get("text"), str):
+                if _ide_context_part(p["text"]):
+                    # IDE harness context sent as its own part beside the
+                    # typed prompt; a typed prompt cannot create a part.
+                    continue
                 parts.append(p["text"])
+                answers_only = False
             elif p.get("type") == "tool_result" and isinstance(p.get("tool_use_id"), str) \
                     and p.get("tool_use_id") in ask_ids:
                 # Structured answers only (headless SDK sessions write
@@ -467,7 +476,14 @@ def _text(content, ask_ids, obj, modern):
                 # read: its question side is Claude's and could be shaped to
                 # look like an answer. Without toolUseResult, nothing counts.
                 parts.append(_structured_answers(obj))
-    return " ".join(parts)
+    joined = " ".join(parts)
+    return _Answer(joined) if parts and answers_only else joined
+
+def _ide_context_part(text):
+    """True for a content part that is wholly one <ide_...> harness block."""
+    t = text.strip()
+    m = re.match(r"<(ide_[a-z_]{1,40})>", t)
+    return bool(m) and t.endswith("</%s>" % m.group(1))
 
 def _ask_answer_only(content, ask_ids, obj):
     # Modern transcripts: a no-origin user record is read ONLY for the
@@ -475,9 +491,9 @@ def _ask_answer_only(content, ask_ids, obj):
     # stdout, summaries) is not the human typing.
     if not isinstance(content, list):
         return ""
-    return " ".join(_structured_answers(obj) for p in content
-                    if isinstance(p, dict) and p.get("type") == "tool_result"
-                    and isinstance(p.get("tool_use_id"), str) and p.get("tool_use_id") in ask_ids)
+    return _Answer(" ".join(_structured_answers(obj) for p in content
+                            if isinstance(p, dict) and p.get("type") == "tool_result"
+                            and isinstance(p.get("tool_use_id"), str) and p.get("tool_use_id") in ask_ids))
 
 def _augment_messages(path):
     # Augment Agent sessions are one JSON document with chatHistory turns.
@@ -580,24 +596,31 @@ def human_messages(path):
 # Before the shape check the text is NFKC-normalized, format characters
 # (zero-width spaces, soft hyphens) are dropped, CR/CRLF become LF, and for
 # Cursor/Grok records only the <user_query> blocks are read, minus the exact
-# machine status-ping sentence. Text longer than _APPROVAL_MAX_CHARS never
+# machine status-ping sentence; any text outside those blocks other than known
+# harness blocks voids the approval. AskUserQuestion answers skip the shape
+# rule: their provenance is the human's click (see _Answer). Text longer than _APPROVAL_MAX_CHARS never
 # approves, which also bounds the cost of every regex below.
 import unicodedata
 
 _APPROVAL_MAX_CHARS = 400
-_REF = r"[\w./@+-]{1,200}"
+# A ref never ends in "." (git forbids it), so a REF and a following "."
+# separator cannot both claim the dot: no backtracking blow-up. "@" is left
+# out so a REF cannot carry a handle.
+_REF = r"[\w./+-]{0,199}[\w/+-]"
+_TARGET = r"(?:\s+(?:to|for)\s+(?:\x60" + _REF + r"\x60|" + _REF + r"))?"
 _ITEM = (
-    r"(?:approve\s+(?:push|merge|release)(?:\s+to\s+(?:\x60" + _REF + r"\x60|" + _REF + r"))?(?:\s+now)?"
-    r"|you\s+may\s+push(?:\s+to\s+(?:\x60" + _REF + r"\x60|" + _REF + r"))?(?:\s+now)?"
-    r"|proceed\s+with\s+push(?:\s+to\s+(?:\x60" + _REF + r"\x60|" + _REF + r"))?"
-    r"|release\s+approved|promote\s+to\s+main"
+    r"(?:approve\s+(?:push|merge|release)(?:\s+and\s+(?:merge|release))?" + _TARGET + r"(?:\s+now)?"
+    + r"|you\s+may\s+push" + _TARGET + r"(?:\s+now)?"
+    + r"|proceed\s+with\s+push" + _TARGET
+    + r"|release\s+approved|promote\s+to\s+main"
     r"|approve\s+strict[ -]?disable|strict[ -]?disable\s+approved|you\s+may\s+disable\s+strict"
-    r"|continue|go\s+ahead|proceed|thanks|thank\s+you)"
+    r"|continue|go\s+ahead|proceed|thanks|thank\s+you|thx)"
 )
-_PREFIX = r"(?:ok|okay|yes|yep|lgtm|looks\s+good(?:\s+to\s+me)?|great|perfect|confirmed)"
+_PREFIX = (r"(?:ok|okay|yes|yep|lgtm|looks\s+good(?:\s+to\s+me)?|great|perfect|confirmed|please"
+           r"|for\s+all(?:\s+pending)?\s+(?:branches|prs|pull\s+requests))")
 _SEP = r"(?:\s*[,;.:!]\s*|\s+and\s+|\s+)"
 _APPROVAL_ONLY = re.compile(
-    r"(?:" + _PREFIX + _SEP + r")?" + _ITEM + r"(?:" + _SEP + _ITEM + r")*\s*[.!]?")
+    r"(?:" + _PREFIX + _SEP + r"){0,2}" + _ITEM + r"(?:" + _SEP + _ITEM + r")*\s*[.!]?")
 
 def _user_queries(text):
     """Contents of every <user_query> block, found by str.find (linear)."""
@@ -614,15 +637,46 @@ def _user_queries(text):
         pos = b + len("</user_query>")
     return out
 
+# Harness blocks that may sit beside <user_query> in a Cursor or Grok record.
+# Anything else outside the queries (a speaker, a relay line, an unknown tag)
+# means the message does not approve.
+_QUERY_WRAPPERS = ("timestamp", "system_reminder", "system-reminder", "system_notification",
+                   "user_info", "attached_files", "open_and_recently_viewed_files", "git_status",
+                   "project_layout", "rules", "cursor_commands")
+
+def _strip_blocks(text, tags):
+    """text with every <tag>...</tag> block of the given tags removed, by
+    str.find with a per-tag cursor (linear); None when a block is not closed."""
+    low = text.lower()
+    nxt = {tag: low.find("<%s>" % tag) for tag in tags}
+    out, pos = [], 0
+    while True:
+        for tag in tags:
+            if 0 <= nxt[tag] < pos:
+                nxt[tag] = low.find("<%s>" % tag, pos)
+        live = [(i, tag) for tag, i in nxt.items() if i >= 0]
+        if not live:
+            out.append(text[pos:])
+            return "".join(out)
+        i, tag = min(live)
+        j = low.find("</%s>" % tag, i)
+        if j < 0:
+            return None
+        out.append(text[pos:i])
+        pos = j + len("</%s>" % tag)
+
 def direct_approval_text(msg):
     """msg when it is nothing but an approval typed by the human, else "".
     Search approval phrases (never revoke phrases) in this text only."""
     if not isinstance(msg, str):
         return ""
+    if isinstance(msg, _Answer):
+        return msg
     text = msg.replace("\r\n", "\n").replace("\r", "\n")
     if "<user_query>" in text.lower():
         queries = _user_queries(text)
-        if not queries:
+        rest = _strip_blocks(text, ("user_query",) + _QUERY_WRAPPERS)
+        if not queries or rest is None or rest.strip():
             return ""
         text = "\n".join(queries)
     if len(text) > 4 * _APPROVAL_MAX_CHARS:
