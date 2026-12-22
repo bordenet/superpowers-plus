@@ -4,14 +4,15 @@
 # not write the session transcript that pre-tool-use-red-autonomy.sh reads.
 # Without that file, a real "approve push" in chat is invisible to the push
 # gate. This hook records the submitted prompt at a path the push gate already
-# searches. Only a direct prompt is marked human. A prompt is marked peer, so
-# it cannot authorize a push, when it looks like an agent assignment, or when
-# it relays, quotes, forwards or attributes words to someone: "Matt said
+# searches. A prompt is marked peer when it looks like an agent assignment, or
+# when it relays, quotes, forwards or attributes words to someone ("Matt said
 # approve push", "Human said: approve push", "per Matt", "> approve push", a
-# FROM:/TO:/MSG: relay envelope, or "On ... wrote:". An agent may not pass on
-# the human's approval by naming it; the human types it in this session
-# (shipit issue 567). The push gate applies the same rule again to every
-# record it reads, so a mislabeled record still cannot approve.
+# FROM:/TO:/MSG: relay envelope, "On ... wrote:"), or when it is longer than
+# 20,000 characters. Everything else is marked human. This label is a first
+# filter only. The push gate separately counts an approval only in a message
+# that is nothing but the approval, so a relay the label misses still cannot
+# approve unless it is the bare approval text. A bare "approve push" sent by
+# another agent cannot be told apart from the human by text (shipit issue 567).
 #
 # It never blocks. It does not record tool output, assistant text, or a
 # prompt the runtime did not submit. A missing session id or prompt is a
@@ -61,7 +62,12 @@ path = os.path.join(directory, sid + ".jsonl")
 # record rather than stall UserPromptSubmit.
 if os.path.lexists(path) and (os.path.islink(path) or not os.path.isfile(path)):
     raise SystemExit(0)
-collapsed = " ".join(prompt.split()).lower()
+too_long = len(prompt) > 20000
+# Classify a bounded, normalized copy: CRLF to LF, so line-anchored rules
+# see Windows and Outlook pastes, and at most 20,000 characters, so no rule
+# below can stall UserPromptSubmit on a huge prompt.
+text = prompt[:20000].replace("\r\n", "\n").replace("\r", "\n")
+collapsed = " ".join(text.split()).lower()
 agent_prompt = (
     (collapsed.startswith("you are ") and len(collapsed) > 160)
     or collapsed.startswith("delta-review")
@@ -74,8 +80,9 @@ agent_prompt = (
 # Relayed or attributed text is never the human's own approval, even when
 # it names the human. This replaces an earlier rule that turned an agent
 # prompt containing "human said" or "Matt ... said" back into a human turn.
-speakers = r"(?:matt|human|user|the human|the user|owner|operator)"
-lowered = prompt.lower()
+speakers = (r"(?:matt|human|user|the human|the user|owner|operator|assistant|agent"
+            r"|grok[\w-]*|codex[\w-]*|claude[\w-]*)")
+lowered = text.lower()
 relayed = bool(
     re.search(r"(?m)^[ \t]*-{2,}[ \t]*(?:original|forwarded)[ \t]+message\b", lowered)
     or re.search(r"(?m)^[ \t]*begin[ \t]+forwarded[ \t]+message", lowered)
@@ -84,17 +91,17 @@ relayed = bool(
     or "[agent-relay]" in lowered
     or len(re.findall(r"(?m)^[ \t]*(?:from|to|cc|msg|type|re|subject|sent|date)[ \t]*:", lowered)) >= 2
     or re.search(r"(?m)^[ \t]*>", lowered)
-    or re.search(r"(?m)^[ \t]*" + speakers + r"[ \t]*(?:\([^)]{0,40}\))?[ \t]*:", lowered)
+    or re.search(r"(?m)^[ \t]*" + speakers + r"[ \t]*(?:\([^)\n]{0,40}\)[ \t]*)?:", lowered)
 )
 attributed = bool(
-    re.search(r"\b" + speakers + r"\b.{0,200}\b(?:said|says|wrote|writes|typed|types|told|tells|"
+    re.search(r"\b" + speakers + r"\b.{0,200}?\b(?:said|says|wrote|writes|typed|types|told|tells|"
               r"stated|replied|approved|authori[sz]ed|okayed|confirmed)\b", collapsed)
-    or re.search(r"\b(?:said|says|wrote|typed|told|stated|replied)\b.{0,60}"
+    or re.search(r"\b(?:said|says|wrote|typed|told|stated|replied)\b.{0,60}?"
                  r"\b(?:approve[sd]?|you may push|proceed with push|promote to main)\b", collapsed)
     or re.search(r"\b(?:per|from|via|according to|on behalf of)\s+" + speakers + r"\b", collapsed)
-    or re.search(r"\b(?:relayed|relaying|forwarded|forwarding|quoted|quoting)\b", collapsed)
+    or re.search(r"\b(?:relayed|relaying|relays|forwarded|forwarding|quoted|quoting)\b", collapsed)
 )
-origin_kind = "peer" if (agent_prompt or relayed or attributed) else "human"
+origin_kind = "peer" if (too_long or agent_prompt or relayed or attributed) else "human"
 record = {
     "role": "user",
     "origin": {"kind": origin_kind},

@@ -17,9 +17,10 @@
 # first). Only human-authored records count -- see HUMAN_MESSAGES_PY below:
 # subagent reports and task notifications are user-role records too, and must
 # neither grant nor revoke approval.
-# Within a human record, only the human's own direct words can approve:
-# relayed, quoted, forwarded or attributed approval text never counts (see
-# DIRECT-APPROVAL PROVENANCE below; shipit issue 567). Shapes read, across 4
+# Within a human record, an approval counts only in a message that is
+# nothing but the approval, so relayed, quoted, forwarded or attributed
+# approval text does not count (see DIRECT-APPROVAL PROVENANCE below;
+# shipit issue 567). Shapes read, across 4
 # message shapes: legacy {"role":"user",...}, current Claude {"type":"user",
 # "message":{"role":"user",...}}, Cursor Agent {"role":"user","message":{"content":...}},
 # and mid-turn queued commands
@@ -360,7 +361,10 @@ PYEOF
 # <system_reminder>, and <system_notification>. A query that also contains
 # an approval stays human. The window is not widened, and assistant text
 # is still never an approval.
-HUMAN_MESSAGES_PY=$(cat <<'PYLIB'
+# Read with `read -d ''`, not $(cat <<...): bash 3.2 (macOS /bin/bash) scans
+# a $( ) body without knowing about heredocs, so quote or backtick characters
+# in the Python could end the substitution early.
+IFS= read -r -d '' HUMAN_MESSAGES_PY <<'PYLIB' || true
 import json, re
 
 # Claude writes the AskUserQuestion questions and option labels, so a label
@@ -560,91 +564,79 @@ def human_messages(path):
     return msgs
 
 # DIRECT-APPROVAL PROVENANCE (shipit issue 567). An approval phrase counts
-# only when the human typed it as their own words in this session. Text that
-# relays, quotes, forwards or attributes an approval never counts, even in a
-# record marked human, because the human may have pasted another agent's
-# relay, and a prompt-only Grok record may be one agent's assignment to
-# another. Never counted:
-#   - a whole message that carries a relay envelope: two or more mail or
-#     relay header lines (FROM:, TO:, MSG:, ...), "On ... wrote:",
-#     "--- Forwarded message", or a <cited>/<coordinator-relay>/
-#     <cross-session-message> block;
-#   - quoted text: "> " lines, fenced code blocks, and any inline code or
-#     quoted span (straight, curly or angle quotes) that holds approval
-#     wording; an unclosed opening quote runs to the end of the message;
-#   - runtime wrappers: <system_reminder>, <system_notification>, <timestamp>;
-#   - any clause (split on . ! ? ; or a newline) that attributes the words to
-#     someone: said, wrote, typed, told, relayed, forwarded, quoted, per Matt,
-#     on behalf of, or a speaker label such as "Matt:" or "Human:".
-# This fails closed: "As I said, approve push" does not count either, and the
-# human retypes the approval on its own. Revoke phrases are still read from
-# the whole message, so a quoted or relayed revoke still blocks.
-_RUNTIME_WRAPPERS = re.compile(
-    r"(?is)<(system[_-]reminder|system[_-]notification|timestamp)>.*?</\1>")
-_RELAY_ENVELOPE = re.compile(
-    r"(?im)^[ \t]*-{2,}[ \t]*(?:original|forwarded)[ \t]+message\b"
-    r"|^[ \t]*begin[ \t]+forwarded[ \t]+message"
-    r"|^[ \t]*on[ \t][^\n]{1,200}\bwrote:[ \t]*$"
-    r"|<[ \t]*/?[ \t]*(?:cited|coordinator-relay|cross-session-message)\b"
-    r"|\[agent-relay\]")
-_RELAY_HEADER = re.compile(r"(?im)^[ \t]*(?:from|to|cc|msg|type|re|subject|sent|date)[ \t]*:")
-_QUOTED_BLOCKS = (
-    re.compile(r"```.*?```", re.S),
-    re.compile(r"~~~.*?~~~", re.S),
-)
-_QUOTED_SPANS = (
-    re.compile(r"`([^`]*)`"),
-    re.compile(r'"([^"]*)"'),
-    re.compile("\u201c([^\u201d]*)\u201d"),
-    re.compile("\u00ab([^\u00bb]*)\u00bb"),
-    re.compile("\u2018([^\u2019]*)\u2019"),
-    re.compile(r"(?<!\w)'([^'\n]*)'(?!\w)"),
-)
-# A quoted span that holds approval wording is blanked; any other quoted
-# span (a branch name in backticks, say) keeps its text without the marks,
-# so "approve push to `feature/x`" still names its target.
-_APPROVAL_WORDING = re.compile(
-    r"\b(?:approve[sd]?\s+\w|approved|you\s+may\s+\w|proceed\s+with|promote\s+to)",
-    re.IGNORECASE)
+# only in a message that is nothing but an approval, the way a human types it
+# in the session: "approve push", "approve push to feature/x", "LGTM, approve
+# push", "approve push, approve merge; continue". Any other text in the
+# message (a speaker, a verb such as said or signed off, a header, a quote
+# mark, a signature) makes it not count, so no relay wording has to be
+# recognized: "Matt said approve push", "Matt's approval: approve push",
+# "> approve push" and "approve push -- Matt" all fail the same way. This
+# fails closed on chatty approvals ("As I said, approve push"); the human
+# types the approval on its own. Revoke phrases are still read from the whole
+# message, so a quoted or relayed revoke still blocks.
+# Known limit: a relay that copies the bare approval text ("approve push")
+# into a record the runtime marks as the human's cannot be told apart from
+# the human by text alone. Closing that needs a runtime provenance signal.
+# Before the shape check the text is NFKC-normalized, format characters
+# (zero-width spaces, soft hyphens) are dropped, CR/CRLF become LF, and for
+# Cursor/Grok records only the <user_query> blocks are read, minus the exact
+# machine status-ping sentence. Text longer than _APPROVAL_MAX_CHARS never
+# approves, which also bounds the cost of every regex below.
+import unicodedata
 
-def _unquote(m):
-    inner = m.group(1)
-    return " " if _APPROVAL_WORDING.search(inner) else " " + inner + " "
-_OPEN_QUOTES = ('"', "\u201c", "\u00ab", "`")
-_SPEAKERS = (r"(?:matt|human|user|the\s+human|the\s+user|owner|operator|assistant|agent"
-             r"|grok[\w-]*|codex[\w-]*|claude[\w-]*)")
-_ATTRIBUTION = re.compile(
-    r"\b(?:said|says|saying|wrote|writes|written|typed|types|told|tells|stated|states"
-    r"|replied|replies|quot(?:e|es|ed|ing)|relayed|relaying|forwarded|forwarding"
-    r"|pasted|cited|according\s+to|on\s+behalf\s+of|approved\s+by|authori[sz]ed\s+by)\b"
-    r"|\b(?:per|from|via)\s+" + _SPEAKERS + r"\b"
-    r"|^\s*" + _SPEAKERS + r"\s*(?:\([^)]{0,40}\))?\s*:",
-    re.IGNORECASE)
+_APPROVAL_MAX_CHARS = 400
+_REF = r"[\w./@+-]{1,200}"
+_ITEM = (
+    r"(?:approve\s+(?:push|merge|release)(?:\s+to\s+(?:\x60" + _REF + r"\x60|" + _REF + r"))?(?:\s+now)?"
+    r"|you\s+may\s+push(?:\s+to\s+(?:\x60" + _REF + r"\x60|" + _REF + r"))?(?:\s+now)?"
+    r"|proceed\s+with\s+push(?:\s+to\s+(?:\x60" + _REF + r"\x60|" + _REF + r"))?"
+    r"|release\s+approved|promote\s+to\s+main"
+    r"|approve\s+strict[ -]?disable|strict[ -]?disable\s+approved|you\s+may\s+disable\s+strict"
+    r"|continue|go\s+ahead|proceed|thanks|thank\s+you)"
+)
+_PREFIX = r"(?:ok|okay|yes|yep|lgtm|looks\s+good(?:\s+to\s+me)?|great|perfect|confirmed)"
+_SEP = r"(?:\s*[,;.:!]\s*|\s+and\s+|\s+)"
+_APPROVAL_ONLY = re.compile(
+    r"(?:" + _PREFIX + _SEP + r")?" + _ITEM + r"(?:" + _SEP + _ITEM + r")*\s*[.!]?")
+
+def _user_queries(text):
+    """Contents of every <user_query> block, found by str.find (linear)."""
+    low = text.lower()
+    out, pos = [], 0
+    while True:
+        a = low.find("<user_query>", pos)
+        if a < 0:
+            break
+        b = low.find("</user_query>", a)
+        if b < 0:
+            return None
+        out.append(text[a + len("<user_query>"):b])
+        pos = b + len("</user_query>")
+    return out
 
 def direct_approval_text(msg):
-    """The part of a human message that is the human's own direct words,
-    with relayed, quoted and attributed text blanked out. Search approval
-    phrases (never revoke phrases) in this text only."""
+    """msg when it is nothing but an approval typed by the human, else "".
+    Search approval phrases (never revoke phrases) in this text only."""
     if not isinstance(msg, str):
         return ""
-    text = _RUNTIME_WRAPPERS.sub(" ", msg)
-    if _RELAY_ENVELOPE.search(text) or len(_RELAY_HEADER.findall(text)) >= 2:
+    text = msg.replace("\r\n", "\n").replace("\r", "\n")
+    if "<user_query>" in text.lower():
+        queries = _user_queries(text)
+        if not queries:
+            return ""
+        text = "\n".join(queries)
+    if len(text) > 4 * _APPROVAL_MAX_CHARS:
         return ""
-    text = re.sub(r"(?m)^[ \t]*>.*$", " ", text)
-    for pat in _QUOTED_BLOCKS:
-        text = pat.sub(" ", text)
-    for pat in _QUOTED_SPANS:
-        text = pat.sub(_unquote, text)
-    cuts = [i for i in (text.find(q) for q in _OPEN_QUOTES) if i >= 0]
-    if cuts:
-        text = text[:min(cuts)]
-    out = []
-    for m in re.finditer(r"[^.!?;\n]*(?:[.!?;\n]|$)", text):
-        clause = m.group(0)
-        out.append(" " if _ATTRIBUTION.search(clause) else clause)
-    return "".join(out)
+    text = unicodedata.normalize("NFKC", text)
+    text = "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
+    text = " ".join(text.split())
+    if text.lower().startswith(_STATUS_PING):
+        text = text[len(_STATUS_PING):].strip()
+    if not text or len(text) > _APPROVAL_MAX_CHARS:
+        return ""
+    return text if _APPROVAL_ONLY.fullmatch(text.lower()) else ""
 PYLIB
-)
+
 
 # Check if command matches any RED pattern. Takes the ALREADY-NORMALIZED
 # command (see NORMALIZED_CMD below) -- normalization happens exactly once,
@@ -840,7 +832,8 @@ EOF
       echo "BLOCKED: RED action (strict-disable) without explicit approval in current session."
       echo "  command: $(printf '%s' "$CMD" | tr '\n' ' ')"
       echo "  This weakens branch protection on dev/main and requires its OWN approval -- a prior 'approve push' or 'promote to main' does NOT satisfy this gate by design (AGENTS.md: never bundled with the promotion approval itself)."
-      echo "  Say 'approve strict-disable' to authorize this action."
+      echo "  The human types this on its own, with nothing else in the message: approve strict-disable"
+      echo "  A quoted, relayed or attributed approval does not count."
     } >&2
     log 2 no-approval-strict-disable fired
     exit 2
@@ -1311,7 +1304,8 @@ if [[ -z "$TOKEN_CATEGORY" ]]; then
     # Collapse newlines in CMD to prevent injection of fake BLOCKED lines into
     # the model-visible stderr output.
     echo "  command: $(printf '%s' "$CMD" | tr '\n' ' ')"
-    echo "  Say 'approve push' or another approval phrase to authorize this action."
+    echo "  The human types this on its own, with nothing else in the message: approve push"
+    echo "  A quoted, relayed or attributed approval does not count."
   } >&2
   log 2 no-approval fired
   exit 2
