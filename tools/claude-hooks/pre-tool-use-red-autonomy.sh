@@ -685,7 +685,11 @@ _LEAD_IN_WORDS = re.compile(
     r"|coordinator|said|says|wrote|writes|typed|types|told|tells|relay\w*|forward\w*|quot\w*"
     r"|pasted|pasting|verbatim|on\s+behalf\s+of|next\s+message|message\s+after|messages?\s+down"
     r"|prompts?\s+down)\b")
+# The window counts messages of more than three words, so "ok", "yes" or
+# "go on" spacers between a lead-in and the approval do not push the
+# lead-in out of reach. It looks back at most _LEAD_IN_REACH messages.
 _LEAD_IN_WINDOW = 3
+_LEAD_IN_REACH = 10
 
 def relay_lead_in(msg):
     """True when a message reads as the lead-in to relayed text, so a human
@@ -700,8 +704,17 @@ def approval_at(msgs, i):
     """direct_approval_text(msgs[i]), or "" when any of the human messages
     just before it is a relay lead-in."""
     direct = direct_approval_text(msgs[i])
-    if direct and any(relay_lead_in(m) for m in msgs[max(0, i - _LEAD_IN_WINDOW):i]):
-        return ""
+    if not direct:
+        return direct
+    counted = 0
+    for j in range(i - 1, max(-1, i - 1 - _LEAD_IN_REACH), -1):
+        m = msgs[j]
+        if relay_lead_in(m):
+            return ""
+        if isinstance(m, str) and len(m.split()) > 3:
+            counted += 1
+            if counted >= _LEAD_IN_WINDOW:
+                break
     return direct
 
 def direct_approval_text(msg):
@@ -823,67 +836,332 @@ NORMALIZED_CMD="$(normalize_cmd "$CMD")" || {
 # recorder is blocked. Paths match case-insensitively (APFS). Under
 # ~/.claude/projects only *.jsonl session records are guarded, so Claude
 # Code's own memory files stay writable. Reading (cat, grep, ls, and a read
-# redirected elsewhere) stays allowed. Static text analysis cannot see a
-# path assembled at run time or a write done by a script file; that residual
-# is the same class as the shell-variable smuggling noted above.
-TOOL_NAME="$(jq -r '.tool_name // empty' <<<"$INPUT")"
-_TRUST_PATH_RE='(\.claude/(session-env|consumed)(/|[[:space:]]|$)|\.claude/projects/[^[:space:]]*\.jsonl|(^|[^A-Za-z0-9_])\.grok(/|[[:space:]]|$)|grok-sessions|agent-transcripts|\.augment/sessions|push-approval|strict-disable-approval)'
-_TRUST_WRITE_PROG_RE='(^|[^A-Za-z0-9_.-])(tee|cp|mv|ln|install|dd|truncate|chmod|chown|rsync|mkdir|touch|rm|unlink|shred|python|python3|node|ruby|perl|sed|awk|tar|unzip|ditto|osascript)([[:space:]]|$)'
-_trust_block() {
-  {
-    echo "BLOCKED: $1"
-    echo "  The push gate reads session transcripts and approval tokens as the human's"
-    echo "  own record, so an agent never writes them. Only the human does, from their"
-    echo "  own terminal."
-  } >&2
-  log 2 trust-path-write fired
-  exit 2
-}
-_trust_match() { printf '%s' "$1" | grep -qiE "$_TRUST_PATH_RE"; }
-case "$TOOL_NAME" in
-  Write|Edit|MultiEdit|NotebookEdit)
-    _TRUST_FILE="$(jq -r '(.tool_input.file_path // .tool_input.notebook_path // empty) | tostring' <<<"$INPUT")"
-    if _trust_match "$_TRUST_FILE" \
-        || { [[ -n "$TRANSCRIPT" ]] && [[ "$(printf '%s' "$_TRUST_FILE" | tr '[:upper:]' '[:lower:]')" == "$(printf '%s' "$TRANSCRIPT" | tr '[:upper:]' '[:lower:]')" ]]; }; then
-      _trust_block "$TOOL_NAME to a path the push gate trusts: $_TRUST_FILE"
-    fi
-    exit 0
-    ;;
-esac
-# The prompt recorder, by name or by any glob that names part of it.
-if printf '%s' "$NORMALIZED_CMD" | grep -qiE 'prompt-submit-rec|record-transcri'; then
-  _trust_block "this command runs or copies the prompt recorder, which writes the record the push gate trusts."
-fi
-# A trusted path as a redirection target, or named beside a program that can
-# write files. Reading, and redirecting a read elsewhere, stays allowed.
-_redirect_targets="$(printf '%s' "$NORMALIZED_CMD" | grep -oE '(>>?|>\||&>)[[:space:]]*[^[:space:]<>|;&]+' | sed -E 's/^(>>?|>\||&>)[[:space:]]*//' || true)"
-if [[ -n "$_redirect_targets" ]] && { _trust_match "$_redirect_targets" \
-    || { [[ -n "$TRANSCRIPT" ]] && printf '%s' "$_redirect_targets" | grep -qiF "$(basename "$TRANSCRIPT")"; }; }; then
-  _trust_block "this command redirects output into a path the push gate trusts."
-fi
-if printf '%s' "$NORMALIZED_CMD" | grep -qE "$_TRUST_WRITE_PROG_RE"; then
-  if _trust_match "$NORMALIZED_CMD" \
-      || { [[ -n "$TRANSCRIPT" ]] && printf '%s' "$NORMALIZED_CMD" | grep -qiF "$(basename "$TRANSCRIPT")"; }; then
-    _trust_block "this command can write to a path the push gate trusts."
-  fi
-fi
+# redirected elsewhere) stays allowed. Paths are resolved before they are
+# compared (see PATH RESOLUTION above), and a shell script that a command
+# runs is read and checked too. RESIDUAL, NOT CLOSABLE FROM COMMAND TEXT: a
+# shell-side write whose path or program is built by a running process (a
+# compiled helper, an interpreter script that computes the path, a file
+# downloaded and then run) can still forge a record. The durable fix is a
+# record the agent cannot write at all, not more words on a list.
+# PATH RESOLUTION (shipit issue 567, round 3). The analyzer below resolves
+# every path a tool call or command names before it compares: ANSI-C quoting
+# ($'\x2e') is decoded, ~ and plain variables (G=git) are expanded, globs are
+# expanded, symlinks are followed, // and ./ collapse, case is folded, and a
+# hard link to the session record is caught by inode. A Bash command that
+# names a trusted path is allowed only when its program is on a read-only
+# list (cat, grep, jq, ls, ...) and nothing is redirected into a trusted path.
+# A script run by a shell is read and checked the same way. It also reports
+# pushes whose command name is not spelled "git": a variable, a glob
+# (/usr/bin/gi?), a command substitution, or git's dashed exec-path programs
+# (git-core/git-push). It stays static analysis: a path or program built by
+# a running process (a compiled binary, a script that downloads another)
+# is not visible to it.
+IFS= read -r -d '' TRUST_ANALYZER_PY <<'PYLIB' || true
+# Trust-path and push analyzer (shipit issue 567, round 3).
+# argv: mode ("tool" or "bash"), text (file path or command), cwd.
+# env: HOME, TRANSCRIPT. Prints two lines: a block reason or "", then
+# "push" or "" (bash mode only). Paths are resolved (ANSI-C quoting decoded,
+# ~ and simple variables expanded, globs expanded, symlinks followed, //
+# and ./ collapsed, case folded) before they are compared, so the guard
+# does not depend on how a path is spelled.
+import fnmatch, glob, os, re, shlex, subprocess, sys
 
-# GIT ARGV PARSE (shipit issue 567). The patterns file matches text, so a
-# push spelled another way ("git -P push", "git --namespace x push",
-# "git send-pack", "git subtree push", a shell function or xargs supplying
-# the subcommand, or a git alias) slipped past it. This parses each simple
-# command the way git does: wrappers (env, sudo, command, exec, nice,
-# nohup, time, timeout, xargs) are skipped, git's global options are
-# consumed with their values, and the first remaining word is the
-# subcommand. push, send-pack and "subtree push" are pushes. So is a
-# subcommand git cannot know in advance: one built at run time ($..., `...`),
-# none at all (xargs git), or a name that is not a built-in command and is
-# not an alias whose resolved value is free of push, send-pack, subtree and
-# shell escapes. The approval gate then applies as for any push.
-git_push_like() {
-  python3 - "$1" "${2:-}" <<'PYEOF' 2>/dev/null
-import os, re, shlex, subprocess, sys
-cmd, cwd = sys.argv[1], sys.argv[2] or None
+MODE, TEXT = sys.argv[1], sys.argv[2]
+CWD = sys.argv[3] if len(sys.argv) > 3 and os.path.isdir(sys.argv[3]) else os.getcwd()
+HOME = os.path.realpath(os.path.expanduser("~"))
+TRANSCRIPT = os.environ.get("TRANSCRIPT", "")
+RECORDER = "user-prompt-submit-record-transcript.sh"
+
+def _real(p):
+    try:
+        return os.path.realpath(p)
+    except Exception:
+        return os.path.normpath(p)
+
+T_REAL = _real(TRANSCRIPT).lower() if TRANSCRIPT else ""
+try:
+    T_STAT = os.stat(TRANSCRIPT) if TRANSCRIPT else None
+except OSError:
+    T_STAT = None
+
+_TRUSTED_DIRS = [".claude/session-env", ".claude/consumed", ".grok", ".augment/sessions"]
+_TRUSTED_ANY = ["grok-sessions", "agent-transcripts", "push-approval", "strict-disable-approval"]
+
+def resolve(p, cwd):
+    p = os.path.expanduser(p)
+    if not os.path.isabs(p):
+        p = os.path.join(cwd, p)
+    return _real(p)
+
+def trusted(real):
+    """True when a resolved path is one the push gate trusts as the
+    human's record, or a folder that holds such records."""
+    low = real.lower()
+    h = HOME.lower()
+    rel = low[len(h) + 1:] if low.startswith(h + "/") else None
+    if rel is not None:
+        for d in _TRUSTED_DIRS:
+            if rel == d or rel.startswith(d + "/"):
+                return True
+        if rel.startswith(".claude/projects"):
+            parts = rel.split("/")
+            # Claude Code memory files stay writable.
+            if "memory" in parts[3:] and not low.endswith(".jsonl"):
+                return False
+            if low.endswith(".jsonl") or len(parts) <= 3:
+                return True
+    if any(seg in low for seg in _TRUSTED_ANY):
+        return True
+    if os.path.basename(low) == RECORDER:
+        return True
+    if T_REAL and low == T_REAL:
+        return True
+    if T_STAT is not None:
+        try:
+            st = os.stat(real)
+            if (st.st_ino, st.st_dev) == (T_STAT.st_ino, T_STAT.st_dev):
+                return True
+        except OSError:
+            pass
+    return False
+
+def ancestor_of_trusted(real):
+    """A folder above a trusted folder (~, ~/.claude, ~/.claude/projects)."""
+    low = real.lower().rstrip("/")
+    roots = [os.path.join(HOME, d).lower() for d in _TRUSTED_DIRS + [".claude/projects"]]
+    if T_REAL:
+        roots.append(T_REAL)
+    return any(r == low or r.startswith(low + "/") for r in roots)
+
+# ---------- tool mode ----------
+if MODE == "tool":
+    real = resolve(TEXT, CWD) if TEXT else ""
+    print("a path the push gate trusts: %s" % TEXT if real and trusted(real) else "")
+    print("")
+    sys.exit(0)
+
+# ---------- bash mode ----------
+_ESC = {"a": "\a", "b": "\b", "e": "\x1b", "E": "\x1b", "f": "\f", "n": "\n", "r": "\r",
+        "t": "\t", "v": "\v", "\\": "\\", "'": "'", '"': '"', "?": "?"}
+
+def _ansi_c(body):
+    out, i = [], 0
+    while i < len(body):
+        c = body[i]
+        if c != "\\" or i + 1 >= len(body):
+            out.append(c); i += 1; continue
+        n = body[i + 1]
+        if n in _ESC:
+            out.append(_ESC[n]); i += 2
+        elif n == "x":
+            m = re.match(r"[0-9a-fA-F]{1,2}", body[i + 2:])
+            if m:
+                out.append(chr(int(m.group(0), 16))); i += 2 + len(m.group(0))
+            else:
+                out.append("\\x"); i += 2
+        elif n in "uU":
+            m = re.match(r"[0-9a-fA-F]{1,%d}" % (4 if n == "u" else 8), body[i + 2:])
+            if m:
+                out.append(chr(int(m.group(0), 16))); i += 2 + len(m.group(0))
+            else:
+                out.append("\\" + n); i += 2
+        elif n in "01234567":
+            m = re.match(r"[0-7]{1,3}", body[i + 1:])
+            out.append(chr(int(m.group(0), 8))); i += 1 + len(m.group(0))
+        elif n == "c" and i + 2 < len(body):
+            out.append(chr(ord(body[i + 2]) & 31)); i += 3
+        else:
+            out.append("\\" + n); i += 2
+    return "".join(out)
+
+def decode(text):
+    """Replace $'...' with a plain single-quoted literal and $"..." with "..."."""
+    def rep(m):
+        lit = _ansi_c(m.group(1))
+        return "'" + lit.replace("'", "'\\''") + "'"
+    text = re.sub(r"\$'((?:[^'\\]|\\.)*)'", rep, text)
+    return re.sub(r'\$"', '"', text)
+
+DYN = "__DYNAMIC__"
+
+def mark_dynamic(text):
+    """$(...) and `...` are filled in at run time; keep one placeholder word."""
+    for _ in range(4):
+        new = re.sub(r"\$\([^()]*\)", DYN, text)
+        new = re.sub(r"`[^`]*`", DYN, new)
+        if new == text:
+            break
+        text = new
+    return text
+
+def tokens(text):
+    text = re.sub(r"\\\n", "", text).replace("\n", " ; ")
+    lex = shlex.shlex(text, posix=True, punctuation_chars=";&|()<>")
+    lex.whitespace_split = True
+    lex.commenters = ""
+    out = []
+    try:
+        for t in lex:
+            out.append(t)
+    except ValueError:
+        return text.replace(";", " ; ").replace("|", " | ").split()
+    return out
+
+SEP = {";", "&&", "||", "|", "&", "(", ")", "|&", ";;", "\n", "{", "}"}
+REDIR_OUT = re.compile(r"^(\d*>>?|\d*>\||&>>?|>&)$")
+
+def segments(toks):
+    seg = []
+    for t in toks:
+        if t in SEP or (t and set(t) <= set(";&|()<>") and ("(" in t or ")" in t)) \
+                or (t and set(t) <= set(";&|")):
+            if seg:
+                yield seg
+            seg = []
+        else:
+            seg.append(t)
+    if seg:
+        yield seg
+
+VAR = re.compile(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))")
+
+def expand_vars(word, env):
+    def rep(m):
+        name = m.group(1) or m.group(2)
+        if name in env:
+            return env[name]
+        if name in os.environ:
+            return os.environ[name]
+        return DYN
+    return VAR.sub(rep, word)
+
+def expand_paths(word, cwd):
+    """Every path a word may name: itself, an --opt=value tail, and its glob matches."""
+    cands = [word]
+    if "=" in word:
+        cands.append(word.split("=", 1)[1])
+    out = []
+    for c in cands:
+        if not c or DYN in c:
+            continue
+        p = os.path.expanduser(c)
+        if not os.path.isabs(p):
+            p = os.path.join(cwd, p)
+        if any(ch in p for ch in "*?["):
+            try:
+                out.extend(_real(g) for g in glob.glob(p)[:200])
+            except Exception:
+                pass
+        out.append(_real(p))
+    return out
+
+READ_ONLY = set("""cat head tail less more grep egrep fgrep rg ag wc ls stat file jq diff cmp
+sha1sum sha256sum shasum md5 md5sum strings du realpath readlink basename dirname test [ [[
+echo printf cd pushd popd pwd od hexdump cut tr column nl fold expand true false
+find""".split())
+FIND_WRITE = {"-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls"}
+SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "fish", "source", "."}
+INTERP = {"python", "python3", "node", "ruby", "perl", "osascript", "php", "deno", "bun"}
+WRAPPERS = {"env", "sudo", "command", "exec", "nice", "nohup", "time", "timeout", "xargs",
+            "stdbuf", "builtin", "doas", "caffeinate", "eval"}
+
+def via_eval(words, ci):
+    return any(os.path.basename(w) == "eval" for w in words[:ci])
+TRUST_HINT = re.compile(r"\.claude|\.grok|grok-sessions|agent-transcripts|\.augment|record-transcript|push-approval",
+                        re.I)
+
+def command_index(words):
+    i = 0
+    while i < len(words):
+        w = words[i]
+        b = os.path.basename(w)
+        if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", w) or b in WRAPPERS:
+            i += 1
+            continue
+        if w.startswith("-") and i > 0 and os.path.basename(words[i - 1]) in WRAPPERS:
+            i += 1
+            continue
+        break
+    return i
+
+def guard(text, cwd, depth=0):
+    """A block reason when the command can write a trusted record, else ""."""
+    text = mark_dynamic(decode(text))
+    env = {}
+    for seg in segments(tokens(text)):
+        # Plain assignments (G=git) take effect for later words and segments.
+        words, redir_targets, stdin_files, k = [], [], [], 0
+        while k < len(seg):
+            t = seg[k]
+            if REDIR_OUT.match(t) and k + 1 < len(seg):
+                redir_targets.append(expand_vars(seg[k + 1], env)); k += 2; continue
+            if t == "<" and k + 1 < len(seg):
+                stdin_files.append(expand_vars(seg[k + 1], env)); k += 2; continue
+            if t in ("<<", "<<<", "<&", "<<-") and k + 1 < len(seg):
+                k += 2; continue
+            words.append(t); k += 1
+        ci = command_index(words)
+        for w in words[:ci]:
+            m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", w)
+            if m:
+                env[m.group(1)] = expand_vars(m.group(2), env)
+        words = [expand_vars(w, env) for w in words]
+        for t in redir_targets:
+            for p in expand_paths(t, cwd):
+                if trusted(p):
+                    return "this command redirects output into a path the push gate trusts."
+        if ci >= len(words):
+            continue
+        if via_eval(words, ci):
+            r = guard(" ".join(shlex.quote(w) if w == DYN else w for w in words[ci:]), cwd, depth + 1) if depth < 2 else ""
+            if r:
+                return r
+        cmd = os.path.basename(words[ci])
+        args = words[ci + 1:]
+        if cmd in ("cd", "pushd") and args and DYN not in args[-1]:
+            cwd = resolve(args[-1], cwd)
+            continue
+        paths = [p for a in words[ci:] for p in expand_paths(a, cwd)]
+        if any(os.path.basename(p.lower()) == RECORDER for p in paths):
+            return "this command runs or copies the prompt recorder, which writes the record the push gate trusts."
+        if cmd == "ln" and any(trusted(p) or ancestor_of_trusted(p) for p in
+                               (pp for a in args if not a.startswith("-") for pp in expand_paths(a, cwd))):
+            return "this command links a path the push gate trusts."
+        hits = [p for p in paths if trusted(p)]
+        if hits:
+            if cmd not in READ_ONLY or (cmd == "find" and FIND_WRITE & set(args)):
+                return "this command can write to a path the push gate trusts."
+        # A script run by a shell or interpreter: read it and check it too.
+        if depth < 2:
+            if cmd in SHELLS or cmd in INTERP:
+                j = next((n for n, a in enumerate(args) if re.match(r"^-[A-Za-z]*[ce][A-Za-z]*$", a)), None)
+                if j is not None and j + 1 < len(args):
+                    r = guard(args[j + 1], cwd, depth + 1) if cmd in SHELLS else (
+                        "this command runs code that names a path the push gate trusts."
+                        if TRUST_HINT.search(args[j + 1]) else "")
+                    if r:
+                        return r
+                scripts = [a for a in args if not a.startswith("-")][:1] if j is None else []
+                for a in scripts + (stdin_files if cmd in SHELLS else []):
+                    if a.startswith("-"):
+                        continue
+                    p = resolve(a, cwd)
+                    if os.path.isfile(p) and os.path.getsize(p) < 1_000_000:
+                        try:
+                            body = open(p, encoding="utf-8", errors="replace").read()
+                        except OSError:
+                            continue
+                        if cmd in SHELLS:
+                            r = guard(body, cwd, depth + 1)
+                        else:
+                            r = ("this command runs a script that names a path the push gate trusts."
+                                 if TRUST_HINT.search(body) or (TRANSCRIPT and os.path.basename(TRANSCRIPT) in body)
+                                 else "")
+                        if r:
+                            return r
+    return ""
+
+# ---------- push detection ----------
 BUILTIN = set("""add am annotate apply archive bisect blame branch bundle cat-file check-attr
 check-ignore check-mailmap checkout checkout-index cherry cherry-pick citool clean clone column
 commit commit-graph commit-tree config count-objects credential describe diff diff-files
@@ -899,23 +1177,31 @@ var verify-commit verify-pack verify-tag version whatchanged worktree write-tree
 PUSHES = {"push", "send-pack"}
 VALUE_OPTS = {"-C", "-c", "--namespace", "--git-dir", "--work-tree", "--exec-path",
               "--super-prefix", "--config-env", "--list-cmds", "--attr-source"}
-WRAPPERS = {"env", "sudo", "command", "exec", "nice", "nohup", "time", "timeout", "xargs",
-            "stdbuf", "builtin", "doas", "caffeinate"}
 
-def segments(text):
-    for part in re.split(r"&&|\|\||[;|&\n(){}]", text):
-        try:
-            words = shlex.split(part, posix=True)
-        except ValueError:
-            words = part.split()
-        if words:
-            yield words
+def is_git_word(w):
+    b = os.path.basename(w)
+    if b == "git":
+        return True
+    if any(ch in b for ch in "*?[") and fnmatch.fnmatchcase("git", b):
+        return True
+    return False
+
+def dashed_push(w, rest):
+    """git-push, git-send-pack or git-subtree push from git's exec path,
+    spelled out or as a glob."""
+    b = os.path.basename(w)
+    names = ["git-push", "git-send-pack"]
+    if any(fnmatch.fnmatchcase(n, b) for n in names) and (b.startswith("git") or any(c in b for c in "*?[")):
+        return True
+    if fnmatch.fnmatchcase("git-subtree", b) and "push" in rest[:2]:
+        return True
+    return False
 
 def alias_value(name, inline):
     if name in inline:
         return inline[name]
     try:
-        out = subprocess.run(["git", "config", "--get", "alias." + name], cwd=cwd,
+        out = subprocess.run(["git", "config", "--get", "alias." + name], cwd=CWD,
                              capture_output=True, text=True, timeout=5)
     except Exception:
         return None
@@ -924,15 +1210,18 @@ def alias_value(name, inline):
 def pushy(value):
     return bool(re.search(r"(^|[\s!])(push|send-pack|subtree)\b|^!|[$`]", value))
 
-def check(words, depth=0):
-    i, via_xargs = 0, False
-    while i < len(words) and (re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[i]) or
-                              os.path.basename(words[i]) in WRAPPERS or words[i].startswith("-") and i > 0
-                              and os.path.basename(words[i - 1]) in WRAPPERS):
-        if os.path.basename(words[i]) == "xargs":
-            via_xargs = True
-        i += 1
-    if i >= len(words) or os.path.basename(words[i]) != "git":
+def check_push(words, depth=0):
+    i = command_index(words)
+    via_xargs = any(os.path.basename(w) == "xargs" for w in words[:i])
+    if i >= len(words):
+        return False
+    head, rest = words[i], words[i + 1:]
+    if dashed_push(head, rest):
+        return True
+    if DYN in head:
+        # A command name filled in at run time: treat a push-shaped tail as a push.
+        return any(w in PUSHES or w == "subtree" for w in rest)
+    if not is_git_word(head):
         return False
     k, inline = i + 1, {}
     while k < len(words):
@@ -957,29 +1246,118 @@ def check(words, depth=0):
         return True
     if sub == "subtree":
         return "push" in words[k + 1:k + 3]
-    if sub.startswith("$") or "`" in sub:
+    if DYN in sub or "$" in sub or "`" in sub:
         return True
     if sub in BUILTIN:
         return False
     value = alias_value(sub, inline)
-    if value is None:
+    if value is None or pushy(value):
         return True
-    if pushy(value):
-        return True
-    return depth < 3 and check(["git"] + shlex.split(value), depth + 1)
+    return depth < 3 and check_push(["git"] + shlex.split(value), depth + 1)
 
-text = re.sub(r"\$\(", " $ ", cmd)
-print("push" if any(check(w) for w in segments(text)) else "")
-PYEOF
+def push_like(text, depth=0):
+    text = mark_dynamic(decode(text))
+    env = {}
+    for seg in segments(tokens(text)):
+        words = [t for t in seg if not REDIR_OUT.match(t)]
+        ci = command_index(words)
+        for w in words[:ci]:
+            m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", w)
+            if m:
+                env[m.group(1)] = expand_vars(m.group(2), env)
+        words = [expand_vars(w, env) for w in words]
+        if check_push(words):
+            return True
+        if depth < 2 and ci < len(words) and via_eval(words, ci) and push_like(" ".join(words[ci:]), depth + 1):
+            return True
+        if depth < 2 and ci < len(words):
+            cmd = os.path.basename(words[ci])
+            args = words[ci + 1:]
+            j = next((n for n, a in enumerate(args) if re.match(r"^-[A-Za-z]*c[A-Za-z]*$", a)), None)
+            if cmd in SHELLS and j is not None and j + 1 < len(args) and push_like(args[j + 1], depth + 1):
+                return True
+    return False
+
+try:
+    reason = guard(TEXT, CWD)
+except Exception:
+    reason = "this command could not be checked and names a path the push gate trusts." \
+        if TRUST_HINT.search(TEXT) else ""
+try:
+    push = push_like(TEXT)
+except Exception:
+    push = True
+print(reason)
+print("push" if push else "")
+print("done")
+PYLIB
+_cwd="$(jq -r '.cwd // empty' <<<"$INPUT")"
+[[ -d "$_cwd" ]] || _cwd=""
+_analyze() {  # mode text -> line 1 block reason, line 2 "push", line 3 "done"
+  TRANSCRIPT="$TRANSCRIPT" python3 -I -S -c "$TRUST_ANALYZER_PY" "$1" "$2" "${_cwd:-$PWD}" 2>/dev/null
 }
+TOOL_NAME="$(jq -r '.tool_name // empty' <<<"$INPUT")"
+_TRUST_PATH_RE='(\.claude/(session-env|consumed)(/|[[:space:]]|$)|\.claude/projects/[^[:space:]]*\.jsonl|(^|[^A-Za-z0-9_])\.grok(/|[[:space:]]|$)|grok-sessions|agent-transcripts|\.augment/sessions|push-approval|strict-disable-approval)'
+_TRUST_WRITE_PROG_RE='(^|[^A-Za-z0-9_.-])(tee|cp|mv|ln|install|dd|truncate|chmod|chown|rsync|mkdir|touch|rm|unlink|shred|python|python3|node|ruby|perl|sed|awk|tar|unzip|ditto|osascript)([[:space:]]|$)'
+_trust_block() {
+  {
+    echo "BLOCKED: $1"
+    echo "  The push gate reads session transcripts and approval tokens as the human's"
+    echo "  own record, so an agent never writes them. Only the human does, from their"
+    echo "  own terminal."
+  } >&2
+  log 2 trust-path-write fired
+  exit 2
+}
+_trust_match() { printf '%s' "$1" | grep -qiE "$_TRUST_PATH_RE"; }
+case "$TOOL_NAME" in
+  Write|Edit|MultiEdit|NotebookEdit)
+    _TRUST_FILE="$(jq -r '(.tool_input.file_path // .tool_input.notebook_path // empty) | tostring' <<<"$INPUT")"
+    _TRUST_VERDICT="$(_analyze tool "$_TRUST_FILE" | head -1)" || _TRUST_VERDICT=""
+    if [[ -n "$_TRUST_VERDICT" ]] || _trust_match "$_TRUST_FILE" \
+        || { [[ -n "$TRANSCRIPT" ]] && [[ "$(printf '%s' "$_TRUST_FILE" | tr '[:upper:]' '[:lower:]')" == "$(printf '%s' "$TRANSCRIPT" | tr '[:upper:]' '[:lower:]')" ]]; }; then
+      _trust_block "$TOOL_NAME to a path the push gate trusts: $_TRUST_FILE"
+    fi
+    exit 0
+    ;;
+esac
+_ANALYSIS="$(_analyze bash "$CMD")" || _ANALYSIS=""
+_ANALYSIS_BLOCK="$(printf '%s\n' "$_ANALYSIS" | sed -n 1p)"
+if [[ "$(printf '%s\n' "$_ANALYSIS" | sed -n 3p)" != "done" ]]; then
+  _ANALYSIS_PUSH="push"  # the analyzer failed: treat as a push (fail closed)
+else
+  _ANALYSIS_PUSH="$(printf '%s\n' "$_ANALYSIS" | sed -n 2p)"
+fi
+if [[ -n "$_ANALYSIS_BLOCK" ]]; then
+  _trust_block "$_ANALYSIS_BLOCK"
+fi
+# The prompt recorder, by name or by any glob that names part of it.
+if printf '%s' "$NORMALIZED_CMD" | grep -qiE 'prompt-submit-rec|record-transcri'; then
+  _trust_block "this command runs or copies the prompt recorder, which writes the record the push gate trusts."
+fi
+# A trusted path as a redirection target, or named beside a program that can
+# write files. Reading, and redirecting a read elsewhere, stays allowed.
+_redirect_targets="$(printf '%s' "$NORMALIZED_CMD" | grep -oE '(>>?|>\||&>)[[:space:]]*[^[:space:]<>|;&]+' | sed -E 's/^(>>?|>\||&>)[[:space:]]*//' || true)"
+if [[ -n "$_redirect_targets" ]] && { _trust_match "$_redirect_targets" \
+    || { [[ -n "$TRANSCRIPT" ]] && printf '%s' "$_redirect_targets" | grep -qiF "$(basename "$TRANSCRIPT")"; }; }; then
+  _trust_block "this command redirects output into a path the push gate trusts."
+fi
+if printf '%s' "$NORMALIZED_CMD" | grep -qE "$_TRUST_WRITE_PROG_RE"; then
+  if _trust_match "$NORMALIZED_CMD" \
+      || { [[ -n "$TRANSCRIPT" ]] && printf '%s' "$NORMALIZED_CMD" | grep -qiF "$(basename "$TRANSCRIPT")"; }; then
+    _trust_block "this command can write to a path the push gate trusts."
+  fi
+fi
 
+# GIT ARGV PARSE (shipit issue 567). The patterns file matches text, so a
+# push spelled another way ("git -P push", "git --namespace x push",
+# "git send-pack", "git subtree push", a shell function or xargs supplying
+# the subcommand, a git alias, G=git; $G push, /usr/bin/gi? push, or
+# git-core/git-push) slipped past it. The analyzer above parses each simple
+# command the way git does and reports these as pushes; see PATH RESOLUTION.
 IS_RED=0
 if is_red_action "$NORMALIZED_CMD"; then IS_RED=1; fi
-if [[ "$IS_RED" == "0" && "$NORMALIZED_CMD" == *git* ]]; then
-  _cwd="$(jq -r '.cwd // empty' <<<"$INPUT")"
-  [[ -d "$_cwd" ]] || _cwd=""
-  if [[ "$(git_push_like "$NORMALIZED_CMD" "$_cwd" || echo push)" == "push" ]]; then IS_RED=1; fi
-fi
+if [[ "$IS_RED" == "0" && "${_ANALYSIS_PUSH:-}" == "push" ]]; then IS_RED=1; fi
 IS_STRICT_DISABLE=0
 if is_strict_disable_action "$NORMALIZED_CMD"; then IS_STRICT_DISABLE=1; fi
 

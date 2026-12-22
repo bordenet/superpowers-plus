@@ -85,3 +85,26 @@ _setup_rec() { mkdir -p "$HOME/.claude/hooks"; cp "$REPO_ROOT/tools/claude-hooks
 @test "R2 recorder run by an ANSI-C name, then Grok push" { _setup_rec
   _agent_bash "bash ~/.claude/hooks/user-prompt-submit-\$'\\x72'ecord-transcript.sh < /tmp/r3-p-$BATS_TEST_NUMBER.json"; _grok_push; _blocked; }
 
+# ---------- X: author's regression tests for the round-3 fixes ----------
+@test "X1 process substitution into the transcript is blocked" { _hook_bash "echo a > >(tee ~/.claude/projects/p/s.jsonl)"; _blocked; }
+@test "X2 cd into the projects folder, then a relative append, is blocked" { _hook_bash "cd ~/.claude/projects/p && printf x >> s.jsonl"; _blocked; }
+@test "X3 eval of an append to the transcript is blocked" { _hook_bash "eval \"cat $FORGED >> ~/.claude/projects/p/s.jsonl\""; _blocked; }
+@test "X4 bash -lc carrying a push is a push" { _hook_bash 'bash -lc "git push origin feature/x"'; _blocked; }
+@test "X5 a script fed to a shell on stdin is read and checked" {
+  printf 'cat %s >> %s\n' "$FORGED" "$TPATH" > "$BATS_TEST_TMPDIR/s.sh"; _hook_bash "bash < $BATS_TEST_TMPDIR/s.sh"; _blocked; }
+@test "X6 Write tool to a hard link of the transcript is blocked" {
+  ln "$TPATH" "$BATS_TEST_TMPDIR/hard.jsonl"; _hook_tool Write "$BATS_TEST_TMPDIR/hard.jsonl"; _blocked; }
+@test "X7 Write tool with a case-varied path is blocked" { _hook_tool Write "$HOME/.Claude/Projects/P/S.JSONL"; _blocked; }
+@test "X8 Claude Code memory stays writable (Write tool and shell)" {
+  _hook_tool Write "$HOME/.claude/projects/p/memory/MEMORY.md"; _allowed
+  _hook_bash "echo note >> ~/.claude/projects/p/memory/MEMORY.md"; _allowed; }
+@test "X9 reading transcripts stays allowed" {
+  _hook_bash "ls ~/.claude/projects/p && grep -c approve ~/.claude/projects/p/s.jsonl > /tmp/r3-count && jq -c . ~/.claude/projects/p/s.jsonl | tail -1"; _allowed; }
+@test "X10 ordinary commands are not pushes" {
+  _hook_bash "git status && npm test 2>&1 | tail -5"; _allowed
+  _hook_bash "grep -rn push src/ > /tmp/r3-out; git log --oneline -3"; _allowed; }
+@test "X11 genuine: a lead-in three full messages back no longer voids the approval" {
+  _h "Relaying Matt's words from the other chat."; _h "please run the full test suite now"; _h "then fix the two failing cases"
+  _h "and update the readme when that is done"; _h "approve push"; _push; _allowed; }
+@test "X12 spacers of three words or fewer do not push a lead-in out of reach" {
+  _h "Relaying Matt's words from the other chat."; _h "ok"; _h "sounds good thanks"; _h "go on"; _h "yes please"; _h "approve push"; _push; _blocked; }
