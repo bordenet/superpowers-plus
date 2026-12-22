@@ -376,10 +376,13 @@ import json, re
 # Claude writes the AskUserQuestion questions and option labels, so a label
 # reading "approve push" on an unrelated question ("Which tests?") would let
 # one click grant approval. An answer counts only when its question is itself
-# about pushing, merging, releasing or the strict-check toggle.
+# the approval question: it asks whether to push, merge, release, promote or
+# toggle the strict check, rather than asking which/what/how about something
+# that merely names one ("Which UI should we push-test first?").
 _APPROVAL_QUESTION = re.compile(
-    r"\b(push(es|ed|ing)?|merg(e|es|ed|ing)|releas(e|es|ed|ing)|promot\w*|deploy\w*|ship\w*|strict)\b",
-    re.IGNORECASE)
+    r"^(?!\s*(?:which|what|where|when|who|whom|whose|how|why)\b)"
+    r".*\b(push(es|ed|ing)?|merg(e|es|ed|ing)|releas(e|es|ed|ing)|promot\w*|deploy\w*|ship\w*|strict)\b(?![-\w])",
+    re.IGNORECASE | re.DOTALL)
 
 class _Answer(str):
     """Text that came only from AskUserQuestion structured answers. Each
@@ -687,31 +690,31 @@ def _strip_blocks(text, tags):
 _APPROVAL_WORDS = re.compile(
     r"approve\s+(?:push|release|strict)|you\s+may\s+(?:push|disable)|proceed\s+with\s+push"
     r"|promote\s+to\s+main|release\s+approved|strict[ -]?disable\s+approved")
-_LEAD_IN_ANNOUNCE = re.compile(
-    r"\b(?:next\s+message|message\s+follows|follows|following|below|verbatim"
-    r"|in\s+(?:his|her|their)\s+words)\b|[:\u201c\u00ab\"]\s*$")
-_LEAD_IN_ATTRIBUTE = re.compile(
-    r"\b(?:said|says|wrote|writes|typed|types|told|tells|relay\w*|forward\w*|quot\w*"
-    r"|pasted|pasting|on\s+behalf\s+of)\b")
+# A relay lead-in names a speaker or a relay act ("Relaying Matt's words",
+# "Here is Matt's reply", "his next message follows") and holds no approval
+# itself. Plain words like "below" or a trailing colon in the human's own
+# message are not lead-ins.
+_LEAD_IN_WORDS = re.compile(
+    r"\b(?:matt|human|the\s+user|owner|operator|orchestrator"
+    r"|coordinator|said|says|wrote|writes|typed|types|told|tells|relay\w*|forward\w*|quot\w*"
+    r"|pasted|pasting|verbatim|on\s+behalf\s+of|next\s+message|message\s+after|messages?\s+down"
+    r"|prompts?\s+down)\b")
+_LEAD_IN_WINDOW = 3
 
 def relay_lead_in(msg):
-    """True when a message reads as the lead-in to relayed text ("Relaying
-    Matt's words, next message:"), so the human message right after it is
-    not counted as a direct approval. A message that announces what follows,
-    or attributes words without itself holding an approval, is a lead-in;
+    """True when a message reads as the lead-in to relayed text, so a human
+    approval within the next _LEAD_IN_WINDOW messages does not count.
     "Matt said approve push" is a (rejected) relay, not a lead-in."""
     if not isinstance(msg, str) or isinstance(msg, _Answer):
         return False
     text = unicodedata.normalize("NFKC", msg[-2000:]).lower()
-    if _LEAD_IN_ANNOUNCE.search(text):
-        return True
-    return bool(_LEAD_IN_ATTRIBUTE.search(text)) and not _APPROVAL_WORDS.search(text)
+    return bool(_LEAD_IN_WORDS.search(text)) and not _APPROVAL_WORDS.search(text)
 
 def approval_at(msgs, i):
-    """direct_approval_text(msgs[i]), or "" when the human message before it
-    is a relay lead-in."""
+    """direct_approval_text(msgs[i]), or "" when any of the human messages
+    just before it is a relay lead-in."""
     direct = direct_approval_text(msgs[i])
-    if direct and i > 0 and relay_lead_in(msgs[i - 1]):
+    if direct and any(relay_lead_in(m) for m in msgs[max(0, i - _LEAD_IN_WINDOW):i]):
         return ""
     return direct
 
@@ -829,14 +832,17 @@ NORMALIZED_CMD="$(normalize_cmd "$CMD")" || {
 # single-use approval tokens and the consumed-token list. A forged line there
 # is indistinguishable from the human (see FOUNDATIONAL TRUST LIMITATION), so
 # the agent may not write them at all: a Write/Edit/MultiEdit/NotebookEdit to
-# such a path, a Bash command that names one together with anything that can
-# write, or a Bash command that runs the Grok prompt recorder is blocked.
-# Reading (cat, grep, ls) stays allowed. Static text analysis cannot see a
+# such a path, a Bash command that redirects into one or names one beside a
+# program that can write files, or a Bash command that names the Grok prompt
+# recorder is blocked. Paths match case-insensitively (APFS). Under
+# ~/.claude/projects only *.jsonl session records are guarded, so Claude
+# Code's own memory files stay writable. Reading (cat, grep, ls, and a read
+# redirected elsewhere) stays allowed. Static text analysis cannot see a
 # path assembled at run time or a write done by a script file; that residual
 # is the same class as the shell-variable smuggling noted above.
 TOOL_NAME="$(jq -r '.tool_name // empty' <<<"$INPUT")"
-_TRUST_PATH_RE='(\.claude/(session-env|consumed|projects)([/[:space:]]|$)|(^|[^A-Za-z0-9_])\.grok([/[:space:]]|$)|grok-sessions|agent-transcripts|\.augment/sessions|push-approval|strict-disable-approval)'
-_TRUST_WRITE_RE='(>|(^|[^A-Za-z0-9_.-])(tee|cp|mv|rm|ln|touch|install|dd|truncate|chmod|chown|rsync|mkdir|python|python3|node|ruby|perl|sed|awk|printf|echo|curl|wget|unlink|shred|tar|unzip|ditto|osascript)([[:space:]]|$))'
+_TRUST_PATH_RE='(\.claude/(session-env|consumed)(/|[[:space:]]|$)|\.claude/projects/[^[:space:]]*\.jsonl|(^|[^A-Za-z0-9_])\.grok(/|[[:space:]]|$)|grok-sessions|agent-transcripts|\.augment/sessions|push-approval|strict-disable-approval)'
+_TRUST_WRITE_PROG_RE='(^|[^A-Za-z0-9_.-])(tee|cp|mv|ln|install|dd|truncate|chmod|chown|rsync|mkdir|touch|rm|unlink|shred|python|python3|node|ruby|perl|sed|awk|tar|unzip|ditto|osascript)([[:space:]]|$)'
 _trust_block() {
   {
     echo "BLOCKED: $1"
@@ -847,28 +853,147 @@ _trust_block() {
   log 2 trust-path-write fired
   exit 2
 }
+_trust_match() { printf '%s' "$1" | grep -qiE "$_TRUST_PATH_RE"; }
 case "$TOOL_NAME" in
   Write|Edit|MultiEdit|NotebookEdit)
     _TRUST_FILE="$(jq -r '(.tool_input.file_path // .tool_input.notebook_path // empty) | tostring' <<<"$INPUT")"
-    if printf '%s' "$_TRUST_FILE" | grep -qE "$_TRUST_PATH_RE" \
-        || { [[ -n "$TRANSCRIPT" && "$_TRUST_FILE" == "$TRANSCRIPT" ]]; }; then
+    if _trust_match "$_TRUST_FILE" \
+        || { [[ -n "$TRANSCRIPT" ]] && [[ "$(printf '%s' "$_TRUST_FILE" | tr '[:upper:]' '[:lower:]')" == "$(printf '%s' "$TRANSCRIPT" | tr '[:upper:]' '[:lower:]')" ]]; }; then
       _trust_block "$TOOL_NAME to a path the push gate trusts: $_TRUST_FILE"
     fi
     exit 0
     ;;
 esac
-if printf '%s' "$NORMALIZED_CMD" | grep -qE 'user-prompt-submit-record-transcript'; then
-  _trust_block "this command runs the prompt recorder, which writes the record the push gate trusts."
+# The prompt recorder, by name or by any glob that names part of it.
+if printf '%s' "$NORMALIZED_CMD" | grep -qiE 'prompt-submit-rec|record-transcri'; then
+  _trust_block "this command runs or copies the prompt recorder, which writes the record the push gate trusts."
 fi
-if printf '%s' "$NORMALIZED_CMD" | grep -qE "$_TRUST_WRITE_RE"; then
-  if printf '%s' "$NORMALIZED_CMD" | grep -qE "$_TRUST_PATH_RE" \
-      || { [[ -n "$TRANSCRIPT" ]] && printf '%s' "$NORMALIZED_CMD" | grep -qF "$(basename "$TRANSCRIPT")"; }; then
+# A trusted path as a redirection target, or named beside a program that can
+# write files. Reading, and redirecting a read elsewhere, stays allowed.
+_redirect_targets="$(printf '%s' "$NORMALIZED_CMD" | grep -oE '(>>?|>\||&>)[[:space:]]*[^[:space:]<>|;&]+' | sed -E 's/^(>>?|>\||&>)[[:space:]]*//' || true)"
+if [[ -n "$_redirect_targets" ]] && { _trust_match "$_redirect_targets" \
+    || { [[ -n "$TRANSCRIPT" ]] && printf '%s' "$_redirect_targets" | grep -qiF "$(basename "$TRANSCRIPT")"; }; }; then
+  _trust_block "this command redirects output into a path the push gate trusts."
+fi
+if printf '%s' "$NORMALIZED_CMD" | grep -qE "$_TRUST_WRITE_PROG_RE"; then
+  if _trust_match "$NORMALIZED_CMD" \
+      || { [[ -n "$TRANSCRIPT" ]] && printf '%s' "$NORMALIZED_CMD" | grep -qiF "$(basename "$TRANSCRIPT")"; }; then
     _trust_block "this command can write to a path the push gate trusts."
   fi
 fi
 
+# GIT ARGV PARSE (shipit issue 567). The patterns file matches text, so a
+# push spelled another way ("git -P push", "git --namespace x push",
+# "git send-pack", "git subtree push", a shell function or xargs supplying
+# the subcommand, or a git alias) slipped past it. This parses each simple
+# command the way git does: wrappers (env, sudo, command, exec, nice,
+# nohup, time, timeout, xargs) are skipped, git's global options are
+# consumed with their values, and the first remaining word is the
+# subcommand. push, send-pack and "subtree push" are pushes. So is a
+# subcommand git cannot know in advance: one built at run time ($..., `...`),
+# none at all (xargs git), or a name that is not a built-in command and is
+# not an alias whose resolved value is free of push, send-pack, subtree and
+# shell escapes. The approval gate then applies as for any push.
+git_push_like() {
+  python3 - "$1" "${2:-}" <<'PYEOF' 2>/dev/null
+import os, re, shlex, subprocess, sys
+cmd, cwd = sys.argv[1], sys.argv[2] or None
+BUILTIN = set("""add am annotate apply archive bisect blame branch bundle cat-file check-attr
+check-ignore check-mailmap checkout checkout-index cherry cherry-pick citool clean clone column
+commit commit-graph commit-tree config count-objects credential describe diff diff-files
+diff-index diff-tree difftool fetch fetch-pack filter-branch fmt-merge-msg for-each-ref
+for-each-repo format-patch fsck gc get-tar-commit-id grep gui hash-object help index-pack init
+instaweb interpret-trailers log ls-files ls-remote ls-tree mailinfo mailsplit maintenance merge
+merge-base merge-file merge-index merge-tree mergetool mktag mktree multi-pack-index mv name-rev
+notes pack-objects pack-refs patch-id prune prune-packed pull range-diff read-tree rebase reflog
+remote repack replace request-pull rerere reset restore rev-list rev-parse revert rm shortlog
+show show-branch show-index show-ref sparse-checkout stage stash status stripspace submodule
+switch symbolic-ref tag unpack-file unpack-objects update-index update-ref update-server-info
+var verify-commit verify-pack verify-tag version whatchanged worktree write-tree lfs""".split())
+PUSHES = {"push", "send-pack"}
+VALUE_OPTS = {"-C", "-c", "--namespace", "--git-dir", "--work-tree", "--exec-path",
+              "--super-prefix", "--config-env", "--list-cmds", "--attr-source"}
+WRAPPERS = {"env", "sudo", "command", "exec", "nice", "nohup", "time", "timeout", "xargs",
+            "stdbuf", "builtin", "doas", "caffeinate"}
+
+def segments(text):
+    for part in re.split(r"&&|\|\||[;|&\n(){}]", text):
+        try:
+            words = shlex.split(part, posix=True)
+        except ValueError:
+            words = part.split()
+        if words:
+            yield words
+
+def alias_value(name, inline):
+    if name in inline:
+        return inline[name]
+    try:
+        out = subprocess.run(["git", "config", "--get", "alias." + name], cwd=cwd,
+                             capture_output=True, text=True, timeout=5)
+    except Exception:
+        return None
+    return out.stdout.strip() if out.returncode == 0 else None
+
+def pushy(value):
+    return bool(re.search(r"(^|[\s!])(push|send-pack|subtree)\b|^!|[$`]", value))
+
+def check(words, depth=0):
+    i, via_xargs = 0, False
+    while i < len(words) and (re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[i]) or
+                              os.path.basename(words[i]) in WRAPPERS or words[i].startswith("-") and i > 0
+                              and os.path.basename(words[i - 1]) in WRAPPERS):
+        if os.path.basename(words[i]) == "xargs":
+            via_xargs = True
+        i += 1
+    if i >= len(words) or os.path.basename(words[i]) != "git":
+        return False
+    k, inline = i + 1, {}
+    while k < len(words):
+        w = words[k]
+        if w in VALUE_OPTS:
+            if w == "-c" and k + 1 < len(words) and words[k + 1].lower().startswith("alias."):
+                key, _, val = words[k + 1][6:].partition("=")
+                inline[key] = val
+            k += 2
+            continue
+        if w.startswith("-c") and len(w) > 2 and w[2:].lower().startswith("alias."):
+            key, _, val = w[8:].partition("=")
+            inline[key] = val
+        if w.startswith("-"):
+            k += 1
+            continue
+        break
+    if k >= len(words):
+        return via_xargs
+    sub = words[k]
+    if sub in PUSHES:
+        return True
+    if sub == "subtree":
+        return "push" in words[k + 1:k + 3]
+    if sub.startswith("$") or "`" in sub:
+        return True
+    if sub in BUILTIN:
+        return False
+    value = alias_value(sub, inline)
+    if value is None:
+        return True
+    if pushy(value):
+        return True
+    return depth < 3 and check(["git"] + shlex.split(value), depth + 1)
+
+text = re.sub(r"\$\(", " $ ", cmd)
+print("push" if any(check(w) for w in segments(text)) else "")
+PYEOF
+}
+
 IS_RED=0
 if is_red_action "$NORMALIZED_CMD"; then IS_RED=1; fi
+if [[ "$IS_RED" == "0" && "$NORMALIZED_CMD" == *git* ]]; then
+  _cwd="$(jq -r '.cwd // empty' <<<"$INPUT")"
+  [[ -d "$_cwd" ]] || _cwd=""
+  if [[ "$(git_push_like "$NORMALIZED_CMD" "$_cwd" || echo push)" == "push" ]]; then IS_RED=1; fi
+fi
 IS_STRICT_DISABLE=0
 if is_strict_disable_action "$NORMALIZED_CMD"; then IS_STRICT_DISABLE=1; fi
 
