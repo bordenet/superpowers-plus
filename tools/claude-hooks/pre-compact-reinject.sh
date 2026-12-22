@@ -11,6 +11,20 @@ log() { echo "$(date -u +%FT%TZ) pre-compact-reinject exit=$1 reason=$2" >> "$LO
 
 INPUT="$(cat)"
 CWD="$(jq -r '.cwd // empty' <<<"$INPUT")"
+if [[ -z "$CWD" ]]; then
+  INPUT_CWD="$(jq -r '.tool_input.cwd // empty' <<<"$INPUT" 2>/dev/null || true)"
+  if [[ -n "$INPUT_CWD" ]]; then
+    PROCESS_TOP="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+    if [[ -z "$PROCESS_TOP" ]]; then
+      CWD="$INPUT_CWD"
+    else
+      INPUT_TOP="$(git -C "$INPUT_CWD" rev-parse --show-toplevel 2>/dev/null || true)"
+      if [[ -n "$INPUT_TOP" && "$INPUT_TOP" == "$PROCESS_TOP" ]]; then
+        CWD="$INPUT_CWD"
+      fi
+    fi
+  fi
+fi
 SESSION_ID="$(jq -r '.session_id // empty' <<<"$INPUT")"
 [[ -z "$CWD" ]] && CWD="$PWD"
 

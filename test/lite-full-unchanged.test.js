@@ -9,7 +9,8 @@ const { spawnSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 // The installer restart changes source only. Installed output retains its earlier checkpoint.
-const ORACLE = '2d1363acad90ae169148784bb8e851459cc70a8a';
+// The review-cap hook is a new installer input, so the source pin moves to that tip.
+const ORACLE = 'e5909c2bfce4c75b427512e15f9c4be3ce04469e';
 
 // P1 changes metadata/CI only. Freeze both payload and installer/runtime inputs
 // to prove that Full sees no new file, changed byte, destination, or command.

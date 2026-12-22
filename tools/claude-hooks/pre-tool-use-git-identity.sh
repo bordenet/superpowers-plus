@@ -69,6 +69,26 @@ TOOL="$(read_input_field '.tool_name // empty')"
 CMD="$(read_input_field '.tool_input.command // empty')"
 [[ "$CMD" =~ (^|[^A-Za-z0-9_])git[[:space:]]+(commit|push)([[:space:]]|$) ]] || { log 0 not-commit-or-push; exit 0; }
 CWD="$(read_input_field '.cwd // empty')"
+# tool_input.cwd is model-authored. git -C "" reads the process repository,
+# so a different tool_input.cwd must not choose which identity is checked.
+if [[ -z "$CWD" ]]; then
+  INPUT_CWD="$(read_input_field '.tool_input.cwd // empty')"
+  if [[ -n "$INPUT_CWD" ]]; then
+    PROCESS_TOP="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+    if [[ -z "$PROCESS_TOP" ]]; then
+      CWD="$INPUT_CWD"
+    else
+      INPUT_TOP="$(git -C "$INPUT_CWD" rev-parse --show-toplevel 2>/dev/null || true)"
+      if [[ -n "$INPUT_TOP" && "$INPUT_TOP" == "$PROCESS_TOP" ]]; then
+        CWD="$INPUT_CWD"
+      else
+        echo "BLOCKED: tool_input.cwd is not the repository this command runs in." >&2
+        log 2 cwd-mismatch fired
+        exit 2
+      fi
+    fi
+  fi
+fi
 ACTUAL="$(git -C "$CWD" config user.email 2>/dev/null || echo '')"
 URL="$(git -C "$CWD" remote get-url origin 2>/dev/null || echo '')"
 

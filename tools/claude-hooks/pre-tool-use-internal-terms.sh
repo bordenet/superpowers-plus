@@ -68,6 +68,27 @@ set_audit_metadata "$INPUT"
 TOOL="$(read_input_field '.tool_name // empty')"
 CMD="$(read_input_field '.tool_input.command // empty')"
 CWD="$(read_input_field '.cwd // empty')"
+# tool_input.cwd is model-authored. Use it only when this process is not
+# already in a different repository. cd "" stays in the process directory,
+# so a decoy path must not replace that directory.
+if [[ -z "$CWD" ]]; then
+  INPUT_CWD="$(read_input_field '.tool_input.cwd // empty')"
+  if [[ -n "$INPUT_CWD" ]]; then
+    PROCESS_TOP="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+    if [[ -z "$PROCESS_TOP" ]]; then
+      CWD="$INPUT_CWD"
+    else
+      INPUT_TOP="$(git -C "$INPUT_CWD" rev-parse --show-toplevel 2>/dev/null || true)"
+      if [[ -n "$INPUT_TOP" && "$INPUT_TOP" == "$PROCESS_TOP" ]]; then
+        CWD="$INPUT_CWD"
+      else
+        echo "BLOCKED: tool_input.cwd is not the repository this command runs in." >&2
+        log 2 cwd-mismatch fired
+        exit 2
+      fi
+    fi
+  fi
+fi
 [[ "$TOOL" != "Bash" ]] && { log 0 not-bash; exit 0; }
 [[ "$CMD" =~ (^|[^A-Za-z0-9_])git[[:space:]]+push([[:space:]]|$) ]] || { log 0 not-push; exit 0; }
 

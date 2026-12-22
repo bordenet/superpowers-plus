@@ -23,7 +23,21 @@ SESSION_ID=""
 
 INPUT="$(cat)"
 if command -v jq &>/dev/null; then
-    _cwd="$(jq -r '.cwd        // empty' <<<"$INPUT" 2>/dev/null || true)"
+    _cwd="$(jq -r '.cwd // empty' <<<"$INPUT" 2>/dev/null || true)"
+    if [[ -z "$_cwd" ]]; then
+      _input_cwd="$(jq -r '.tool_input.cwd // empty' <<<"$INPUT" 2>/dev/null || true)"
+      if [[ -n "$_input_cwd" ]]; then
+        _process_top="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+        if [[ -z "$_process_top" ]]; then
+          _cwd="$_input_cwd"
+        else
+          _input_top="$(git -C "$_input_cwd" rev-parse --show-toplevel 2>/dev/null || true)"
+          if [[ -n "$_input_top" && "$_input_top" == "$_process_top" ]]; then
+            _cwd="$_input_cwd"
+          fi
+        fi
+      fi
+    fi
     _sid="$(jq -r '.session_id // empty' <<<"$INPUT" 2>/dev/null || true)"
     [[ -n "$_cwd" ]] && CWD="$_cwd"
     [[ -n "$_sid" ]] && SESSION_ID="$_sid"
