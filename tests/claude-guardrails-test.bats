@@ -2021,6 +2021,7 @@ PY
       pre-tool-use-internal-terms.sh \
       pre-tool-use-git-identity.sh \
       pre-tool-use-red-autonomy.sh \
+      pre-tool-use-review-cap.sh \
       session-start-rules-integrity.sh \
       session-start-skill-resolution.sh \
       pre-compact-reinject.sh \
