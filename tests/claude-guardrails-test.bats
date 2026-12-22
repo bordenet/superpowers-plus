@@ -490,161 +490,9 @@ _fixture_transcript() {
   [ "$status" -eq 0 ]
 }
 
-@test "item 10: RED-autonomy file-based token is single-use per write; a freshly-written new token authorizes a new action" {
-  local fake_home
-  fake_home="$(_fresh_home)"
 
-  _fixture_transcript "no approval here"
-  local hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
-  local input
-  input="$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin feature/x"},"transcript_path":"%s","session_id":"test-session-filetoken","cwd":"/tmp"}' "$TPATH")"
 
-  # Write a file-based approval token
-  mkdir -p "$fake_home/.claude/session-env"
-  echo "push" > "$fake_home/.claude/session-env/test-session-filetoken.push-approval"
 
-  # First invocation: file token present → allow (and token consumed, file deleted)
-  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
-    run bash "$hook" <<<"$input"
-  [ "$status" -eq 0 ]
-
-  # Consumed-hash file must now exist in the new consumed/ directory
-  [ -f "$fake_home/.claude/consumed/test-session-filetoken.consumed-approvals.txt" ]
-
-  # A human is expected to write a FRESH token to authorize each new action
-  # within a session (_emit_file_token_recipe's own words: "they authorize a
-  # new ref ... that a repeated phrase cannot"). This is a genuinely new
-  # approval, not a replay of the first one, so it must be allowed. Pin an
-  # explicit, different mtime (rather than `sleep 1`) so the test is fast
-  # and its intent -- "distinct write" -- is not left implicit.
-  echo "push" > "$fake_home/.claude/session-env/test-session-filetoken.push-approval"
-  touch -t 202601010001 "$fake_home/.claude/session-env/test-session-filetoken.push-approval"
-
-  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
-    run bash "$hook" <<<"$input"
-  rm -f "$TPATH"
-  rm -rf "$fake_home"
-  [ "$status" -eq 0 ]
-}
-
-@test "item 10: RED-autonomy file-based token blocks exact-instance replay when the file survives consumption" {
-  local fake_home
-  fake_home="$(_fresh_home)"
-
-  _fixture_transcript "no approval here"
-  local hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
-  local input
-  input="$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin feature/x"},"transcript_path":"%s","session_id":"test-session-replay","cwd":"/tmp"}' "$TPATH")"
-  local token_file="$fake_home/.claude/session-env/test-session-replay.push-approval"
-
-  mkdir -p "$fake_home/.claude/session-env"
-  echo "push" > "$token_file"
-  touch -t 202601010000 "$token_file"
-
-  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
-    run bash "$hook" <<<"$input"
-  [ "$status" -eq 0 ]
-
-  # Recreate the token and re-pin the IDENTICAL mtime. This models any two
-  # writes that happen to collide on mtime (e.g. same-second writes on a
-  # coarse-resolution filesystem), not specifically a failed `rm` -- the
-  # hook's own `rm -f ... || true` does succeed here, in this scratch
-  # tmpdir, before the file is recreated. Either way, the mtime-keyed hash
-  # exists to still catch this collision, even though a genuinely fresh
-  # token (different mtime, prior test) must pass.
-  echo "push" > "$token_file"
-  touch -t 202601010000 "$token_file"
-
-  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
-    run bash "$hook" <<<"$input"
-  rm -f "$TPATH"
-  rm -rf "$fake_home"
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"already consumed"* ]]
-}
-
-@test "item 10: Augment day-scoped approval file authorizes MULTIPLE RED actions in one session (standing approval, not single-use)" {
-  local fake_home
-  fake_home="$(_fresh_home)"
-  local hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
-  local day_file="$fake_home/.red-autonomy-augment-approved-$(date +%Y%m%d)"
-
-  # A human creates this once, by hand, to stand as approval for every RED
-  # action for the rest of the calendar day -- unlike a Method-1
-  # push-approval file, nothing ever deletes it. Routing it through the
-  # same single-use consumed-hash check as Method-1 tokens (both tagged
-  # bare "push", both TOKEN_SOURCE="file") made its own unchanging mtime
-  # collide with itself on every action after the first, permanently
-  # blocking the rest of the day with "already consumed" -- the same root
-  # cause this commit fixes for Method-1 tokens, but silently unfixed here
-  # because this source was never given a hash exemption the way
-  # "transcript" tokens already have.
-  touch "$day_file"
-
-  # AUGMENT_SESSION is derived internally from the payload shape (a
-  # conversation_id with NO session_id -- the real Augment CLI shape), not
-  # from an environment variable -- there is no session_id here at all, and
-  # no transcript_path/TPATH either, since Augment sessions have no
-  # scannable transcript in this fixture.
-  local input1
-  input1='{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin feature/x"},"conversation_id":"augment-day-multi","cwd":"/tmp"}'
-  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
-    run bash "$hook" <<<"$input1"
-  [ "$status" -eq 0 ]
-
-  # Second, later RED action in the SAME session, same day-file untouched:
-  # must also be allowed, not blocked as "already consumed".
-  local input2
-  input2='{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin feature/y"},"conversation_id":"augment-day-multi","cwd":"/tmp"}'
-  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
-    run bash "$hook" <<<"$input2"
-  local status2="$status"
-  local output2="$output"
-
-  # The day-file must survive both invocations -- it is a standing
-  # approval, never single-use, never deleted by this hook.
-  local day_file_survived=0
-  [[ -f "$day_file" ]] && day_file_survived=1
-
-  rm -rf "$fake_home"
-  [ "$status2" -eq 0 ]
-  [[ "$output2" != *"already consumed"* ]]
-  [ "$day_file_survived" -eq 1 ]
-}
-
-@test "item 10: Augment day-scoped approval file is intentionally machine+day scoped, not session-scoped (authorizes a DIFFERENT conversation_id too)" {
-  local fake_home
-  fake_home="$(_fresh_home)"
-  local hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
-  local day_file="$fake_home/.red-autonomy-augment-approved-$(date +%Y%m%d)"
-
-  # This pins the day-file's documented (and intentionally broad) scope:
-  # keyed by calendar day only, not by conversation_id/session_id, so ANY
-  # Augment session on this machine that day is authorized -- not just the
-  # session that happens to run twice. A narrower, session-scoped fix would
-  # make this test fail; if that's ever the intended change, this test's
-  # assertion is the one to update, deliberately, not silently.
-  touch "$day_file"
-
-  local input1
-  input1='{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin feature/x"},"conversation_id":"augment-session-A","cwd":"/tmp"}'
-  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
-    run bash "$hook" <<<"$input1"
-  [ "$status" -eq 0 ]
-
-  # A SECOND, DIFFERENT conversation_id (a different Augment session
-  # entirely) against the SAME untouched day-file must also be authorized.
-  local input2
-  input2='{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin feature/y"},"conversation_id":"augment-session-B","cwd":"/tmp"}'
-  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
-    run bash "$hook" <<<"$input2"
-  local status2="$status"
-  local output2="$output"
-
-  rm -rf "$fake_home"
-  [ "$status2" -eq 0 ]
-  [[ "$output2" != *"already consumed"* ]]
-}
 
 @test "item 10: a real session_id present alongside conversation_id never falls back to the Augment day-file (session_id takes precedence)" {
   local fake_home
@@ -944,7 +792,7 @@ _fixture_transcript_prior_push() {
   # No copy-pasteable token command for the agent to run.
   [[ "$output" != *"recovery-path-test.push-approval"* ]]
   [[ "$output" != *"session-env"* ]]
-  [[ "$output" == *"single-use push token"* ]]
+  [[ "$output" == *"the human runs the command directly"* ]]
   # Recovery is a human action; the agent must not read this as self-service.
   [[ "$output" == *"human"* ]]
   # The gate itself must not have been softened into a warning.
@@ -1325,21 +1173,6 @@ _fixture_transcript_prior_push() {
   [ "$status" -eq 0 ]
 }
 
-@test "item 10: R6: target-binding does not apply to file-based (Method 1) tokens" {
-  # File-based tokens are single-use and category-scoped by construction --
-  # target-binding is scoped to the reusable transcript-phrase path only.
-  local fake_home
-  fake_home="$(_fresh_home)"
-  _fixture_transcript_prior_push "git push origin branch-a" "no approval phrase here"
-  local hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
-  mkdir -p "$fake_home/.claude/session-env"
-  echo "push" > "$fake_home/.claude/session-env/file-token-binding-test.push-approval"
-  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
-    run bash "$hook" \
-    <<<"$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin branch-b"},"transcript_path":"%s","session_id":"file-token-binding-test","cwd":"/tmp"}' "$TPATH")"
-  rm -f "$TPATH"; rm -rf "$fake_home"
-  [ "$status" -eq 0 ]
-}
 
 # Cursor Agent transcripts nest content under "message" while keeping "role" at
 # the top level: {"role":"user","message":{"content":[{"type":"text",...}]}}.
@@ -1825,57 +1658,7 @@ PY
   [ "$status" -eq 2 ]
 }
 
-@test "item 10: strict-disable: file-based approval token is single-use per write; a fresh token authorizes a new action" {
-  local fake_home
-  fake_home="$(_fresh_home)"
-  _fixture_transcript "no approval here"
-  local hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
-  local input
-  input="$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"tools/promotion-strict-toggle.sh disable main"},"transcript_path":"%s","session_id":"strict-disable-filetoken","cwd":"/tmp"}' "$TPATH")"
 
-  mkdir -p "$fake_home/.claude/session-env"
-  echo "strict-disable" > "$fake_home/.claude/session-env/strict-disable-filetoken.strict-disable-approval"
-
-  HOME="$fake_home" run bash "$hook" <<<"$input"
-  [ "$status" -eq 0 ]
-  [ -f "$fake_home/.claude/consumed/strict-disable-filetoken.consumed-approvals.txt" ]
-  [ ! -f "$fake_home/.claude/session-env/strict-disable-filetoken.strict-disable-approval" ]
-
-  # A freshly-written token (new mtime) authorizes a NEW strict-disable
-  # action -- not a replay of the first. Pin an explicit, different mtime
-  # (rather than `sleep 1`) so the test is fast and deterministic.
-  echo "strict-disable" > "$fake_home/.claude/session-env/strict-disable-filetoken.strict-disable-approval"
-  touch -t 202601010001 "$fake_home/.claude/session-env/strict-disable-filetoken.strict-disable-approval"
-  HOME="$fake_home" run bash "$hook" <<<"$input"
-  rm -f "$TPATH"; rm -rf "$fake_home"
-  [ "$status" -eq 0 ]
-}
-
-@test "item 10: strict-disable: file-based token blocks exact-instance replay when the file survives consumption" {
-  local fake_home
-  fake_home="$(_fresh_home)"
-  _fixture_transcript "no approval here"
-  local hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
-  local input
-  input="$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"tools/promotion-strict-toggle.sh disable main"},"transcript_path":"%s","session_id":"strict-disable-replay","cwd":"/tmp"}' "$TPATH")"
-  local token_file="$fake_home/.claude/session-env/strict-disable-replay.strict-disable-approval"
-
-  mkdir -p "$fake_home/.claude/session-env"
-  echo "strict-disable" > "$token_file"
-  touch -t 202601010000 "$token_file"
-
-  HOME="$fake_home" run bash "$hook" <<<"$input"
-  [ "$status" -eq 0 ]
-
-  # Same pinned mtime models any two writes that happen to collide on
-  # mtime -- the mtime-keyed hash exists to still catch this case.
-  echo "strict-disable" > "$token_file"
-  touch -t 202601010000 "$token_file"
-  HOME="$fake_home" run bash "$hook" <<<"$input"
-  rm -f "$TPATH"; rm -rf "$fake_home"
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"already consumed"* ]]
-}
 
 @test "item 10: strict-disable: a plain push file-approval token does NOT satisfy this gate (category isolation)" {
   local fake_home
@@ -4533,6 +4316,37 @@ _direct_case() {
   local n; for n in 1 2 3 4 5 6 7 8 9 10; do _human "$m"; done
   run timeout 10 bash -c 'jq -cn --arg t "$1" "{hook_event_name:\"PreToolUse\",tool_name:\"Bash\",tool_input:{command:\"git push origin feature/x\"},transcript_path:\$t,session_id:\"bt\",cwd:\"/tmp\"}" | HOME="$2" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$3" bash "$4"' _ \
     "$TPATH" "$h" "$REPO_ROOT/claude-config/red-autonomy-patterns.txt" "$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
+  rm -rf "$h"
+  [ "$status" -eq 2 ]
+}
+
+# --- No file-based approval (shipit issue 567) ------------------------------
+# Any process running as the user can create a file, so the session-env
+# push and strict-disable tokens and the Augment day file are not read.
+
+@test "item 10: no file approval: a session-env push token does not authorize a push" {
+  local h; h="$(_fresh_home)"; TPATH="$(mktemp "$BATS_TEST_TMPDIR/t.XXXXXX")"
+  _human "please review the branch"
+  mkdir -p "$h/.claude/session-env"; printf push > "$h/.claude/session-env/human-only-test.push-approval"
+  _red_run "$h"; rm -rf "$h"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"RED action without explicit approval"* ]]
+}
+
+@test "item 10: no file approval: a session-env strict-disable token does not authorize strict-disable" {
+  local h; h="$(_fresh_home)"; TPATH="$(mktemp "$BATS_TEST_TMPDIR/t.XXXXXX")"
+  _human "please review the branch"
+  mkdir -p "$h/.claude/session-env"; printf strict-disable > "$h/.claude/session-env/human-only-test.strict-disable-approval"
+  _red_run "$h" "tools/promotion-strict-toggle.sh disable main"; rm -rf "$h"
+  [ "$status" -eq 2 ]
+}
+
+@test "item 10: no file approval: an Augment day file does not authorize a push" {
+  local h; h="$(_fresh_home)"
+  : > "$h/.red-autonomy-augment-approved-$(date +%Y%m%d)"
+  HOME="$h" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
+    run bash "$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh" \
+    <<<'{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin feature/x"},"conversation_id":"augment-conv-1","cwd":"/tmp"}'
   rm -rf "$h"
   [ "$status" -eq 2 ]
 }

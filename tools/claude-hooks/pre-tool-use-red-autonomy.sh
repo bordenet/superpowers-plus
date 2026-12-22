@@ -10,12 +10,12 @@
 # casual affirmation, could trigger from an unrelated remark within the
 # 10-message window.) Revoke phrases ("revoke push", "cancel push",
 # "do not push", "stop pushing") in a more recent message win over an earlier
-# approval. File-based tokens are single-use; transcript-based tokens are
-# reusable (phrase persists in transcript). The file token is the human's
-# step from their own terminal: ~/.claude/session-env/<session_id>.push-approval
-# holding "push" (or "release"). The block message no longer prints that
-# command, and agent writes to it are blocked (see TRUST-PATH GUARD). Consumed hashes stored in
-# ~/.claude/consumed/.
+# approval. A typed approval is reusable within the session (the phrase
+# persists in the transcript), bound to the first pushed target. There is no
+# file-based approval any more (shipit issue 567): the session-env push and
+# strict-disable token files and the Augment day file are not read, because
+# any process running as the user can create a file. Only the human's own
+# typed approval in this session counts.
 # Transcript scan checks the last 10 messages the HUMAN typed (most recent
 # first). Only human-authored records count -- see HUMAN_MESSAGES_PY below:
 # subagent reports and task notifications are user-role records too, and must
@@ -74,7 +74,7 @@
 # allow, only for the exact, already-known current target, only within one
 # message. Added round 2 (code-review-battery, 2026-07-12) after two
 # independent reviewers confirmed the alternative -- no escape valve at all,
-# requiring the file-based Method 1 token or a fresh session for any second
+# requiring a fresh session for any second
 # distinct target in a session -- was a real, not just theoretical,
 # usability cliff (typical sessions push several different branches, often
 # across more than one repo, in one sitting). Residual
@@ -89,7 +89,7 @@
 #     phrase in the lookback window regardless of target -- reachable once
 #     per session, on the first such action only.
 #  2. A second distinct target, without explicit same-message naming (see
-#     ESCAPE VALVE above), still requires the file-based Method 1 token or a
+#     ESCAPE VALVE above), still requires a
 #     fresh session -- there is no retry-after-denial shortcut (a denied
 #     attempt is deliberately excluded from precedent, see PROVENANCE above).
 # Shell-variable-driven target smuggling (e.g. `BR=x; git push origin "$BR"`
@@ -122,15 +122,9 @@
 # N different first-time targets in a single batch, not just one. Neither
 # was confirmed exploitable against real Claude Code dispatch behavior;
 # flagged for follow-up investigation rather than fixed blind.
-# File-based tokens (Method 1, explicit Write-tool grant) are exempt from
-# target-binding -- they are already single-use and category-scoped by
-# construction; the reuse risk this closes is specific to the reusable,
-# phrase-scanned transcript path. NOTE: Method 1's own gating (is anything
-# outside this hook verifying the approval file's write was itself
-# human-authorized?) is a separate, pre-existing architectural question
-# (this hook is only ever invoked for Bash tool calls; the Write tool that
-# creates the approval file is not currently gated at all) -- not
-# introduced by R6, not fixed here, tracked as follow-up work.
+# File-based tokens (former Method 1) are no longer read at all: any
+# process running as the user could create the approval file, so only an
+# approval typed in the session counts (shipit issue 567).
 #
 # *** FOUNDATIONAL TRUST LIMITATION -- NOT FIXABLE FROM WITHIN THIS SCRIPT ***
 # PROVENANCE (and, transitively, target-binding as a whole) verifies
@@ -237,12 +231,6 @@ if [[ "${CLAUDE_HOOKS_BYPASS:-0}" == "1" ]]; then log 0 "bypass-active"; exit 0;
 command -v jq >/dev/null 2>&1 || { log 2 "jq-missing" unknown; echo "BLOCKED: jq is required but not found on PATH -- install it (brew install jq) before pushing." >&2; exit 2; }
 command -v python3 >/dev/null 2>&1 || { log 2 "python3-missing" unknown; echo "BLOCKED: python3 is required but not found on PATH." >&2; exit 2; }
 
-# Portable SHA256 shim — capability resolved once at script load, not per call.
-if command -v sha256sum &>/dev/null; then
-  _sha256() { sha256sum | cut -d' ' -f1; }
-else
-  _sha256() { shasum -a 256 | cut -d' ' -f1; }
-fi
 
 INPUT="$(cat)"
 set_audit_metadata "$INPUT"
@@ -273,7 +261,6 @@ if [[ -n "$TRANSCRIPT" && ! -f "$TRANSCRIPT" ]]; then
 fi
 # Sanitize SESSION_ID immediately at intake — it is used in a file path below.
 # Characters outside [a-zA-Z0-9_-] are stripped; result capped at 128 chars.
-AUGMENT_SESSION=0  # set to 1 when session_id came from conversation_id (Augment Agent path)
 SESSION_ID="$(jq -r '.session_id // empty' <<<"$INPUT" | tr -cd 'a-zA-Z0-9_-' | cut -c1-128)"
 # Augment Code cross-agent fallback: Augment CLI does not emit `session_id`
 # in PreToolUse; it emits `conversation_id` at the same JSON location. If
@@ -283,7 +270,6 @@ SESSION_ID="$(jq -r '.session_id // empty' <<<"$INPUT" | tr -cd 'a-zA-Z0-9_-' | 
 if [[ -z "$SESSION_ID" ]]; then
   SESSION_ID="$(jq -r '.conversation_id // empty' <<<"$INPUT" | tr -cd 'a-zA-Z0-9_-' | cut -c1-128)"
   if [[ -n "$SESSION_ID" ]]; then
-    AUGMENT_SESSION=1
     log 0 "session-id-from-augment-conversation-id"
   fi
 fi
@@ -1022,13 +1008,7 @@ MSG
   exit 2
 fi
 
-# It's a RED action — check for approval token in transcript.
-# SESSION_ENV_DIR: approval files (push-approval) live here — classifier-sensitive path.
-# CONSUMED_DIR: consumed-token records live here — writable by the hook without classifier.
-SESSION_ENV_DIR="$HOME/.claude/session-env"
-CONSUMED_DIR="$HOME/.claude/consumed"
-mkdir -p "$SESSION_ENV_DIR" "$CONSUMED_DIR"
-CONSUMED_FILE="$CONSUMED_DIR/${SESSION_ID}.consumed-approvals.txt"
+# It's a RED action — check for the human's typed approval in the transcript.
 
 # Handle the strict-disable category fully here, independent of the generic
 # push/release flow below, but only exit early when this command has NO
@@ -1054,18 +1034,10 @@ CONSUMED_FILE="$CONSUMED_DIR/${SESSION_ID}.consumed-approvals.txt"
 # SEPARATOR_RE splitting. This never weakens anything: it only ADDS a
 # required gate to commands that used to skip it entirely.
 if [[ "$IS_STRICT_DISABLE" == "1" ]]; then
-  STRICT_DISABLE_APPROVAL_FILE="$SESSION_ENV_DIR/${SESSION_ID}.strict-disable-approval"
-
   extract_strict_disable_approval_token() {
-    # Method 1: explicit approval file written by Claude via Write tool.
-    if [[ -f "$STRICT_DISABLE_APPROVAL_FILE" ]]; then
-      local token_text
-      token_text="$(tr -cd '[:lower:]-' < "$STRICT_DISABLE_APPROVAL_FILE" | head -c 20)"
-      if [[ "$token_text" == "strict-disable" ]]; then
-        echo "strict-disable"
-        return 0
-      fi
-    fi
+    # The strict-disable approval file is no longer read (shipit issue 567):
+    # any process running as the user can create a file, so only the
+    # human's typed approval below counts.
 
     # Method 2: scan the last 10 non-empty user messages (most recent first)
     # for a dedicated strict-disable approval/revoke phrase. Deliberately
@@ -1122,40 +1094,6 @@ EOF
     exit 2
   fi
 
-  # Single-use, mirroring file-based Method 1 tokens for push/release.
-  #
-  # The hash MUST include the approval file's own mtime, not just
-  # SESSION_ID+"strict-disable": a human is expected to write a FRESH token
-  # for each new approval within one session. Hashing session+category alone
-  # collapses every strict-disable token to one fixed value, so the FIRST
-  # approval in a session permanently exhausts this gate for the rest of the
-  # session -- a freshly-written second token is wrongly rejected as
-  # "already consumed" (found 2026-09-15; same defect as the push/release
-  # token check below, fixed there for the identical reason).
-  if [[ -f "$STRICT_DISABLE_APPROVAL_FILE" ]]; then
-    # python3, not `stat -f`/`stat -c` -- see the identical fix and full
-    # rationale on the push/release token check below (GNU `-f` is a
-    # boolean flag, not a format string, and silently leaks volatile
-    # filesystem state into the hash on Linux).
-    STRICT_DISABLE_TOKEN_MTIME="$(python3 -c 'import os,sys
-try:
-    print(int(os.path.getmtime(sys.argv[1])))
-except OSError:
-    print("no-mtime")' "$STRICT_DISABLE_APPROVAL_FILE" 2>/dev/null || echo "no-mtime")"
-    STRICT_DISABLE_TOKEN_HASH="$(printf '%s:strict-disable:%s' "$SESSION_ID" "$STRICT_DISABLE_TOKEN_MTIME" | _sha256)"
-    if [[ -f "$CONSUMED_FILE" ]] && grep -qF "$STRICT_DISABLE_TOKEN_HASH" "$CONSUMED_FILE" 2>/dev/null; then
-      {
-        echo "BLOCKED: RED action (strict-disable) approval token already consumed in this session."
-        echo "  command: $(printf '%s' "$CMD" | tr '\n' ' ')"
-        echo "  Request a new approval."
-      } >&2
-      log 2 token-consumed-strict-disable fired
-      exit 2
-    fi
-    echo "$STRICT_DISABLE_TOKEN_HASH" >> "$CONSUMED_FILE"
-    rm -f "$STRICT_DISABLE_APPROVAL_FILE" 2>/dev/null || true
-  fi
-
   log 0 "approved-strict-disable"
   # Only safe to exit here if this command has no OTHER RED content -- see
   # the block comment above. If IS_RED is also 1 (a compound command bundling
@@ -1168,14 +1106,9 @@ except OSError:
 fi
 
 extract_approval_token() {
-  # Method 1: explicit approval file written by Claude via Write tool.
-  # Format: single line containing the token category (push|release).
-  # This avoids the transcript-timing race condition entirely.
-  local APPROVAL_FILE="$SESSION_ENV_DIR/${SESSION_ID}.push-approval"
-  if [[ -f "$APPROVAL_FILE" ]]; then
-    local token_text; token_text="$(tr -cd '[:lower:]' < "$APPROVAL_FILE" | head -c 10)"
-    case "$token_text" in push|release) echo "$token_text"; return 0 ;; esac
-  fi
+  # The push-approval file (former Method 1) is no longer read (shipit
+  # issue 567): any process running as the user can create a file, so only
+  # the human's typed approval in this session counts.
 
   # Method 2: scan the last 10 non-empty user messages (most recent first) for
   # an approval or revoke phrase. A single-last-message check is too narrow --
@@ -1527,62 +1460,15 @@ EOF2
 
 TOKEN_CATEGORY_RAW="$(extract_approval_token)"
 
-# Augment Agent fallback: when session_id came from conversation_id (not a real
-# transcript path) the transcript scan exits 0 with no token. If AUGMENT_SESSION=1
-# and we still have no token, fall back to a day-scoped approval file that a human
-# can create manually: touch ~/.red-autonomy-augment-approved-YYYYMMDD
-if [[ -z "$TOKEN_CATEGORY_RAW" && "${AUGMENT_SESSION:-0}" == "1" ]]; then
-  _AUGMENT_APPROVAL_FILE="$HOME/.red-autonomy-augment-approved-$(date +%Y%m%d)"
-  if [[ -f "$_AUGMENT_APPROVAL_FILE" ]]; then
-    # ":augment" suffix, not bare "push" -- this file is a day-scoped
-    # STANDING approval (never deleted, meant to authorize every RED action
-    # for the rest of the calendar day), not a single-use Method-1 token.
-    # Tagging it "push" indistinguishably from Method 1 fed it through the
-    # same single-use consumed-hash check below, keyed on this file's own
-    # mtime -- but the day-file's mtime never changes between uses (it is
-    # never rewritten, just created once), so every action after the first
-    # collided on an identical hash and was wrongly blocked as "already
-    # consumed" for the rest of the day (found alongside, and same root
-    # cause as, the Method-1 collision this commit otherwise fixes: a
-    # token source whose validity is meant to span multiple actions was
-    # run through logic that assumes one hash = one action). Routing it to
-    # its own TOKEN_SOURCE below skips that check entirely, matching how
-    # "transcript" tokens are already exempted for the same reason.
-    TOKEN_CATEGORY_RAW="push:augment"
-    log 0 "augment-day-file-approval"
-  fi
-fi
+# The Augment day-scoped approval file is no longer read (shipit issue 567):
+# an agent could create it, as the earlier comment here already noted.
 
-# Residual trust-boundary disclosure (matching this file's practice of
-# naming every gap rather than leaving it implicit): $_AUGMENT_APPROVAL_FILE
-# is keyed by calendar day only -- NOT by session_id or conversation_id --
-# by design, so one human-run `touch` at the start of the day authorizes
-# every RED action, in every Augment session on this machine, for the rest
-# of that day. `touch` is not itself a RED-gated command, so an agent could
-# self-create this file and grant itself standing approval; this is the
-# same category of risk this file already accepts for Method-1 (a token
-# file's mere existence is trusted, not cryptographically tied to a human
-# action) but broader in blast radius (day+machine, not one action). This
-# exemption from the consumed-hash check (below) does not add that risk --
-# it was already latent in the day-file design -- but it does remove the
-# accidental, bug-induced ceiling of "~1 action per session per day" (the
-# hash is keyed by SESSION_ID, i.e. conversation_id for Augment, so the
-# pre-fix bug capped each conversation_id at one action, not the whole
-# machine) that the mtime-collision previously imposed. If this scope
-# proves too broad in practice, key $_AUGMENT_APPROVAL_FILE by
-# conversation_id instead.
-#
-# Constrain to known literals only. ":tr" suffix marks transcript-sourced
-# tokens; ":augment" marks the day-scoped Augment fallback file (also
-# reusable across a session, like transcript tokens -- see above); bare
-# "push"/"release" are from the single-use Method-1 file-approval mechanism.
-TOKEN_SOURCE="file"
+# Constrain to known literals only. ":tr" marks a transcript-sourced
+# approval, the only source left; anything else fails closed.
+TOKEN_SOURCE=""
 case "$TOKEN_CATEGORY_RAW" in
-  push)             TOKEN_CATEGORY="push" ;;
-  release)          TOKEN_CATEGORY="release" ;;
   push:tr)          TOKEN_CATEGORY="push";    TOKEN_SOURCE="transcript" ;;
   release:tr)       TOKEN_CATEGORY="release"; TOKEN_SOURCE="transcript" ;;
-  push:augment)     TOKEN_CATEGORY="push";    TOKEN_SOURCE="augment-day" ;;
   *)                TOKEN_CATEGORY="" ;;
 esac
 
@@ -1599,8 +1485,8 @@ if [[ -z "$TOKEN_CATEGORY" ]]; then
   exit 2
 fi
 
-# Target-binding (R6): only for the reusable, phrase-scanned transcript
-# path -- file-based tokens (Method 1) are already single-use and explicit.
+# Target-binding (R6): applies to every approval; the transcript is the
+# only approval source now that file tokens are gone (shipit issue 567).
 if [[ "$TOKEN_SOURCE" == "transcript" ]]; then
   BINDING_VERDICT="$(check_target_binding)"
   if [[ "$BINDING_VERDICT" != "allow" ]]; then
@@ -1637,9 +1523,6 @@ if [[ "$TOKEN_SOURCE" == "transcript" ]]; then
         echo "  (Authorizes this exact target only, not any other branch.)"
       fi
       echo ""
-      echo "  OR the human, from their own terminal (never the agent), writes the"
-      echo "  single-use push token described in this hook's header."
-      echo "  That token is single-use and is consumed by the next RED action."
       echo "  Alternatives: the human runs the command directly, or starts a"
       echo "  fresh session (target-binding state is per-session)."
     } >&2
@@ -1648,60 +1531,6 @@ if [[ "$TOKEN_SOURCE" == "transcript" ]]; then
   fi
 fi
 
-# File-based tokens are single-use: check and update consumed hash.
-# Transcript-based tokens are reusable (the phrase persists in the transcript).
-if [[ "$TOKEN_SOURCE" == "file" ]]; then
-  # NOTE: check-then-append is not atomic. Claude Code serializes pre-tool-use
-  # hooks within a session, making concurrent races impossible in practice.
-  #
-  # The hash MUST include this approval file's own mtime, not just
-  # SESSION_ID+TOKEN_CATEGORY: the documented workflow (see
-  # _emit_file_token_recipe) has a human write a FRESH token to authorize
-  # EACH new push/delete within a session -- "they authorize a new ref ...
-  # that a repeated phrase cannot." Hashing session+category alone ignores
-  # which file write this is, so every 'push' token in a session collapses
-  # to the identical hash: the first approval consumes it, and every
-  # legitimately fresh token written afterward is rejected as "already
-  # consumed" even though it was never actually presented to this gate
-  # before. Reproduced 2026-09-15: a second push, to a different branch,
-  # was blocked this way after an earlier push in the same session had
-  # already succeeded once. Including mtime makes each write distinct while
-  # still rejecting a replay of the SAME still-on-disk file (defense in
-  # depth for when rm below fails, e.g. a permissions error).
-  # python3, not `stat -f`/`stat -c`: this script already hard-requires
-  # python3 (line 188), and the BSD/GNU stat flag split is a real trap here,
-  # not a style choice -- GNU's `-f` is `--file-system` (a boolean flag, NOT
-  # "use this format string"), so `stat -f '%m' "$FILE"` on Linux silently
-  # mis-parses into two filesystem-mode operands and leaks a multi-line
-  # mount/free-space status block onto stdout instead of failing cleanly.
-  # That block gets captured into TOKEN_MTIME, and its "Free"/"Available"
-  # fields are volatile filesystem state -- reproduced (code-review-battery,
-  # 2026-09-15): two `stat -f '%m' file || stat -c '%Y' file` calls one
-  # second apart, against the SAME unmodified file, produced two DIFFERENT
-  # captured values purely from unrelated disk-block churn, which defeats
-  # the exact-instance-replay defense this hash exists to provide. This
-  # script's CI runner is ubuntu-latest, i.e. GNU stat, so this is not a
-  # theoretical platform gap.
-  APPROVAL_FILE_PATH="$SESSION_ENV_DIR/${SESSION_ID}.push-approval"
-  TOKEN_MTIME="$(python3 -c 'import os,sys
-try:
-    print(int(os.path.getmtime(sys.argv[1])))
-except OSError:
-    print("no-mtime")' "$APPROVAL_FILE_PATH" 2>/dev/null || echo "no-mtime")"
-  TOKEN_HASH="$(printf '%s:%s:%s' "$SESSION_ID" "$TOKEN_CATEGORY" "$TOKEN_MTIME" | _sha256)"
-  if [[ -f "$CONSUMED_FILE" ]] && grep -qF "$TOKEN_HASH" "$CONSUMED_FILE" 2>/dev/null; then
-    {
-      echo "BLOCKED: RED action approval token already consumed in this session."
-      echo "  command: $(printf '%s' "$CMD" | tr '\n' ' ')"
-      echo "  The '$TOKEN_CATEGORY' token was already used. Request a new approval."
-    } >&2
-    log 2 token-consumed fired
-    exit 2
-  fi
-  echo "$TOKEN_HASH" >> "$CONSUMED_FILE"
-  # Remove file-based approval token (it is single-use by design).
-  rm -f "$APPROVAL_FILE_PATH" 2>/dev/null || true
-fi
 
 # The prompt-only Grok transcript has no tool-use history. Record this
 # allowed ref action so the next push or branch delete in the same session

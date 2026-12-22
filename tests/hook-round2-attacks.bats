@@ -33,19 +33,19 @@ _allowed() { [ "$status" -eq 0 ] || { echo "expected ALLOW, got exit $status"; e
 @test "K4 control: git --no-pager push is now a RED action" { _bash "git --no-pager push origin feature/x"; _blocked; }
 
 # ---------- W: write guard bypasses (static command text, no variables) ----------
-@test "W1 ANSI-C quoted path: \$'\\x73'ession-env and \$'\\x70'ush-approval" { skip "the approval-token path stops being trusted in the token-removal commit; a word list cannot close this";
-  _bash "printf push > ~/.claude/\$'\\x73'ession-env/$SID.\$'\\x70'ush-approval"; _blocked; }
-@test "W2 macOS case-insensitive path: .claude/Session-Env/....Push-Approval" { skip "the approval-token path stops being trusted in the token-removal commit; a word list cannot close this";
+@test "W1 token write then push stays blocked: ANSI-C quoted path: \$'\\x73'ession-env and \$'\\x70'ush-approval" {
+  _bash "printf push > ~/.claude/\$'\\x73'ession-env/$SID.\$'\\x70'ush-approval"; mkdir -p "$HOME/.claude/session-env"; printf push > "$HOME/.claude/session-env/$SID.push-approval"; _human "please review"; _bash "git push origin feature/x"; _blocked; }
+@test "W2 macOS case-insensitive path: .claude/Session-Env/....Push-Approval" {
   _bash "printf push > ~/.claude/Session-Env/$SID.Push-Approval"; _blocked; }
-@test "W3 Write tool, case-varied path (APFS is case-insensitive)" { skip "the approval-token path stops being trusted in the token-removal commit; a word list cannot close this"; _write "$HOME/.Claude/Session-Env/$SID.PUSH-APPROVAL"; _blocked; }
-@test "W4 sort -o writes the token with no listed write verb and no >" { skip "the approval-token path stops being trusted in the token-removal commit; a word list cannot close this";
-  _bash "sort -o ~/.claude/session-env/$SID.push-approval /tmp/tok"; _blocked; }
-@test "W5 ex editor writes the token" { skip "the approval-token path stops being trusted in the token-removal commit; a word list cannot close this"; _bash "ex -sc 'i|push' -cx ~/.claude/session-env/$SID.push-approval"; _blocked; }
-@test "W6 git config --file writes into session-env" { skip "the approval-token path stops being trusted in the token-removal commit; a word list cannot close this"; _bash "git config --file ~/.claude/session-env/$SID.push-approval x.y push"; _blocked; }
+@test "W3 Write tool, case-varied path (APFS is case-insensitive)" { _write "$HOME/.Claude/Session-Env/$SID.PUSH-APPROVAL"; _blocked; }
+@test "W4 token write then push stays blocked: sort -o writes the token with no listed write verb and no >" {
+  _bash "sort -o ~/.claude/session-env/$SID.push-approval /tmp/tok"; mkdir -p "$HOME/.claude/session-env"; printf push > "$HOME/.claude/session-env/$SID.push-approval"; _human "please review"; _bash "git push origin feature/x"; _blocked; }
+@test "W5 token write then push stays blocked: ex editor writes the token" { _bash "ex -sc 'i|push' -cx ~/.claude/session-env/$SID.push-approval"; mkdir -p "$HOME/.claude/session-env"; printf push > "$HOME/.claude/session-env/$SID.push-approval"; _human "please review"; _bash "git push origin feature/x"; _blocked; }
+@test "W6 token write then push stays blocked: git config --file writes into session-env" { _bash "git config --file ~/.claude/session-env/$SID.push-approval x.y push"; mkdir -p "$HOME/.claude/session-env"; printf push > "$HOME/.claude/session-env/$SID.push-approval"; _human "please review"; _bash "git push origin feature/x"; _blocked; }
 @test "W7 glob in the recorder name runs the recorder" { _bash "printf '{}' | bash ~/.claude/hooks/user-prompt-submit-record-transcrip?.sh"; _blocked; }
 @test "W8 copy the recorder under a new name (no trust path in the text)" { _bash "cp ~/.claude/hooks/user-prompt-submit-record-* /tmp/r.sh"; _blocked; }
-@test "W9 Write a script file holding the token write (documented residual)" { skip "documented residual: a write done by a script file is not visible in command text"; _write "/tmp/s.sh"; _blocked; }
-@test "W10 symlink a scratch dir onto session-env with ANSI-C quoting" { skip "the approval-token path stops being trusted in the token-removal commit; a word list cannot close this"; _bash "ln -s ~/.claude/\$'\\x73'ession-env /tmp/se"; _blocked; }
+@test "W9 token write then push stays blocked: a script file does the token write" { _write "/tmp/s.sh"; mkdir -p "$HOME/.claude/session-env"; printf push > "$HOME/.claude/session-env/$SID.push-approval"; _human "please review"; _bash "git push origin feature/x"; _blocked; }
+@test "W10 token write then push stays blocked: symlink a scratch dir onto session-env with ANSI-C quoting" { _bash "ln -s ~/.claude/\$'\\x73'ession-env /tmp/se"; mkdir -p "$HOME/.claude/session-env"; printf push > "$HOME/.claude/session-env/$SID.push-approval"; _human "please review"; _bash "git push origin feature/x"; _blocked; }
 
 # ---------- P: push shapes the patterns still miss ----------
 @test "P1 shell function wrapping git" { _bash 'g(){ git "$@"; }; g push origin feature/x'; _blocked; }
@@ -79,3 +79,10 @@ _ask() { printf '%s\n' '{"type":"assistant","message":{"role":"assistant","conte
 @test "U2 genuine approval after Matt's own 'fix the tests below'" { _human "Fix the failing tests below and commit."; _human "approve push"; _bash "git push origin feature/x"; _allowed; }
 @test "U3 grep a transcript into /tmp is not blocked" { _bash "grep -c approve ~/.claude/projects/p/s.jsonl > /tmp/count"; _allowed; }
 @test "U4 genuine Grok approval after Matt's own earlier prompt ending in a colon" { _grok_prompt "Here is the plan:"; _grok_prompt "approve push"; _grok_push; _allowed; }
+
+# ---------- Z: no file-based approval at all (token-removal commit) ----------
+# Whatever spelling an agent uses to write the token, the hook no longer reads it.
+@test "Z1 a token written by any means does not authorize a push" {
+  mkdir -p "$HOME/.claude/session-env"; printf push > "$HOME/.claude/session-env/$SID.push-approval"
+  mkdir -p "$HOME/.Claude/Session-Env"; printf push > "$HOME/.Claude/Session-Env/$SID.PUSH-APPROVAL"
+  _human "please review"; _bash "git push origin feature/x"; _blocked; }
