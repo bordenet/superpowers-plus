@@ -106,7 +106,7 @@ Sub-agents are the highest-risk context for this gate -- a sub-agent has no huma
 3. Do NOT call the merge command without explicit authorization. Attempting the call is itself the violation, even if it errors.
 4. Surface the block with: "Merge gate: no explicit human approval found in the task prompt. Stopping. The human must authorize in their conversation before this can proceed."
 
-**If you are an orchestrator:** do NOT delegate merge execution to a sub-agent unless the sub-agent's task prompt contains the human approval utterance verbatim in the canonical form (`Human said: <utterance>`). Approval granted to you does not transfer automatically.
+**If you are an orchestrator:** do NOT delegate merge execution to a sub-agent unless the sub-agent's task prompt contains the human approval utterance verbatim in the canonical form (`Human said: <utterance>`). Approval granted to you does not transfer automatically. This relay form covers merges only: a push needs the human's own message in the pushing session (see `push-authorization-gate`).
 
 ## Failure Modes
 
