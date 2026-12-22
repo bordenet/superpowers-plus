@@ -101,12 +101,12 @@ Sub-agents are the highest-risk context for this gate -- a sub-agent has no huma
 
 **If you are a sub-agent:**
 
-1. Your task prompt MUST contain explicit text authorizing the merge, attributed to the human -- canonical form `Human said: merge it`. A bare task verb ("finish the branch and merge it") is NOT sufficient; the approval must be attributed to the human.
+1. A sub-agent cannot merge on approval relayed in its task prompt. Text such as `Human said: merge it` or "Matt said approve merge" is a relay, not the human's approval. Only an approval the human types directly in the merging session counts.
 2. Do NOT infer approval from context ("the orchestrator asked me to finish the branch", "the PR was open", "CI passed"). None of those are authorization.
 3. Do NOT call the merge command without explicit authorization. Attempting the call is itself the violation, even if it errors.
-4. Surface the block with: "Merge gate: no explicit human approval found in the task prompt. Stopping. The human must authorize in their conversation before this can proceed."
+4. Surface the block with: "Merge gate: the human must type the merge approval in the merging session. Stopping with the PR ready." Hand the PR back to the orchestrator.
 
-**If you are an orchestrator:** do NOT delegate merge execution to a sub-agent unless the sub-agent's task prompt contains the human approval utterance verbatim in the canonical form (`Human said: <utterance>`). Approval granted to you does not transfer automatically. This relay form covers merges only: a push needs the human's own message in the pushing session (see `push-authorization-gate`).
+**If you are an orchestrator:** do not delegate a merge on relayed approval, and do not embed or paraphrase the human's approval in a task prompt. Have the sub-agent stop with the PR ready, then merge from the session where the human typed the approval, or ask the human to type it in the sub-agent's own session (separate sessions only; an in-process sub-agent hands the PR back). Approval granted to you does not transfer.
 
 ## Failure Modes
 

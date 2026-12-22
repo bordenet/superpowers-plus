@@ -8,7 +8,8 @@
 # when it relays, quotes, forwards or attributes words to someone ("Matt said
 # approve push", "Human said: approve push", "per Matt", "> approve push", a
 # FROM:/TO:/MSG: relay envelope, "On ... wrote:"), or when it is longer than
-# 20,000 characters. Everything else is marked human. This label is a first
+# 20,000 characters, or when the prompt before it reads as a relay lead-in.
+# Everything else is marked human. This label is a first
 # filter only. The push gate separately counts an approval only in a message
 # that is nothing but the approval, so a relay the label misses still cannot
 # approve unless it is the bare approval text. A bare "approve push" sent by
@@ -101,7 +102,34 @@ attributed = bool(
     or re.search(r"\b(?:per|from|via|according to|on behalf of)\s+" + speakers + r"\b", collapsed)
     or re.search(r"\b(?:relayed|relaying|relays|forwarded|forwarding|quoted|quoting)\b", collapsed)
 )
-origin_kind = "peer" if (too_long or agent_prompt or relayed or attributed) else "human"
+# A prompt right after a relay lead-in ("Relaying Matt's words, his next
+# message follows.") is the relayed text, not the human's own words.
+announce_re = re.compile(
+    r"\b(?:next\s+message|message\s+follows|follows|following|below|verbatim"
+    r"|in\s+(?:his|her|their)\s+words)\b|[:\u201c\u00ab\"]\s*$")
+attribute_re = re.compile(
+    r"\b(?:said|says|wrote|writes|typed|types|told|tells|relay\w*|forward\w*|quot\w*"
+    r"|pasted|pasting|on\s+behalf\s+of)\b")
+approval_re = re.compile(r"approve\s+(?:push|release|strict)|you\s+may\s+push|proceed\s+with\s+push"
+                         r"|promote\s+to\s+main|release\s+approved")
+after_lead_in = False
+if os.path.isfile(path) and not os.path.islink(path):
+    with open(path, "rb") as existing:
+        existing.seek(0, os.SEEK_END)
+        size = existing.tell()
+        existing.seek(max(0, size - 65536))
+        tail = existing.read().decode("utf-8", "replace").strip().splitlines()
+    if tail:
+        try:
+            prev = json.loads(tail[-1])
+            prev_text = prev.get("message", {}).get("content", "")
+            if isinstance(prev_text, str):
+                prev_low = prev_text[-2000:].lower()
+                after_lead_in = bool(announce_re.search(prev_low)) or (
+                    bool(attribute_re.search(prev_low)) and not approval_re.search(prev_low))
+        except (ValueError, AttributeError):
+            after_lead_in = True
+origin_kind = "peer" if (too_long or agent_prompt or relayed or attributed or after_lead_in) else "human"
 record = {
     "role": "user",
     "origin": {"kind": origin_kind},

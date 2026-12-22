@@ -926,13 +926,12 @@ _fixture_transcript_prior_push() {
   [[ "$output" == *"does not match"* ]] || [[ "${lines[*]}" == *"does not match"* ]]
 }
 
-@test "item 10: R6: the target-mismatch block names the exact recovery token path" {
-  # The block used to say "use the explicit file-based approval token" without
-  # naming it. That is unactionable: the agent cannot discover the session_id
-  # the hook was invoked with, so it cannot construct the path. In practice
-  # that produced two wrong guesses and four dead round-trips before a human
-  # pushed by hand. The message must name the resolved path, and it must name
-  # the HUMAN as the one who creates it -- printing the path grants nothing.
+@test "item 10: R6: the target-mismatch block points the human to the token without printing its command" {
+  # The block once printed the exact token command with the session id. The
+  # agent reads that output, so it was a recipe for an agent to approve its
+  # own push (shipit issue 567 attack review). The block now names the token
+  # as the human's step, from their own terminal, without the session path;
+  # the hook header documents the path, and agent writes there are blocked.
   local fake_home
   fake_home="$(_fresh_home)"
   _fixture_transcript_prior_push "git push origin branch-a" "approve push"
@@ -942,10 +941,10 @@ _fixture_transcript_prior_push() {
     <<<"$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin branch-b"},"transcript_path":"%s","session_id":"recovery-path-test","cwd":"/tmp"}' "$TPATH")"
   rm -f "$TPATH"; rm -rf "$fake_home"
   [ "$status" -eq 2 ]
-  # The session_id the hook actually used, so the path is copy-pasteable.
-  [[ "$output" == *"recovery-path-test.push-approval"* ]]
-  # The token directory, not just the bare filename.
-  [[ "$output" == *"session-env"* ]]
+  # No copy-pasteable token command for the agent to run.
+  [[ "$output" != *"recovery-path-test.push-approval"* ]]
+  [[ "$output" != *"session-env"* ]]
+  [[ "$output" == *"single-use push token"* ]]
   # Recovery is a human action; the agent must not read this as self-service.
   [[ "$output" == *"human"* ]]
   # The gate itself must not have been softened into a warning.

@@ -28,6 +28,15 @@
             "command": "$HOME/.claude/hooks/pre-tool-use-review-cap.sh"
           }
         ]
+      },
+      {
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.claude/hooks/pre-tool-use-red-autonomy.sh"
+          }
+        ]
       }
     ],
     "SessionStart": [

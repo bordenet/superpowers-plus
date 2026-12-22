@@ -11,7 +11,10 @@
 # 10-message window.) Revoke phrases ("revoke push", "cancel push",
 # "do not push", "stop pushing") in a more recent message win over an earlier
 # approval. File-based tokens are single-use; transcript-based tokens are
-# reusable (phrase persists in transcript). Consumed hashes stored in
+# reusable (phrase persists in transcript). The file token is the human's
+# step from their own terminal: ~/.claude/session-env/<session_id>.push-approval
+# holding "push" (or "release"). The block message no longer prints that
+# command, and agent writes to it are blocked (see TRUST-PATH GUARD). Consumed hashes stored in
 # ~/.claude/consumed/.
 # Transcript scan checks the last 10 messages the HUMAN typed (most recent
 # first). Only human-authored records count -- see HUMAN_MESSAGES_PY below:
@@ -329,6 +332,9 @@ import sys, re
 s = sys.argv[1]
 s = re.sub(r"\\\n", " ", s)
 s = s.replace("\n", " ")
+# Quote and escape characters change how a word is spelled, not what runs:
+# "git" push and \git push run git push. Drop them for detection only.
+s = re.sub(r"[\"'\\]", "", s)
 sys.stdout.write(s)
 PYEOF
 }
@@ -376,18 +382,25 @@ _APPROVAL_QUESTION = re.compile(
     re.IGNORECASE)
 
 class _Answer(str):
-    """Text that came only from AskUserQuestion structured answers. Its
-    provenance is the human's click, so direct_approval_text does not apply
-    the typed-message shape rule to it (Claude writes the option labels,
-    such as "Approve push (Recommended)")."""
+    """Text that came only from AskUserQuestion structured answers. Each
+    answer value is checked on its own by direct_approval_text, after the
+    "(Recommended)" tag Claude adds to an option label is removed, so a
+    clicked "Approve push (Recommended)" counts and a typed "Other" answer
+    holding a relay does not."""
+    values = ()
+
+def _make_answer(values):
+    ans = _Answer(" ".join(values))
+    ans.values = tuple(values)
+    return ans
 
 def _structured_answers(obj):
     tur = obj.get("toolUseResult")
     answers = tur.get("answers") if isinstance(tur, dict) else None
     if not isinstance(answers, dict):
-        return _Answer("")
-    return _Answer(" ".join(v for k, v in answers.items()
-                            if isinstance(v, str) and isinstance(k, str) and _APPROVAL_QUESTION.search(k)))
+        return _make_answer([])
+    return _make_answer([v for k, v in answers.items()
+                         if isinstance(v, str) and isinstance(k, str) and _APPROVAL_QUESTION.search(k)])
 
 # Records an origin-less (older or SDK) transcript still marks as not typed by
 # the human: harness wrappers, background-task results, sub-agent threads.
@@ -477,7 +490,9 @@ def _text(content, ask_ids, obj, modern):
                 # look like an answer. Without toolUseResult, nothing counts.
                 parts.append(_structured_answers(obj))
     joined = " ".join(parts)
-    return _Answer(joined) if parts and answers_only else joined
+    if parts and answers_only:
+        return _make_answer([v for a in parts for v in getattr(a, "values", ())])
+    return joined
 
 def _ide_context_part(text):
     """True for a content part that is wholly one <ide_...> harness block."""
@@ -491,9 +506,10 @@ def _ask_answer_only(content, ask_ids, obj):
     # stdout, summaries) is not the human typing.
     if not isinstance(content, list):
         return ""
-    return _Answer(" ".join(_structured_answers(obj) for p in content
-                            if isinstance(p, dict) and p.get("type") == "tool_result"
-                            and isinstance(p.get("tool_use_id"), str) and p.get("tool_use_id") in ask_ids))
+    return _make_answer([v for p in content
+                         if isinstance(p, dict) and p.get("type") == "tool_result"
+                         and isinstance(p.get("tool_use_id"), str) and p.get("tool_use_id") in ask_ids
+                         for v in _structured_answers(obj).values])
 
 def _augment_messages(path):
     # Augment Agent sessions are one JSON document with chatHistory turns.
@@ -603,10 +619,13 @@ def human_messages(path):
 import unicodedata
 
 _APPROVAL_MAX_CHARS = 400
-# A ref never ends in "." (git forbids it), so a REF and a following "."
-# separator cannot both claim the dot: no backtracking blow-up. "@" is left
-# out so a REF cannot carry a handle.
-_REF = r"[\w./+-]{0,199}[\w/+-]"
+# A ref never ends in "." or "-" here, so a REF and a following separator
+# cannot both claim that character: no backtracking blow-up. "@" is left out
+# so a REF cannot carry a handle, and a REF may not be a speaker word ("for
+# Matt", "to matt-said"); a ref such as claude/x is fine.
+_SPEAKER_WORDS = (r"(?:matt|human|user|owner|operator|assistant|agent|grok|codex|claude"
+                  r"|him|her|them|me|you|the)")
+_REF = r"(?!" + _SPEAKER_WORDS + r"(?![\w/]))[\w./+-]{0,199}[\w/+]"
 _TARGET = r"(?:\s+(?:to|for)\s+(?:\x60" + _REF + r"\x60|" + _REF + r"))?"
 _ITEM = (
     r"(?:approve\s+(?:push|merge|release)(?:\s+and\s+(?:merge|release))?" + _TARGET + r"(?:\s+now)?"
@@ -616,9 +635,9 @@ _ITEM = (
     r"|approve\s+strict[ -]?disable|strict[ -]?disable\s+approved|you\s+may\s+disable\s+strict"
     r"|continue|go\s+ahead|proceed|thanks|thank\s+you|thx)"
 )
-_PREFIX = (r"(?:ok|okay|yes|yep|lgtm|looks\s+good(?:\s+to\s+me)?|great|perfect|confirmed|please"
+_PREFIX = (r"(?:ok|okay|yes|yep|lgtm|looks\s+good(?:\s+to\s+me)?|great|perfect|please"
            r"|for\s+all(?:\s+pending)?\s+(?:branches|prs|pull\s+requests))")
-_SEP = r"(?:\s*[,;.:!]\s*|\s+and\s+|\s+)"
+_SEP = r"(?:\s*[,;.:!\u2013\u2014]\s*|\s+-\s+|\s+and\s+|\s+)"
 _APPROVAL_ONLY = re.compile(
     r"(?:" + _PREFIX + _SEP + r"){0,2}" + _ITEM + r"(?:" + _SEP + _ITEM + r")*\s*[.!]?")
 
@@ -665,18 +684,58 @@ def _strip_blocks(text, tags):
         out.append(text[pos:i])
         pos = j + len("</%s>" % tag)
 
+_APPROVAL_WORDS = re.compile(
+    r"approve\s+(?:push|release|strict)|you\s+may\s+(?:push|disable)|proceed\s+with\s+push"
+    r"|promote\s+to\s+main|release\s+approved|strict[ -]?disable\s+approved")
+_LEAD_IN_ANNOUNCE = re.compile(
+    r"\b(?:next\s+message|message\s+follows|follows|following|below|verbatim"
+    r"|in\s+(?:his|her|their)\s+words)\b|[:\u201c\u00ab\"]\s*$")
+_LEAD_IN_ATTRIBUTE = re.compile(
+    r"\b(?:said|says|wrote|writes|typed|types|told|tells|relay\w*|forward\w*|quot\w*"
+    r"|pasted|pasting|on\s+behalf\s+of)\b")
+
+def relay_lead_in(msg):
+    """True when a message reads as the lead-in to relayed text ("Relaying
+    Matt's words, next message:"), so the human message right after it is
+    not counted as a direct approval. A message that announces what follows,
+    or attributes words without itself holding an approval, is a lead-in;
+    "Matt said approve push" is a (rejected) relay, not a lead-in."""
+    if not isinstance(msg, str) or isinstance(msg, _Answer):
+        return False
+    text = unicodedata.normalize("NFKC", msg[-2000:]).lower()
+    if _LEAD_IN_ANNOUNCE.search(text):
+        return True
+    return bool(_LEAD_IN_ATTRIBUTE.search(text)) and not _APPROVAL_WORDS.search(text)
+
+def approval_at(msgs, i):
+    """direct_approval_text(msgs[i]), or "" when the human message before it
+    is a relay lead-in."""
+    direct = direct_approval_text(msgs[i])
+    if direct and i > 0 and relay_lead_in(msgs[i - 1]):
+        return ""
+    return direct
+
 def direct_approval_text(msg):
     """msg when it is nothing but an approval typed by the human, else "".
     Search approval phrases (never revoke phrases) in this text only."""
     if not isinstance(msg, str):
         return ""
     if isinstance(msg, _Answer):
-        return msg
+        for value in msg.values:
+            value = re.sub(r"(?i)\s*\(recommended\)\s*$", "", value)
+            if direct_approval_text(value):
+                return value
+        return ""
     text = msg.replace("\r\n", "\n").replace("\r", "\n")
     if "<user_query>" in text.lower():
         queries = _user_queries(text)
         rest = _strip_blocks(text, ("user_query",) + _QUERY_WRAPPERS)
         if not queries or rest is None or rest.strip():
+            return ""
+        # Approval wording inside a harness block (a relay pasted into
+        # <rules> or an attached file) voids the bare query beside it.
+        outside = _strip_blocks(text, ("user_query",))
+        if outside is None or _APPROVAL_WORDS.search(outside.lower()):
             return ""
         text = "\n".join(queries)
     if len(text) > 4 * _APPROVAL_MAX_CHARS:
@@ -764,6 +823,49 @@ NORMALIZED_CMD="$(normalize_cmd "$CMD")" || {
   # missing-python3 condition in public-repo-ip-check.sh/commit-msg).
   echo "WARNING: python3 unavailable -- RED/strict-disable detection degraded to single-physical-line matching only (a multi-line or backslash-continued command may not be recognized)." >&2
 }
+
+# TRUST-PATH GUARD (shipit issue 567). This gate trusts files an agent could
+# otherwise write: session transcripts, the prompt-only Grok record, the
+# single-use approval tokens and the consumed-token list. A forged line there
+# is indistinguishable from the human (see FOUNDATIONAL TRUST LIMITATION), so
+# the agent may not write them at all: a Write/Edit/MultiEdit/NotebookEdit to
+# such a path, a Bash command that names one together with anything that can
+# write, or a Bash command that runs the Grok prompt recorder is blocked.
+# Reading (cat, grep, ls) stays allowed. Static text analysis cannot see a
+# path assembled at run time or a write done by a script file; that residual
+# is the same class as the shell-variable smuggling noted above.
+TOOL_NAME="$(jq -r '.tool_name // empty' <<<"$INPUT")"
+_TRUST_PATH_RE='(\.claude/(session-env|consumed|projects)([/[:space:]]|$)|(^|[^A-Za-z0-9_])\.grok([/[:space:]]|$)|grok-sessions|agent-transcripts|\.augment/sessions|push-approval|strict-disable-approval)'
+_TRUST_WRITE_RE='(>|(^|[^A-Za-z0-9_.-])(tee|cp|mv|rm|ln|touch|install|dd|truncate|chmod|chown|rsync|mkdir|python|python3|node|ruby|perl|sed|awk|printf|echo|curl|wget|unlink|shred|tar|unzip|ditto|osascript)([[:space:]]|$))'
+_trust_block() {
+  {
+    echo "BLOCKED: $1"
+    echo "  The push gate reads session transcripts and approval tokens as the human's"
+    echo "  own record, so an agent never writes them. Only the human does, from their"
+    echo "  own terminal."
+  } >&2
+  log 2 trust-path-write fired
+  exit 2
+}
+case "$TOOL_NAME" in
+  Write|Edit|MultiEdit|NotebookEdit)
+    _TRUST_FILE="$(jq -r '(.tool_input.file_path // .tool_input.notebook_path // empty) | tostring' <<<"$INPUT")"
+    if printf '%s' "$_TRUST_FILE" | grep -qE "$_TRUST_PATH_RE" \
+        || { [[ -n "$TRANSCRIPT" && "$_TRUST_FILE" == "$TRANSCRIPT" ]]; }; then
+      _trust_block "$TOOL_NAME to a path the push gate trusts: $_TRUST_FILE"
+    fi
+    exit 0
+    ;;
+esac
+if printf '%s' "$NORMALIZED_CMD" | grep -qE 'user-prompt-submit-record-transcript'; then
+  _trust_block "this command runs the prompt recorder, which writes the record the push gate trusts."
+fi
+if printf '%s' "$NORMALIZED_CMD" | grep -qE "$_TRUST_WRITE_RE"; then
+  if printf '%s' "$NORMALIZED_CMD" | grep -qE "$_TRUST_PATH_RE" \
+      || { [[ -n "$TRANSCRIPT" ]] && printf '%s' "$NORMALIZED_CMD" | grep -qF "$(basename "$TRANSCRIPT")"; }; then
+    _trust_block "this command can write to a path the push gate trusts."
+  fi
+fi
 
 IS_RED=0
 if is_red_action "$NORMALIZED_CMD"; then IS_RED=1; fi
@@ -865,12 +967,14 @@ recent_user_messages = human_messages(transcript_path)
 if not recent_user_messages:
     sys.exit(0)
 
-for msg in reversed(recent_user_messages[-10:]):
+_n = len(recent_user_messages)
+for _i in range(_n - 1, max(_n - 10, 0) - 1, -1):
+    msg = recent_user_messages[_i]
     msg_lower = msg.lower()
     for phrase in REVOKE_PHRASES:
         if re.search(phrase, msg_lower):
             sys.exit(0)
-    direct_lower = direct_approval_text(msg).lower()
+    direct_lower = approval_at(recent_user_messages, _i).lower()
     for phrase in APPROVAL_PHRASES:
         if re.search(phrase, direct_lower):
             print("strict-disable")
@@ -986,12 +1090,14 @@ recent_user_messages = human_messages(transcript_path)
 if not recent_user_messages:
     sys.exit(0)
 
-for msg in reversed(recent_user_messages[-10:]):
+_n = len(recent_user_messages)
+for _i in range(_n - 1, max(_n - 10, 0) - 1, -1):
+    msg = recent_user_messages[_i]
     msg_lower = msg.lower()
     for phrase in REVOKE_PHRASES:
         if re.search(phrase, msg_lower):
             sys.exit(0)
-    direct_lower = direct_approval_text(msg).lower()
+    direct_lower = approval_at(recent_user_messages, _i).lower()
     for phrase in APPROVAL_PHRASES:
         if re.search(phrase, direct_lower):
             # Determine category (push vs release); suffix ":tr" marks transcript origin.
@@ -1046,6 +1152,7 @@ GIT_GLOBAL_OPT_RE = re.compile(
     r'|--git-dir\s+\S+\s+'
     r'|--work-tree=\S+\s+'
     r'|--work-tree\s+\S+\s+'
+    r'|--[A-Za-z][-A-Za-z0-9]*(?:=\S+)?\s+'
     r')+'
 )
 
@@ -1227,11 +1334,13 @@ def _named_target_escape_valve(path, target):
     if '/' in target:
         candidates.add(target.split('/', 1)[1])
     ref_patterns = [re.compile(r'(?<![\w-])' + re.escape(c) + r'(?![\w-])') for c in candidates]
-    for msg in reversed(_user_texts(path)[-10:]):
+    texts = _user_texts(path)
+    for i in range(len(texts) - 1, max(len(texts) - 10, 0) - 1, -1):
+        msg = texts[i]
         msg_lower = msg.lower()
         if any(re.search(p, msg_lower) for p in REVOKE_PHRASES):
             return False  # a more recent revoke invalidates any earlier match
-        direct = direct_approval_text(msg)
+        direct = approval_at(texts, i)
         if any(re.search(p, direct.lower()) for p in APPROVAL_PHRASES) and any(pat.search(direct) for pat in ref_patterns):
             return True
     return False
@@ -1403,9 +1512,8 @@ if [[ "$TOKEN_SOURCE" == "transcript" ]]; then
         echo "  (Authorizes this exact target only, not any other branch.)"
       fi
       echo ""
-      echo "  OR the human (not the agent) runs:"
-      echo "    echo push > $SESSION_ENV_DIR/${SESSION_ID}.push-approval"
-      echo "  Use 'release' instead of 'push' for a release-category action."
+      echo "  OR the human, from their own terminal (never the agent), writes the"
+      echo "  single-use push token described in this hook's header."
       echo "  That token is single-use and is consumed by the next RED action."
       echo "  Alternatives: the human runs the command directly, or starts a"
       echo "  fresh session (target-binding state is per-session)."
