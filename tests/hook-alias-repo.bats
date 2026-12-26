@@ -45,6 +45,19 @@ _allowed() { [ "$status" -eq 0 ] || { echo "expected ALLOW, got exit $status"; e
 @test "AL20 an inline alias chain stays inline" {
   git -C "$A" config alias.p push
   _bash "git -c alias.go=st -c alias.st=p go origin x"; _blocked; }
+@test "AL21 a wrapper operand does not hide git" {
+  git -C "$A" config alias.p push
+  _bash "timeout 10 git -C $B st origin x"; _blocked
+  _bash "nice -n 5 git p origin x"; _blocked
+  _bash "env -C $B git st origin x"; _blocked
+  _bash "timeout 10 grep git README.md"; _allowed; }
+@test "AL22 a later include overrides an inline alias" {
+  printf '[alias]\n\tst = push\n' > "$BATS_TEST_TMPDIR/inc"
+  _bash "git -c alias.st=status -c include.path=$BATS_TEST_TMPDIR/inc st origin x"; _blocked; }
+@test "AL23 an alias chain past the depth cap is a push" {
+  for p in a:b b:c c:d d:e e:push; do git -C "$A" config "alias.${p%:*}" "${p#*:}"; done
+  _bash "git a origin x"; _blocked; }
+@test "AL24 control: -C ~/repo resolves" { mv "$B" "$HOME/b"; _bash "git -C ~/b only --short"; _allowed; }
 @test "AL14 control: a read alias in the current repo" { _bash "git st --short"; _allowed; }
 @test "AL15 control: a read alias piped or followed by more commands" {
   _bash "git st --short | head"; _allowed

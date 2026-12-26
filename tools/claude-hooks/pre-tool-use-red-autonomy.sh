@@ -1257,10 +1257,15 @@ SAFE_FLAGS = {"-P", "-p", "--no-pager", "--paginate", "--no-optional-locks",
               "--no-replace-objects", "--literal-pathspecs"}
 SUBSTITUTION = re.compile(r"\$\(|`|<\(|>\(")
 
+DURATION = re.compile(r"^\d+(\.\d+)?[smhd]?$")
+
 def step_into(repo, arg):
     """The directory after git -C arg, or None when it cannot be known."""
-    if repo is None or arg is None or DYN in arg or arg.startswith("~") \
-            or any(ch in arg for ch in "$`*?[{"):
+    if repo is None or arg is None or DYN in arg or any(ch in arg for ch in "$`*?[{"):
+        return None
+    if arg == "~" or arg.startswith("~/"):
+        arg = os.path.expanduser(arg)
+    elif arg.startswith("~"):
         return None
     path = os.path.join(repo, arg) if arg else repo
     return path if os.path.isdir(path) else None
@@ -1294,8 +1299,16 @@ def check_push(words, depth=0, repo=None, inherited=None):
         # A command name filled in at run time: treat a push-shaped tail as a push.
         return any(w in PUSHES or w == "subtree" for w in rest)
     if not is_git_word(head):
-        return False
-    k, inline = i + 1, dict(inherited or {})
+        operand = i > 0 and (words[i - 1].startswith("-") or DURATION.match(head)) \
+            and any(os.path.basename(w) in WRAPPERS for w in words[:i])
+        if not operand:
+            return False
+        j = i + 1
+        while j < len(words) and (words[j].startswith("-") or DURATION.match(words[j])):
+            j += 1
+        return j < len(words) and is_git_word(words[j]) \
+            and check_push(words[j:], depth, None, inherited)
+    k, inline, overridable = i + 1, dict(inherited or {}), False
     while k < len(words):
         w = words[k]
         if w == "-C":
@@ -1309,9 +1322,11 @@ def check_push(words, depth=0, repo=None, inherited=None):
             if key.lower().startswith("alias."):
                 inline[key[6:].lower()] = val
             elif key.lower().startswith("include"):
-                repo = None
+                repo, overridable = None, True
             k += 1 if attached else 2
             continue
+        if w.startswith("--config-env"):
+            overridable = True
         if w in VALUE_OPTS:
             repo = None
             k += 2
@@ -1322,6 +1337,8 @@ def check_push(words, depth=0, repo=None, inherited=None):
             k += 1
             continue
         break
+    if overridable:
+        inline = {}
     if k >= len(words):
         return via_xargs
     sub = words[k]
@@ -1336,10 +1353,10 @@ def check_push(words, depth=0, repo=None, inherited=None):
     value = alias_value(sub, inline, repo)
     if value is None or pushy(value):
         return True
-    return depth < 3 and check_push(["git"] + shlex.split(value), depth + 1, repo, inline)
+    return depth >= 3 or check_push(["git"] + shlex.split(value), depth + 1, repo, inline)
 
 def push_like(text, depth=0):
-    substitutes = SUBSTITUTION.search(text) is not None
+    substitutes = SUBSTITUTION.search(text.replace("\\\n", "")) is not None
     text = mark_dynamic(decode(text))
     env = {}
     for n, seg in enumerate(segments(tokens(text))):
