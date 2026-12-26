@@ -10,8 +10,8 @@
 # FROM:/TO:/MSG: relay envelope, "On ... wrote:"), or when it is longer than
 # 20,000 characters, or when the prompt before it reads as a relay lead-in.
 # A revoke ("do not push", "cancel push") in such a prompt is still recorded
-# as the human's, with only the revoke phrases as its content, so it can stop
-# a push and never approve one. Everything else is marked human. This label is a first
+# as the human's, with only its stop phrases as content, so it can stop a
+# push and never approve one, and it still counts as a relay lead-in. Everything else is marked human. This label is a first
 # filter only. The push gate separately counts an approval only in a message
 # that is nothing but the approval, so a relay the label misses still cannot
 # approve unless it is the bare approval text. A bare "approve push" sent by
@@ -136,9 +136,9 @@ if os.path.isfile(path) and not os.path.islink(path):
                 break
 # A revoke ("do not push", "cancel push") is a stop, so a relay, an
 # attribution or a lead-in never hides it. A filtered prompt that holds one
-# is recorded as the human's, but its content is only the revoke phrases it
-# held, so the record can stop a push or a strict-disable and can never grant
-# any approval (the relayed text may hold one for another category). The
+# is recorded as the human's, but its content is only its stop phrases, so
+# the record can stop a push or a strict-disable and can never grant any
+# approval (the relayed text may hold one for another category). The
 # full prompt is kept under "relayed_prompt", which the gate does not read.
 # Same phrases as the gate's REVOKE_PHRASES and its strict-disable revoke.
 # Agent assignments and oversized prompts stay peer.
@@ -147,16 +147,19 @@ revoke_re = re.compile(
     r"|\b(?:do\s+not|don'?t|never|not)\s+approve\s+(?:the\s+)?push"
     r"|\brevoke\s+strict[\s-]?disable\b|\bcancel\s+strict[\s-]?disable\b|\bdo\s+not\s+disable\s+strict\b"
     r"|\b(?:do\s+not|don'?t|never|not)\s+approve\s+strict[\s-]?disable")
+# Each revoke is reduced to a fixed stop phrase with no approval words, and
+# the record starts with "relayed", so both this recorder and the gate still
+# read it as a relay lead-in and void a bare approval that follows it.
 revokes = []
 for m in revoke_re.finditer(text.lower()):
-    phrase = " ".join(m.group(0).split())
-    if phrase not in revokes:
-        revokes.append(phrase)
+    stop = "do not disable strict" if "strict" in m.group(0) else "do not push"
+    if stop not in revokes:
+        revokes.append(stop)
 filtered = relayed or attributed or after_lead_in
 if too_long or agent_prompt:
     origin_kind, content = "peer", prompt
 elif filtered and revokes:
-    origin_kind, content = "human", "; ".join(revokes)
+    origin_kind, content = "human", "relayed stop: " + "; ".join(revokes)
 elif filtered:
     origin_kind, content = "peer", prompt
 else:
