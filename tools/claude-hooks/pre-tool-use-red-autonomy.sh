@@ -1088,39 +1088,22 @@ def command_index(words):
         break
     return i
 
-# Git subcommands that only read. Used only to let an agent look at the
-# prompt recorder or a trusted record (git diff/log/show of it). No global
-# option (-c can set a pager or an external diff that runs code), and no
-# option that opens a pager, writes a file or runs a diff or textconv
-# program, in full or in any abbreviation git accepts (--open-f, --ext-d,
-# --outp). A git reader must also be the whole command with nothing on its
-# stdin, since a textconv or external diff from config inherits stdin.
-GIT_READ = {"diff", "log", "show", "blame", "grep", "status", "ls-files", "cat-file", "annotate"}
-GIT_RISKY_LONG = ("--output", "--output-directory", "--ext-diff", "--textconv",
-                  "--open-files-in-pager", "--paginate")
-# less and more can run LESSOPEN or a shell escape, so they never count.
+# Programs that only read a file: READ_ONLY (find without a write action),
+# with no environment assignment in front. Used to let an agent look at the
+# prompt recorder or a trusted record. git never counts: git diff, log,
+# show and blame run a textconv or filter program from config on the file
+# (an agent can set one with git config), and options such as
+# --open-files-in-pager or cat-file --text run programs too. less and more
+# never count, because LESSOPEN or a shell escape can run the file.
 PAGERS = {"less", "more", "most"}
 
-def _git_option_risky(sub, arg):
-    if arg.startswith("--"):
-        name = arg.split("=", 1)[0]
-        return len(name) >= 3 and any(r.startswith(name) for r in GIT_RISKY_LONG) and name != "--text"
-    if arg.startswith("-") and len(arg) > 1:
-        cluster = arg[1:]
-        # -O opens a pager in git grep and names an order file in diff;
-        # -p is a patch flag for log/show but -p/--paginate for git itself.
-        return "O" in cluster
-    return False
-
-def seg_read_only(words, ci, alone=True):
-    """True when this segment's program only reads: on READ_ONLY (find
-    without a write action), or git with a read-only subcommand, no global
-    option and no risky option, when it is the whole command (alone). The
-    caller has already checked that nothing is redirected out."""
+def seg_read_only(words, ci):
+    """True when this segment's program only reads. The caller has already
+    checked what is redirected out."""
     if ci >= len(words) or via_eval(words, ci) or any(DYN in w for w in words):
         return False
-    # An environment assignment (LESSOPEN, PAGER, GIT_EXTERNAL_DIFF) can make
-    # a reader run code, so a segment that sets one is not read-only.
+    # An environment assignment (LESSOPEN, PAGER) can make a reader run
+    # code, so a segment that sets one is not read-only.
     if any(re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", w) for w in words[:ci]):
         return False
     cmd, args = os.path.basename(words[ci]), words[ci + 1:]
@@ -1128,10 +1111,6 @@ def seg_read_only(words, ci, alone=True):
         return False
     if cmd == "find":
         return not (FIND_WRITE & set(args))
-    if cmd == "git":
-        if not alone or not args or args[0] not in GIT_READ:
-            return False
-        return not any(_git_option_risky(args[0], a) for a in args[1:])
     return cmd in READ_ONLY
 
 def read_only_command(text):
@@ -1143,18 +1122,16 @@ def read_only_command(text):
     text = mark_dynamic(decode(text))
     if DYN in text:
         return False
-    segs = list(segments(tokens(text)))
-    for seg in segs:
+    for seg in segments(tokens(text)):
         if any(REDIR_OUT.match(t) for t in seg):
             return False
-        stdin = any(t in ("<", "<<", "<<<", "<&", "<<-") for t in seg)
         words = [t for t in seg if t not in ("<", "<<", "<<<", "<&", "<<-")]
         ci = command_index(words)
         if ci >= len(words):
             if words:
                 return False
             continue
-        if not seg_read_only(words, ci, alone=len(segs) == 1 and not stdin):
+        if not seg_read_only(words, ci):
             return False
     return True
 
@@ -1162,8 +1139,7 @@ def guard(text, cwd, depth=0):
     """A block reason when the command can write a trusted record, else ""."""
     text = mark_dynamic(decode(text))
     env = {}
-    all_segs = list(segments(tokens(text)))
-    for seg in all_segs:
+    for seg in segments(tokens(text)):
         # Plain assignments (G=git) take effect for later words and segments.
         words, redir_targets, stdin_files, k = [], [], [], 0
         while k < len(seg):
@@ -1197,12 +1173,11 @@ def guard(text, cwd, depth=0):
             cwd = resolve(args[-1], cwd)
             continue
         paths = [p for a in words[ci:] for p in expand_paths(a, cwd)]
-        alone = len(all_segs) == 1 and not stdin_files and "<<" not in seg and "<<<" not in seg
         # Redirects into a trusted path were refused above, so a reader
         # whose output goes elsewhere may read a trusted record. The
         # recorder may only be read with nothing redirected out at all, so
         # no copy of it can be written and later run.
-        seg_reads = seg_read_only(words, ci, alone)
+        seg_reads = seg_read_only(words, ci)
         reads = not redir_targets and seg_reads
         if any(os.path.basename(p.lower()) == RECORDER for p in paths) and not reads:
             return "this command runs or copies the prompt recorder, which writes the record the push gate trusts."

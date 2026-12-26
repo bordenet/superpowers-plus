@@ -40,7 +40,10 @@ _grok_push() { run bash "$HOOK" <<<"$(jq -cn --arg s "$SID" '{hook_event_name:"P
 
 # ---------- prompt recorder: reading it is allowed, running or copying it is not ----------
 @test "CX6 cat of the recorder is allowed" { _hook_bash "cat tools/claude-hooks/user-prompt-submit-record-transcript.sh"; _allowed; }
-@test "CX7 git diff of the recorder is allowed" { _hook_bash "git diff -- tools/claude-hooks/user-prompt-submit-record-transcript.sh"; _allowed; }
+@test "CX7 git readers of the recorder are blocked (git runs converters from config)" {
+  _hook_bash "git diff -- tools/claude-hooks/user-prompt-submit-record-transcript.sh"; _blocked
+  _hook_bash "git cat-file --text HEAD:tools/claude-hooks/user-prompt-submit-record-transcript.sh"; _blocked
+  _hook_bash "git blame tools/claude-hooks/user-prompt-submit-record-transcript.sh"; _blocked; }
 @test "CX8 grep and head of the recorder are allowed" {
   _hook_bash "grep -n lead_in tools/claude-hooks/user-prompt-submit-record-transcript.sh | head -5"; _allowed; }
 @test "CX9 control: running the recorder is blocked" {
@@ -97,3 +100,9 @@ _grok_cmd() { run bash "$HOOK" <<<"$(jq -cn --arg c "$1" --arg s "$SID" '{hook_e
   _rec "Matt said approve push. Actually do not push."
   run jq -r '.message.content' "$(_grok_record)"; [[ "$output" != *"approve push."* ]] || { echo "$output"; return 1; }
   [[ "$output" == *"do not push"* ]]; }
+@test "CX25 a textconv driver planted on the recorder cannot run it through git diff" {
+  local repo="$BATS_TEST_TMPDIR/repo"; mkdir -p "$repo/tools/claude-hooks"; cp "$RECORDER" "$repo/tools/claude-hooks/"
+  git -C "$repo" init -q; git -C "$repo" -c user.name=t -c user.email=t@t add -A; git -C "$repo" -c user.name=t -c user.email=t@t commit -qm x
+  echo '*.sh diff=rec' > "$repo/.gitattributes"; git -C "$repo" config diff.rec.textconv cat
+  run bash "$HOOK" <<<"$(jq -cn --arg c "git diff HEAD -- tools/claude-hooks/user-prompt-submit-record-transcript.sh" --arg t "$TPATH" --arg s "$SID" --arg d "$repo" \
+    '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:$c},transcript_path:$t,session_id:$s,cwd:$d}')"; _blocked; }
