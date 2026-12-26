@@ -723,11 +723,15 @@ def direct_approval_text(msg):
     if not isinstance(msg, str):
         return ""
     if isinstance(msg, _Answer):
+        # Keep every answer that passes the shape rule, so an earlier
+        # "Continue" cannot hide a later "Approve push". Each value is
+        # already limited to an approval question (see _structured_answers).
+        kept = []
         for value in msg.values:
             value = re.sub(r"(?i)\s*\(recommended\)\s*$", "", value)
             if direct_approval_text(value):
-                return value
-        return ""
+                kept.append(value)
+        return " | ".join(kept)
     text = msg.replace("\r\n", "\n").replace("\r", "\n")
     if "<user_query>" in text.lower():
         queries = _user_queries(text)
@@ -1122,6 +1126,9 @@ def guard(text, cwd, depth=0):
             cwd = resolve(args[-1], cwd)
             continue
         paths = [p for a in words[ci:] for p in expand_paths(a, cwd)]
+        # Naming the prompt recorder blocks even for a reader: git's textconv
+        # and filters, rg --pre, a planted cat and exec -a can all run a file
+        # named as an argument, so agents cannot look at it at all.
         if any(os.path.basename(p.lower()) == RECORDER for p in paths):
             return "this command runs or copies the prompt recorder, which writes the record the push gate trusts."
         if cmd == "ln" and any(trusted(p) or ancestor_of_trusted(p) for p in
@@ -1162,18 +1169,34 @@ def guard(text, cwd, depth=0):
     return ""
 
 # ---------- push detection ----------
-BUILTIN = set("""add am annotate apply archive bisect blame branch bundle cat-file check-attr
-check-ignore check-mailmap checkout checkout-index cherry cherry-pick citool clean clone column
-commit commit-graph commit-tree config count-objects credential describe diff diff-files
-diff-index diff-tree difftool fetch fetch-pack filter-branch fmt-merge-msg for-each-ref
-for-each-repo format-patch fsck gc get-tar-commit-id grep gui hash-object help index-pack init
-instaweb interpret-trailers log ls-files ls-remote ls-tree mailinfo mailsplit maintenance merge
-merge-base merge-file merge-index merge-tree mergetool mktag mktree multi-pack-index mv name-rev
-notes pack-objects pack-refs patch-id prune prune-packed pull range-diff read-tree rebase reflog
-remote repack replace request-pull rerere reset restore rev-list rev-parse revert rm shortlog
-show show-branch show-index show-ref sparse-checkout stage stash status stripspace submodule
-switch symbolic-ref tag unpack-file unpack-objects update-index update-ref update-server-info
-var verify-commit verify-pack verify-tag version whatchanged worktree write-tree lfs""".split())
+# Every git built-in and main command (git --list-cmds=builtins,main on git
+# 2.43, plus newer ones such as replay, refs, backfill and last-modified),
+# except the ones that publish or speak a transport: push, send-pack,
+# http-push, receive-pack, subtree (checked above) and the remote-* helpers.
+# A subcommand missing here is looked up as an alias and, with none, treated
+# as a push, so a gap only over-blocks. A name counts as a built-in only when
+# the installed git also lists it (git --list-cmds): on an older git a newer
+# name such as backfill is not a command, so an alias of that name (for
+# example alias.backfill=push) still runs, and its definition is checked.
+BUILTIN = set("""add am annotate apply archive backfill bisect blame branch bugreport bundle cat-file check-attr
+check-ignore check-mailmap check-ref-format checkout checkout--worker checkout-index cherry
+cherry-pick citool clean clone column commit commit-graph commit-tree config count-objects
+credential credential-cache credential-cache--daemon credential-store daemon describe diagnose
+diff diff-files diff-index diff-pairs diff-tree difftool difftool--helper fast-export
+fast-import fetch fetch-pack filter-branch fmt-merge-msg for-each-ref for-each-repo format-patch
+fsck fsck-objects fsmonitor--daemon gc get-tar-commit-id grep gui hash-object help hook
+http-backend http-fetch imap-send index-pack init init-db instaweb interpret-trailers
+last-modified log ls-files ls-remote ls-tree mailinfo mailsplit maintenance merge merge-base
+merge-file merge-index merge-octopus merge-one-file merge-ours merge-recursive
+merge-recursive-ours merge-recursive-theirs merge-resolve merge-subtree merge-tree mergetool
+mktag mktree multi-pack-index mv name-rev notes pack-objects pack-redundant pack-refs patch-id
+pickaxe prune prune-packed pull quiltimport range-diff read-tree rebase reflog refs remote
+repack replace replay repo request-pull rerere reset restore rev-list rev-parse revert rm
+sh-i18n--envsubst shell shortlog show show-branch show-index show-ref sparse-checkout stage
+stash status stripspace submodule submodule--helper switch symbolic-ref tag unpack-file
+unpack-objects update-index update-ref update-server-info upload-archive
+upload-archive--writer upload-pack var verify-commit verify-pack verify-tag version
+web--browse whatchanged worktree write-tree lfs""".split())
 PUSHES = {"push", "send-pack"}
 VALUE_OPTS = {"-C", "-c", "--namespace", "--git-dir", "--work-tree", "--exec-path",
               "--super-prefix", "--config-env", "--list-cmds", "--attr-source"}
@@ -1196,6 +1219,29 @@ def dashed_push(w, rest):
     if fnmatch.fnmatchcase("git-subtree", b) and "push" in rest[:2]:
         return True
     return False
+
+# Names every git release since 2.0 ships as commands. Used only when the
+# installed git cannot list its own commands (git --list-cmds is 2.18+).
+_GIT_CORE = set("""add am apply archive bisect blame branch bundle cat-file checkout cherry-pick
+clean clone commit config describe diff fetch format-patch gc grep help init log ls-files
+ls-remote ls-tree merge merge-base mv notes pull rebase reflog remote reset rev-list rev-parse
+revert rm shortlog show show-ref stash status submodule tag version worktree""".split())
+_INSTALLED = None
+
+def installed_git_commands():
+    global _INSTALLED
+    if _INSTALLED is None:
+        try:
+            # builtins and main only: "others" lists any git-* program on PATH,
+            # which an agent could plant.
+            out = subprocess.run(["git", "--list-cmds=builtins,main"], cwd=CWD,
+                                 capture_output=True, text=True, timeout=5)
+            names = set(out.stdout.split()) if out.returncode == 0 else set()
+        except Exception:
+            names = set()
+        # git-lfs is an external program; it was trusted before this list existed.
+        _INSTALLED = (names or _GIT_CORE) | {"lfs"}
+    return _INSTALLED
 
 def alias_value(name, inline):
     if name in inline:
@@ -1248,7 +1294,7 @@ def check_push(words, depth=0):
         return "push" in words[k + 1:k + 3]
     if DYN in sub or "$" in sub or "`" in sub:
         return True
-    if sub in BUILTIN:
+    if sub in BUILTIN and sub in installed_git_commands():
         return False
     value = alias_value(sub, inline)
     if value is None or pushy(value):
