@@ -58,6 +58,18 @@ _allowed() { [ "$status" -eq 0 ] || { echo "expected ALLOW, got exit $status"; e
   for p in a:b b:c c:d d:e e:push; do git -C "$A" config "alias.${p%:*}" "${p#*:}"; done
   _bash "git a origin x"; _blocked; }
 @test "AL24 control: -C ~/repo resolves" { mv "$B" "$HOME/b"; _bash "git -C ~/b only --short"; _allowed; }
+@test "AL25 a wrapper operand does not hide a shell or eval" {
+  _bash "timeout 10 bash -c \"git -C $B st origin x\""; _blocked
+  _bash "cd $B && sudo -u me sh -c \"git st\""; _blocked
+  _bash "cd $B && nice -n 5 eval git st"; _blocked; }
+@test "AL26 other wrapper operand shapes" {
+  _bash "timeout .5 git -C $B st"; _blocked
+  _bash "timeout \"\$UNSET_VAR\" git -C $B st"; _blocked
+  _bash "sudo -u me -g us git -C $B st"; _blocked
+  _bash "env -u X FOO=1 git -C $B st"; _blocked
+  _bash "echo push origin x | xargs -n 2 git"; _blocked
+  _bash "sudo -n git status"; _allowed
+  _bash "command -v git"; _allowed; }
 @test "AL14 control: a read alias in the current repo" { _bash "git st --short"; _allowed; }
 @test "AL15 control: a read alias piped or followed by more commands" {
   _bash "git st --short | head"; _allowed

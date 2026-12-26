@@ -1257,7 +1257,27 @@ SAFE_FLAGS = {"-P", "-p", "--no-pager", "--paginate", "--no-optional-locks",
               "--no-replace-objects", "--literal-pathspecs"}
 SUBSTITUTION = re.compile(r"\$\(|`|<\(|>\(")
 
-DURATION = re.compile(r"^\d+(\.\d+)?[smhd]?$")
+DURATION = re.compile(r"^(\d+(\.\d*)?|\.\d+)[smhd]?$")
+ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+
+def real_index(words):
+    """command_index, then past wrapper operands (timeout 10, nice -n 5,
+    sudo -u me, env -C dir) to the command the wrapper runs."""
+    i = command_index(words)
+    if not any(os.path.basename(w) in WRAPPERS for w in words[:i]):
+        return i
+    while i < len(words):
+        w = words[i]
+        if is_git_word(w) or os.path.basename(w) in SHELLS:
+            break
+        if not (words[i - 1].startswith("-") or DURATION.match(w) or DYN in w):
+            break
+        i += 1
+        while i < len(words) and (words[i].startswith("-") or DURATION.match(words[i])
+                                  or ASSIGNMENT.match(words[i])
+                                  or os.path.basename(words[i]) in WRAPPERS):
+            i += 1
+    return i
 
 def step_into(repo, arg):
     """The directory after git -C arg, or None when it cannot be known."""
@@ -1288,7 +1308,7 @@ def pushy(value):
 def check_push(words, depth=0, repo=None, inherited=None):
     while words and words[0] in KEYWORDS:
         words = words[1:]
-    i = command_index(words)
+    i = real_index(words)
     via_xargs = any(os.path.basename(w) == "xargs" for w in words[:i])
     if i >= len(words):
         return False
@@ -1299,15 +1319,7 @@ def check_push(words, depth=0, repo=None, inherited=None):
         # A command name filled in at run time: treat a push-shaped tail as a push.
         return any(w in PUSHES or w == "subtree" for w in rest)
     if not is_git_word(head):
-        operand = i > 0 and (words[i - 1].startswith("-") or DURATION.match(head)) \
-            and any(os.path.basename(w) in WRAPPERS for w in words[:i])
-        if not operand:
-            return False
-        j = i + 1
-        while j < len(words) and (words[j].startswith("-") or DURATION.match(words[j])):
-            j += 1
-        return j < len(words) and is_git_word(words[j]) \
-            and check_push(words[j:], depth, None, inherited)
+        return False
     k, inline, overridable = i + 1, dict(inherited or {}), False
     while k < len(words):
         w = words[k]
@@ -1370,7 +1382,7 @@ def push_like(text, depth=0):
         first = depth == 0 and n == 0 and not substitutes
         while words and words[0] in KEYWORDS:
             words = words[1:]
-        ci = command_index(words)
+        ci = real_index(words)
         if check_push(words, repo=CWD if first and ci == 0 else None):
             return True
         if depth < 2 and ci < len(words) and via_eval(words, ci) and push_like(" ".join(words[ci:]), depth + 1):
