@@ -610,11 +610,15 @@ import unicodedata
 _APPROVAL_MAX_CHARS = 400
 # A ref never ends in "." or "-" here, so a REF and a following separator
 # cannot both claim that character: no backtracking blow-up. "@" is left out
-# so a REF cannot carry a handle, and a REF may not be a speaker word ("for
-# Matt", "to matt-said"); a ref such as claude/x is fine.
+# so a REF cannot carry a handle, and a REF may not be a speaker word alone
+# or a speaker joined to an attribution verb ("for Matt", "to matt-said");
+# a branch such as claude/x or claude-m1/x is fine.
 _SPEAKER_WORDS = (r"(?:matt|human|user|owner|operator|assistant|agent|grok|codex|claude"
                   r"|him|her|them|me|you|the)")
-_REF = r"(?!" + _SPEAKER_WORDS + r"(?![\w/]))[\w./+-]{0,199}[\w/+]"
+_ATTRIBUTION = (r"(?:said|says|wrote|writes|typed|types|told|tells|approved|approves"
+                r"|confirmed|confirms|okayed|replied|replies|stated|states|asked|asks)")
+_REF = (r"(?!" + _SPEAKER_WORDS + r"(?:-" + _ATTRIBUTION + r")?(?![\w/-]))"
+        r"[\w./+-]{0,199}[\w/+]")
 _TARGET = r"(?:\s+(?:to|for)\s+(?:\x60" + _REF + r"\x60|" + _REF + r"))?"
 _ITEM = (
     r"(?:approve\s+(?:push|merge|release)(?:\s+and\s+(?:merge|release))?" + _TARGET + r"(?:\s+now)?"
@@ -622,6 +626,7 @@ _ITEM = (
     + r"|proceed\s+with\s+push" + _TARGET
     + r"|release\s+approved|promote\s+to\s+main"
     r"|approve\s+strict[ -]?disable|strict[ -]?disable\s+approved|you\s+may\s+disable\s+strict"
+    r"|approve\s+(?:the\s+)?(?:pr|pull\s+request)"
     r"|continue|go\s+ahead|proceed|thanks|thank\s+you|thx)"
 )
 _PREFIX = (r"(?:ok|okay|yes|yep|lgtm|looks\s+good(?:\s+to\s+me)?|great|perfect|please"
