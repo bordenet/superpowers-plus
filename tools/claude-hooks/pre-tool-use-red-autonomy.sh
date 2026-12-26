@@ -10,13 +10,20 @@
 # casual affirmation, could trigger from an unrelated remark within the
 # 10-message window.) Revoke phrases ("revoke push", "cancel push",
 # "do not push", "stop pushing") in a more recent message win over an earlier
-# approval. File-based tokens are single-use; transcript-based tokens are
-# reusable (phrase persists in transcript). Consumed hashes stored in
-# ~/.claude/consumed/.
+# approval. A typed approval is reusable within the session (the phrase
+# persists in the transcript), bound to the first pushed target. There is no
+# file-based approval any more (shipit issue 567): the session-env push and
+# strict-disable token files and the Augment day file are not read, because
+# any process running as the user can create a file. Only the human's own
+# typed approval in this session counts.
 # Transcript scan checks the last 10 messages the HUMAN typed (most recent
 # first). Only human-authored records count -- see HUMAN_MESSAGES_PY below:
 # subagent reports and task notifications are user-role records too, and must
-# neither grant nor revoke approval. Shapes read, across 4
+# neither grant nor revoke approval.
+# Within a human record, an approval counts only in a message that is
+# nothing but the approval, so relayed, quoted, forwarded or attributed
+# approval text does not count (see DIRECT-APPROVAL PROVENANCE below;
+# shipit issue 567). Shapes read, across 4
 # message shapes: legacy {"role":"user",...}, current Claude {"type":"user",
 # "message":{"role":"user",...}}, Cursor Agent {"role":"user","message":{"content":...}},
 # and mid-turn queued commands
@@ -67,7 +74,7 @@
 # allow, only for the exact, already-known current target, only within one
 # message. Added round 2 (code-review-battery, 2026-07-12) after two
 # independent reviewers confirmed the alternative -- no escape valve at all,
-# requiring the file-based Method 1 token or a fresh session for any second
+# requiring a fresh session for any second
 # distinct target in a session -- was a real, not just theoretical,
 # usability cliff (typical sessions push several different branches, often
 # across more than one repo, in one sitting). Residual
@@ -82,7 +89,7 @@
 #     phrase in the lookback window regardless of target -- reachable once
 #     per session, on the first such action only.
 #  2. A second distinct target, without explicit same-message naming (see
-#     ESCAPE VALVE above), still requires the file-based Method 1 token or a
+#     ESCAPE VALVE above), still requires a
 #     fresh session -- there is no retry-after-denial shortcut (a denied
 #     attempt is deliberately excluded from precedent, see PROVENANCE above).
 # Shell-variable-driven target smuggling (e.g. `BR=x; git push origin "$BR"`
@@ -115,15 +122,9 @@
 # N different first-time targets in a single batch, not just one. Neither
 # was confirmed exploitable against real Claude Code dispatch behavior;
 # flagged for follow-up investigation rather than fixed blind.
-# File-based tokens (Method 1, explicit Write-tool grant) are exempt from
-# target-binding -- they are already single-use and category-scoped by
-# construction; the reuse risk this closes is specific to the reusable,
-# phrase-scanned transcript path. NOTE: Method 1's own gating (is anything
-# outside this hook verifying the approval file's write was itself
-# human-authorized?) is a separate, pre-existing architectural question
-# (this hook is only ever invoked for Bash tool calls; the Write tool that
-# creates the approval file is not currently gated at all) -- not
-# introduced by R6, not fixed here, tracked as follow-up work.
+# File-based tokens (former Method 1) are no longer read at all: any
+# process running as the user could create the approval file, so only an
+# approval typed in the session counts (shipit issue 567).
 #
 # *** FOUNDATIONAL TRUST LIMITATION -- NOT FIXABLE FROM WITHIN THIS SCRIPT ***
 # PROVENANCE (and, transitively, target-binding as a whole) verifies
@@ -230,12 +231,6 @@ if [[ "${CLAUDE_HOOKS_BYPASS:-0}" == "1" ]]; then log 0 "bypass-active"; exit 0;
 command -v jq >/dev/null 2>&1 || { log 2 "jq-missing" unknown; echo "BLOCKED: jq is required but not found on PATH -- install it (brew install jq) before pushing." >&2; exit 2; }
 command -v python3 >/dev/null 2>&1 || { log 2 "python3-missing" unknown; echo "BLOCKED: python3 is required but not found on PATH." >&2; exit 2; }
 
-# Portable SHA256 shim — capability resolved once at script load, not per call.
-if command -v sha256sum &>/dev/null; then
-  _sha256() { sha256sum | cut -d' ' -f1; }
-else
-  _sha256() { shasum -a 256 | cut -d' ' -f1; }
-fi
 
 INPUT="$(cat)"
 set_audit_metadata "$INPUT"
@@ -266,7 +261,6 @@ if [[ -n "$TRANSCRIPT" && ! -f "$TRANSCRIPT" ]]; then
 fi
 # Sanitize SESSION_ID immediately at intake — it is used in a file path below.
 # Characters outside [a-zA-Z0-9_-] are stripped; result capped at 128 chars.
-AUGMENT_SESSION=0  # set to 1 when session_id came from conversation_id (Augment Agent path)
 SESSION_ID="$(jq -r '.session_id // empty' <<<"$INPUT" | tr -cd 'a-zA-Z0-9_-' | cut -c1-128)"
 # Augment Code cross-agent fallback: Augment CLI does not emit `session_id`
 # in PreToolUse; it emits `conversation_id` at the same JSON location. If
@@ -276,7 +270,6 @@ SESSION_ID="$(jq -r '.session_id // empty' <<<"$INPUT" | tr -cd 'a-zA-Z0-9_-' | 
 if [[ -z "$SESSION_ID" ]]; then
   SESSION_ID="$(jq -r '.conversation_id // empty' <<<"$INPUT" | tr -cd 'a-zA-Z0-9_-' | cut -c1-128)"
   if [[ -n "$SESSION_ID" ]]; then
-    AUGMENT_SESSION=1
     log 0 "session-id-from-augment-conversation-id"
   fi
 fi
@@ -325,6 +318,9 @@ import sys, re
 s = sys.argv[1]
 s = re.sub(r"\\\n", " ", s)
 s = s.replace("\n", " ")
+# Quote and escape characters change how a word is spelled, not what runs:
+# "git" push and \git push run git push. Drop them for detection only.
+s = re.sub(r"[\"'\\]", "", s)
 sys.stdout.write(s)
 PYEOF
 }
@@ -357,24 +353,43 @@ PYEOF
 # <system_reminder>, and <system_notification>. A query that also contains
 # an approval stays human. The window is not widened, and assistant text
 # is still never an approval.
-HUMAN_MESSAGES_PY=$(cat <<'PYLIB'
+# Read with `read -d ''`, not $(cat <<...): bash 3.2 (macOS /bin/bash) scans
+# a $( ) body without knowing about heredocs, so quote or backtick characters
+# in the Python could end the substitution early.
+IFS= read -r -d '' HUMAN_MESSAGES_PY <<'PYLIB' || true
 import json, re
 
 # Claude writes the AskUserQuestion questions and option labels, so a label
 # reading "approve push" on an unrelated question ("Which tests?") would let
 # one click grant approval. An answer counts only when its question is itself
-# about pushing, merging, releasing or the strict-check toggle.
+# the approval question: it asks whether to push, merge, release, promote or
+# toggle the strict check, rather than asking which/what/how about something
+# that merely names one ("Which UI should we push-test first?").
 _APPROVAL_QUESTION = re.compile(
-    r"\b(push(es|ed|ing)?|merg(e|es|ed|ing)|releas(e|es|ed|ing)|promot\w*|deploy\w*|ship\w*|strict)\b",
-    re.IGNORECASE)
+    r"^(?!\s*(?:which|what|where|when|who|whom|whose|how|why)\b)"
+    r".*\b(push(es|ed|ing)?|merg(e|es|ed|ing)|releas(e|es|ed|ing)|promot\w*|deploy\w*|ship\w*|strict)\b(?![-\w])",
+    re.IGNORECASE | re.DOTALL)
+
+class _Answer(str):
+    """Text that came only from AskUserQuestion structured answers. Each
+    answer value is checked on its own by direct_approval_text, after the
+    "(Recommended)" tag Claude adds to an option label is removed, so a
+    clicked "Approve push (Recommended)" counts and a typed "Other" answer
+    holding a relay does not."""
+    values = ()
+
+def _make_answer(values):
+    ans = _Answer(" ".join(values))
+    ans.values = tuple(values)
+    return ans
 
 def _structured_answers(obj):
     tur = obj.get("toolUseResult")
     answers = tur.get("answers") if isinstance(tur, dict) else None
     if not isinstance(answers, dict):
-        return ""
-    return " ".join(v for k, v in answers.items()
-                    if isinstance(v, str) and isinstance(k, str) and _APPROVAL_QUESTION.search(k))
+        return _make_answer([])
+    return _make_answer([v for k, v in answers.items()
+                         if isinstance(v, str) and isinstance(k, str) and _APPROVAL_QUESTION.search(k)])
 
 # Records an origin-less (older or SDK) transcript still marks as not typed by
 # the human: harness wrappers, background-task results, sub-agent threads.
@@ -421,16 +436,14 @@ def _status_ping_only(content):
     text = _joined_text(content)
     if not isinstance(text, str) or "<user_query>" not in text.lower():
         return False
-    queries = re.findall(r"<user_query>(.*?)</user_query>", text, flags=re.DOTALL | re.IGNORECASE)
+    queries = _user_queries(text)
     if not queries:
         return False
     for q in queries:
         if " ".join(q.split()).lower() != _STATUS_PING:
             return False
-    stripped = text
-    for tag in _PING_WRAPPERS:
-        stripped = re.sub(r"(?is)<%s>.*?</%s>" % (tag, tag), "", stripped)
-    return stripped.strip() == ""
+    stripped = _strip_blocks(text, _PING_WRAPPERS)
+    return stripped is not None and stripped.strip() == ""
 
 def _legacy_not_human(obj, content):
     if obj.get("isSidechain") is True:
@@ -446,13 +459,18 @@ def _text(content, ask_ids, obj, modern):
     AskUserQuestion this session's assistant asked."""
     if isinstance(content, str):
         return content
-    parts = []
+    parts, answers_only = [], True
     if isinstance(content, list):
         for p in content:
             if not isinstance(p, dict):
                 continue
             if isinstance(p.get("text"), str):
+                if _ide_context_part(p["text"]):
+                    # IDE harness context sent as its own part beside the
+                    # typed prompt; a typed prompt cannot create a part.
+                    continue
                 parts.append(p["text"])
+                answers_only = False
             elif p.get("type") == "tool_result" and isinstance(p.get("tool_use_id"), str) \
                     and p.get("tool_use_id") in ask_ids:
                 # Structured answers only (headless SDK sessions write
@@ -460,7 +478,16 @@ def _text(content, ask_ids, obj, modern):
                 # read: its question side is Claude's and could be shaped to
                 # look like an answer. Without toolUseResult, nothing counts.
                 parts.append(_structured_answers(obj))
-    return " ".join(parts)
+    joined = " ".join(parts)
+    if parts and answers_only:
+        return _make_answer([v for a in parts for v in getattr(a, "values", ())])
+    return joined
+
+def _ide_context_part(text):
+    """True for a content part that is wholly one <ide_...> harness block."""
+    t = text.strip()
+    m = re.match(r"<(ide_[a-z_]{1,40})>", t)
+    return bool(m) and t.endswith("</%s>" % m.group(1))
 
 def _ask_answer_only(content, ask_ids, obj):
     # Modern transcripts: a no-origin user record is read ONLY for the
@@ -468,9 +495,10 @@ def _ask_answer_only(content, ask_ids, obj):
     # stdout, summaries) is not the human typing.
     if not isinstance(content, list):
         return ""
-    return " ".join(_structured_answers(obj) for p in content
-                    if isinstance(p, dict) and p.get("type") == "tool_result"
-                    and isinstance(p.get("tool_use_id"), str) and p.get("tool_use_id") in ask_ids)
+    return _make_answer([v for p in content
+                         if isinstance(p, dict) and p.get("type") == "tool_result"
+                         and isinstance(p.get("tool_use_id"), str) and p.get("tool_use_id") in ask_ids
+                         for v in _structured_answers(obj).values])
 
 def _augment_messages(path):
     # Augment Agent sessions are one JSON document with chatHistory turns.
@@ -555,8 +583,175 @@ def human_messages(path):
         if t.strip():
             msgs.append(t)
     return msgs
-PYLIB
+
+# DIRECT-APPROVAL PROVENANCE (shipit issue 567). An approval phrase counts
+# only in a message that is nothing but an approval, the way a human types it
+# in the session: "approve push", "approve push to feature/x", "LGTM, approve
+# push", "approve push, approve merge; continue". Any other text in the
+# message (a speaker, a verb such as said or signed off, a header, a quote
+# mark, a signature) makes it not count, so no relay wording has to be
+# recognized: "Matt said approve push", "Matt's approval: approve push",
+# "> approve push" and "approve push -- Matt" all fail the same way. This
+# fails closed on chatty approvals ("As I said, approve push"); the human
+# types the approval on its own. Revoke phrases are still read from the whole
+# message, so a quoted or relayed revoke still blocks.
+# Known limit: a relay that copies the bare approval text ("approve push")
+# into a record the runtime marks as the human's cannot be told apart from
+# the human by text alone. Closing that needs a runtime provenance signal.
+# Before the shape check the text is NFKC-normalized, format characters
+# (zero-width spaces, soft hyphens) are dropped, CR/CRLF become LF, and for
+# Cursor/Grok records only the <user_query> blocks are read, minus the exact
+# machine status-ping sentence; any text outside those blocks other than known
+# harness blocks voids the approval. AskUserQuestion answers skip the shape
+# rule: their provenance is the human's click (see _Answer). Text longer than _APPROVAL_MAX_CHARS never
+# approves, which also bounds the cost of every regex below.
+import unicodedata
+
+_APPROVAL_MAX_CHARS = 400
+# A ref never ends in "." or "-" here, so a REF and a following separator
+# cannot both claim that character: no backtracking blow-up. "@" is left out
+# so a REF cannot carry a handle, and a REF may not be a speaker word ("for
+# Matt", "to matt-said"); a ref such as claude/x is fine.
+_SPEAKER_WORDS = (r"(?:matt|human|user|owner|operator|assistant|agent|grok|codex|claude"
+                  r"|him|her|them|me|you|the)")
+_REF = r"(?!" + _SPEAKER_WORDS + r"(?![\w/]))[\w./+-]{0,199}[\w/+]"
+_TARGET = r"(?:\s+(?:to|for)\s+(?:\x60" + _REF + r"\x60|" + _REF + r"))?"
+_ITEM = (
+    r"(?:approve\s+(?:push|merge|release)(?:\s+and\s+(?:merge|release))?" + _TARGET + r"(?:\s+now)?"
+    + r"|you\s+may\s+push" + _TARGET + r"(?:\s+now)?"
+    + r"|proceed\s+with\s+push" + _TARGET
+    + r"|release\s+approved|promote\s+to\s+main"
+    r"|approve\s+strict[ -]?disable|strict[ -]?disable\s+approved|you\s+may\s+disable\s+strict"
+    r"|continue|go\s+ahead|proceed|thanks|thank\s+you|thx)"
 )
+_PREFIX = (r"(?:ok|okay|yes|yep|lgtm|looks\s+good(?:\s+to\s+me)?|great|perfect|please"
+           r"|for\s+all(?:\s+pending)?\s+(?:branches|prs|pull\s+requests))")
+_SEP = r"(?:\s*[,;.:!\u2013\u2014]\s*|\s+-\s+|\s+and\s+|\s+)"
+_APPROVAL_ONLY = re.compile(
+    r"(?:" + _PREFIX + _SEP + r"){0,2}" + _ITEM + r"(?:" + _SEP + _ITEM + r")*\s*[.!]?")
+
+def _user_queries(text):
+    """Contents of every <user_query> block, found by str.find (linear)."""
+    low = text.lower()
+    out, pos = [], 0
+    while True:
+        a = low.find("<user_query>", pos)
+        if a < 0:
+            break
+        b = low.find("</user_query>", a)
+        if b < 0:
+            return None
+        out.append(text[a + len("<user_query>"):b])
+        pos = b + len("</user_query>")
+    return out
+
+# Harness blocks that may sit beside <user_query> in a Cursor or Grok record.
+# Anything else outside the queries (a speaker, a relay line, an unknown tag)
+# means the message does not approve.
+_QUERY_WRAPPERS = ("timestamp", "system_reminder", "system-reminder", "system_notification",
+                   "user_info", "attached_files", "open_and_recently_viewed_files", "git_status",
+                   "project_layout", "rules", "cursor_commands")
+
+def _strip_blocks(text, tags):
+    """text with every <tag>...</tag> block of the given tags removed, by
+    str.find with a per-tag cursor (linear); None when a block is not closed."""
+    low = text.lower()
+    nxt = {tag: low.find("<%s>" % tag) for tag in tags}
+    out, pos = [], 0
+    while True:
+        for tag in tags:
+            if 0 <= nxt[tag] < pos:
+                nxt[tag] = low.find("<%s>" % tag, pos)
+        live = [(i, tag) for tag, i in nxt.items() if i >= 0]
+        if not live:
+            out.append(text[pos:])
+            return "".join(out)
+        i, tag = min(live)
+        j = low.find("</%s>" % tag, i)
+        if j < 0:
+            return None
+        out.append(text[pos:i])
+        pos = j + len("</%s>" % tag)
+
+_APPROVAL_WORDS = re.compile(
+    r"approve\s+(?:push|release|strict)|you\s+may\s+(?:push|disable)|proceed\s+with\s+push"
+    r"|promote\s+to\s+main|release\s+approved|strict[ -]?disable\s+approved")
+# A relay lead-in names a speaker or a relay act ("Relaying Matt's words",
+# "Here is Matt's reply", "his next message follows") and holds no approval
+# itself. Plain words like "below" or a trailing colon in the human's own
+# message are not lead-ins.
+_LEAD_IN_WORDS = re.compile(
+    r"\b(?:matt|human|the\s+user|owner|operator|orchestrator"
+    r"|coordinator|said|says|wrote|writes|typed|types|told|tells|relay\w*|forward\w*|quot\w*"
+    r"|pasted|pasting|verbatim|on\s+behalf\s+of|next\s+message|message\s+after|messages?\s+down"
+    r"|prompts?\s+down)\b")
+# The window counts messages of more than three words, so "ok", "yes" or
+# "go on" spacers between a lead-in and the approval do not push the
+# lead-in out of reach. It looks back at most _LEAD_IN_REACH messages.
+_LEAD_IN_WINDOW = 3
+_LEAD_IN_REACH = 10
+
+def relay_lead_in(msg):
+    """True when a message reads as the lead-in to relayed text, so a human
+    approval within the next _LEAD_IN_WINDOW messages does not count.
+    "Matt said approve push" is a (rejected) relay, not a lead-in."""
+    if not isinstance(msg, str) or isinstance(msg, _Answer):
+        return False
+    text = unicodedata.normalize("NFKC", msg[-2000:]).lower()
+    return bool(_LEAD_IN_WORDS.search(text)) and not _APPROVAL_WORDS.search(text)
+
+def approval_at(msgs, i):
+    """direct_approval_text(msgs[i]), or "" when any of the human messages
+    just before it is a relay lead-in."""
+    direct = direct_approval_text(msgs[i])
+    if not direct:
+        return direct
+    counted = 0
+    for j in range(i - 1, max(-1, i - 1 - _LEAD_IN_REACH), -1):
+        m = msgs[j]
+        if relay_lead_in(m):
+            return ""
+        if isinstance(m, str) and len(m.split()) > 3:
+            counted += 1
+            if counted >= _LEAD_IN_WINDOW:
+                break
+    return direct
+
+def direct_approval_text(msg):
+    """msg when it is nothing but an approval typed by the human, else "".
+    Search approval phrases (never revoke phrases) in this text only."""
+    if not isinstance(msg, str):
+        return ""
+    if isinstance(msg, _Answer):
+        for value in msg.values:
+            value = re.sub(r"(?i)\s*\(recommended\)\s*$", "", value)
+            if direct_approval_text(value):
+                return value
+        return ""
+    text = msg.replace("\r\n", "\n").replace("\r", "\n")
+    if "<user_query>" in text.lower():
+        queries = _user_queries(text)
+        rest = _strip_blocks(text, ("user_query",) + _QUERY_WRAPPERS)
+        if not queries or rest is None or rest.strip():
+            return ""
+        # Approval wording inside a harness block (a relay pasted into
+        # <rules> or an attached file) voids the bare query beside it.
+        outside = _strip_blocks(text, ("user_query",))
+        if outside is None or _APPROVAL_WORDS.search(outside.lower()):
+            return ""
+        text = "\n".join(queries)
+    if len(text) > 4 * _APPROVAL_MAX_CHARS:
+        return ""
+    text = unicodedata.normalize("NFKC", text)
+    text = "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
+    text = " ".join(text.split())
+    if text.lower().startswith(_STATUS_PING):
+        text = text[len(_STATUS_PING):].strip()
+    if not text or len(text) > _APPROVAL_MAX_CHARS:
+        return ""
+    return text if _APPROVAL_ONLY.fullmatch(text.lower()) else ""
+PYLIB
+
 
 # Check if command matches any RED pattern. Takes the ALREADY-NORMALIZED
 # command (see NORMALIZED_CMD below) -- normalization happens exactly once,
@@ -631,8 +826,538 @@ NORMALIZED_CMD="$(normalize_cmd "$CMD")" || {
   echo "WARNING: python3 unavailable -- RED/strict-disable detection degraded to single-physical-line matching only (a multi-line or backslash-continued command may not be recognized)." >&2
 }
 
+# TRUST-PATH GUARD (shipit issue 567). This gate trusts files an agent could
+# otherwise write: session transcripts, the prompt-only Grok record, the
+# single-use approval tokens and the consumed-token list. A forged line there
+# is indistinguishable from the human (see FOUNDATIONAL TRUST LIMITATION), so
+# the agent may not write them at all: a Write/Edit/MultiEdit/NotebookEdit to
+# such a path, a Bash command that redirects into one or names one beside a
+# program that can write files, or a Bash command that names the Grok prompt
+# recorder is blocked. Paths match case-insensitively (APFS). Under
+# ~/.claude/projects only *.jsonl session records are guarded, so Claude
+# Code's own memory files stay writable. Reading (cat, grep, ls, and a read
+# redirected elsewhere) stays allowed. Paths are resolved before they are
+# compared (see PATH RESOLUTION above), and a shell script that a command
+# runs is read and checked too. RESIDUAL, NOT CLOSABLE FROM COMMAND TEXT: a
+# shell-side write whose path or program is built by a running process (a
+# compiled helper, an interpreter script that computes the path, a file
+# downloaded and then run) can still forge a record. The durable fix is a
+# record the agent cannot write at all, not more words on a list.
+# PATH RESOLUTION (shipit issue 567, round 3). The analyzer below resolves
+# every path a tool call or command names before it compares: ANSI-C quoting
+# ($'\x2e') is decoded, ~ and plain variables (G=git) are expanded, globs are
+# expanded, symlinks are followed, // and ./ collapse, case is folded, and a
+# hard link to the session record is caught by inode. A Bash command that
+# names a trusted path is allowed only when its program is on a read-only
+# list (cat, grep, jq, ls, ...) and nothing is redirected into a trusted path.
+# A script run by a shell is read and checked the same way. It also reports
+# pushes whose command name is not spelled "git": a variable, a glob
+# (/usr/bin/gi?), a command substitution, or git's dashed exec-path programs
+# (git-core/git-push). It stays static analysis: a path or program built by
+# a running process (a compiled binary, a script that downloads another)
+# is not visible to it.
+IFS= read -r -d '' TRUST_ANALYZER_PY <<'PYLIB' || true
+# Trust-path and push analyzer (shipit issue 567, round 3).
+# argv: mode ("tool" or "bash"), text (file path or command), cwd.
+# env: HOME, TRANSCRIPT. Prints two lines: a block reason or "", then
+# "push" or "" (bash mode only). Paths are resolved (ANSI-C quoting decoded,
+# ~ and simple variables expanded, globs expanded, symlinks followed, //
+# and ./ collapsed, case folded) before they are compared, so the guard
+# does not depend on how a path is spelled.
+import fnmatch, glob, os, re, shlex, subprocess, sys
+
+MODE, TEXT = sys.argv[1], sys.argv[2]
+CWD = sys.argv[3] if len(sys.argv) > 3 and os.path.isdir(sys.argv[3]) else os.getcwd()
+HOME = os.path.realpath(os.path.expanduser("~"))
+TRANSCRIPT = os.environ.get("TRANSCRIPT", "")
+RECORDER = "user-prompt-submit-record-transcript.sh"
+
+def _real(p):
+    try:
+        return os.path.realpath(p)
+    except Exception:
+        return os.path.normpath(p)
+
+T_REAL = _real(TRANSCRIPT).lower() if TRANSCRIPT else ""
+try:
+    T_STAT = os.stat(TRANSCRIPT) if TRANSCRIPT else None
+except OSError:
+    T_STAT = None
+
+_TRUSTED_DIRS = [".claude/session-env", ".claude/consumed", ".grok", ".augment/sessions"]
+_TRUSTED_ANY = ["grok-sessions", "agent-transcripts", "push-approval", "strict-disable-approval"]
+
+def resolve(p, cwd):
+    p = os.path.expanduser(p)
+    if not os.path.isabs(p):
+        p = os.path.join(cwd, p)
+    return _real(p)
+
+def trusted(real):
+    """True when a resolved path is one the push gate trusts as the
+    human's record, or a folder that holds such records."""
+    low = real.lower()
+    h = HOME.lower()
+    rel = low[len(h) + 1:] if low.startswith(h + "/") else None
+    if rel is not None:
+        for d in _TRUSTED_DIRS:
+            if rel == d or rel.startswith(d + "/"):
+                return True
+        if rel.startswith(".claude/projects"):
+            parts = rel.split("/")
+            # Claude Code memory files stay writable.
+            if "memory" in parts[3:] and not low.endswith(".jsonl"):
+                return False
+            if low.endswith(".jsonl") or len(parts) <= 3:
+                return True
+    if any(seg in low for seg in _TRUSTED_ANY):
+        return True
+    if os.path.basename(low) == RECORDER:
+        return True
+    if T_REAL and low == T_REAL:
+        return True
+    if T_STAT is not None:
+        try:
+            st = os.stat(real)
+            if (st.st_ino, st.st_dev) == (T_STAT.st_ino, T_STAT.st_dev):
+                return True
+        except OSError:
+            pass
+    return False
+
+def ancestor_of_trusted(real):
+    """A folder above a trusted folder (~, ~/.claude, ~/.claude/projects)."""
+    low = real.lower().rstrip("/")
+    roots = [os.path.join(HOME, d).lower() for d in _TRUSTED_DIRS + [".claude/projects"]]
+    if T_REAL:
+        roots.append(T_REAL)
+    return any(r == low or r.startswith(low + "/") for r in roots)
+
+# ---------- tool mode ----------
+if MODE == "tool":
+    real = resolve(TEXT, CWD) if TEXT else ""
+    print("a path the push gate trusts: %s" % TEXT if real and trusted(real) else "")
+    print("")
+    sys.exit(0)
+
+# ---------- bash mode ----------
+_ESC = {"a": "\a", "b": "\b", "e": "\x1b", "E": "\x1b", "f": "\f", "n": "\n", "r": "\r",
+        "t": "\t", "v": "\v", "\\": "\\", "'": "'", '"': '"', "?": "?"}
+
+def _ansi_c(body):
+    out, i = [], 0
+    while i < len(body):
+        c = body[i]
+        if c != "\\" or i + 1 >= len(body):
+            out.append(c); i += 1; continue
+        n = body[i + 1]
+        if n in _ESC:
+            out.append(_ESC[n]); i += 2
+        elif n == "x":
+            m = re.match(r"[0-9a-fA-F]{1,2}", body[i + 2:])
+            if m:
+                out.append(chr(int(m.group(0), 16))); i += 2 + len(m.group(0))
+            else:
+                out.append("\\x"); i += 2
+        elif n in "uU":
+            m = re.match(r"[0-9a-fA-F]{1,%d}" % (4 if n == "u" else 8), body[i + 2:])
+            if m:
+                out.append(chr(int(m.group(0), 16))); i += 2 + len(m.group(0))
+            else:
+                out.append("\\" + n); i += 2
+        elif n in "01234567":
+            m = re.match(r"[0-7]{1,3}", body[i + 1:])
+            out.append(chr(int(m.group(0), 8))); i += 1 + len(m.group(0))
+        elif n == "c" and i + 2 < len(body):
+            out.append(chr(ord(body[i + 2]) & 31)); i += 3
+        else:
+            out.append("\\" + n); i += 2
+    return "".join(out)
+
+def decode(text):
+    """Replace $'...' with a plain single-quoted literal and $"..." with "..."."""
+    def rep(m):
+        lit = _ansi_c(m.group(1))
+        return "'" + lit.replace("'", "'\\''") + "'"
+    text = re.sub(r"\$'((?:[^'\\]|\\.)*)'", rep, text)
+    return re.sub(r'\$"', '"', text)
+
+DYN = "__DYNAMIC__"
+
+def mark_dynamic(text):
+    """$(...) and `...` are filled in at run time; keep one placeholder word."""
+    for _ in range(4):
+        new = re.sub(r"\$\([^()]*\)", DYN, text)
+        new = re.sub(r"`[^`]*`", DYN, new)
+        if new == text:
+            break
+        text = new
+    return text
+
+def tokens(text):
+    text = re.sub(r"\\\n", "", text).replace("\n", " ; ")
+    lex = shlex.shlex(text, posix=True, punctuation_chars=";&|()<>")
+    lex.whitespace_split = True
+    lex.commenters = ""
+    out = []
+    try:
+        for t in lex:
+            out.append(t)
+    except ValueError:
+        return text.replace(";", " ; ").replace("|", " | ").split()
+    return out
+
+SEP = {";", "&&", "||", "|", "&", "(", ")", "|&", ";;", "\n", "{", "}"}
+REDIR_OUT = re.compile(r"^(\d*>>?|\d*>\||&>>?|>&)$")
+
+def segments(toks):
+    seg = []
+    for t in toks:
+        if t in SEP or (t and set(t) <= set(";&|()<>") and ("(" in t or ")" in t)) \
+                or (t and set(t) <= set(";&|")):
+            if seg:
+                yield seg
+            seg = []
+        else:
+            seg.append(t)
+    if seg:
+        yield seg
+
+VAR = re.compile(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))")
+
+def expand_vars(word, env):
+    def rep(m):
+        name = m.group(1) or m.group(2)
+        if name in env:
+            return env[name]
+        if name in os.environ:
+            return os.environ[name]
+        return DYN
+    return VAR.sub(rep, word)
+
+def expand_paths(word, cwd):
+    """Every path a word may name: itself, an --opt=value tail, and its glob matches."""
+    cands = [word]
+    if "=" in word:
+        cands.append(word.split("=", 1)[1])
+    out = []
+    for c in cands:
+        if not c or DYN in c:
+            continue
+        p = os.path.expanduser(c)
+        if not os.path.isabs(p):
+            p = os.path.join(cwd, p)
+        if any(ch in p for ch in "*?["):
+            try:
+                out.extend(_real(g) for g in glob.glob(p)[:200])
+            except Exception:
+                pass
+        out.append(_real(p))
+    return out
+
+READ_ONLY = set("""cat head tail less more grep egrep fgrep rg ag wc ls stat file jq diff cmp
+sha1sum sha256sum shasum md5 md5sum strings du realpath readlink basename dirname test [ [[
+echo printf cd pushd popd pwd od hexdump cut tr column nl fold expand true false
+find""".split())
+FIND_WRITE = {"-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls"}
+SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "fish", "source", "."}
+INTERP = {"python", "python3", "node", "ruby", "perl", "osascript", "php", "deno", "bun"}
+WRAPPERS = {"env", "sudo", "command", "exec", "nice", "nohup", "time", "timeout", "xargs",
+            "stdbuf", "builtin", "doas", "caffeinate", "eval"}
+
+def via_eval(words, ci):
+    return any(os.path.basename(w) == "eval" for w in words[:ci])
+TRUST_HINT = re.compile(r"\.claude|\.grok|grok-sessions|agent-transcripts|\.augment|record-transcript|push-approval",
+                        re.I)
+
+def command_index(words):
+    i = 0
+    while i < len(words):
+        w = words[i]
+        b = os.path.basename(w)
+        if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", w) or b in WRAPPERS:
+            i += 1
+            continue
+        if w.startswith("-") and i > 0 and os.path.basename(words[i - 1]) in WRAPPERS:
+            i += 1
+            continue
+        break
+    return i
+
+def guard(text, cwd, depth=0):
+    """A block reason when the command can write a trusted record, else ""."""
+    text = mark_dynamic(decode(text))
+    env = {}
+    for seg in segments(tokens(text)):
+        # Plain assignments (G=git) take effect for later words and segments.
+        words, redir_targets, stdin_files, k = [], [], [], 0
+        while k < len(seg):
+            t = seg[k]
+            if REDIR_OUT.match(t) and k + 1 < len(seg):
+                redir_targets.append(expand_vars(seg[k + 1], env)); k += 2; continue
+            if t == "<" and k + 1 < len(seg):
+                stdin_files.append(expand_vars(seg[k + 1], env)); k += 2; continue
+            if t in ("<<", "<<<", "<&", "<<-") and k + 1 < len(seg):
+                k += 2; continue
+            words.append(t); k += 1
+        ci = command_index(words)
+        for w in words[:ci]:
+            m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", w)
+            if m:
+                env[m.group(1)] = expand_vars(m.group(2), env)
+        words = [expand_vars(w, env) for w in words]
+        for t in redir_targets:
+            for p in expand_paths(t, cwd):
+                if trusted(p):
+                    return "this command redirects output into a path the push gate trusts."
+        if ci >= len(words):
+            continue
+        if via_eval(words, ci):
+            r = guard(" ".join(shlex.quote(w) if w == DYN else w for w in words[ci:]), cwd, depth + 1) if depth < 2 else ""
+            if r:
+                return r
+        cmd = os.path.basename(words[ci])
+        args = words[ci + 1:]
+        if cmd in ("cd", "pushd") and args and DYN not in args[-1]:
+            cwd = resolve(args[-1], cwd)
+            continue
+        paths = [p for a in words[ci:] for p in expand_paths(a, cwd)]
+        if any(os.path.basename(p.lower()) == RECORDER for p in paths):
+            return "this command runs or copies the prompt recorder, which writes the record the push gate trusts."
+        if cmd == "ln" and any(trusted(p) or ancestor_of_trusted(p) for p in
+                               (pp for a in args if not a.startswith("-") for pp in expand_paths(a, cwd))):
+            return "this command links a path the push gate trusts."
+        hits = [p for p in paths if trusted(p)]
+        if hits:
+            if cmd not in READ_ONLY or (cmd == "find" and FIND_WRITE & set(args)):
+                return "this command can write to a path the push gate trusts."
+        # A script run by a shell or interpreter: read it and check it too.
+        if depth < 2:
+            if cmd in SHELLS or cmd in INTERP:
+                j = next((n for n, a in enumerate(args) if re.match(r"^-[A-Za-z]*[ce][A-Za-z]*$", a)), None)
+                if j is not None and j + 1 < len(args):
+                    r = guard(args[j + 1], cwd, depth + 1) if cmd in SHELLS else (
+                        "this command runs code that names a path the push gate trusts."
+                        if TRUST_HINT.search(args[j + 1]) else "")
+                    if r:
+                        return r
+                scripts = [a for a in args if not a.startswith("-")][:1] if j is None else []
+                for a in scripts + (stdin_files if cmd in SHELLS else []):
+                    if a.startswith("-"):
+                        continue
+                    p = resolve(a, cwd)
+                    if os.path.isfile(p) and os.path.getsize(p) < 1_000_000:
+                        try:
+                            body = open(p, encoding="utf-8", errors="replace").read()
+                        except OSError:
+                            continue
+                        if cmd in SHELLS:
+                            r = guard(body, cwd, depth + 1)
+                        else:
+                            r = ("this command runs a script that names a path the push gate trusts."
+                                 if TRUST_HINT.search(body) or (TRANSCRIPT and os.path.basename(TRANSCRIPT) in body)
+                                 else "")
+                        if r:
+                            return r
+    return ""
+
+# ---------- push detection ----------
+BUILTIN = set("""add am annotate apply archive bisect blame branch bundle cat-file check-attr
+check-ignore check-mailmap checkout checkout-index cherry cherry-pick citool clean clone column
+commit commit-graph commit-tree config count-objects credential describe diff diff-files
+diff-index diff-tree difftool fetch fetch-pack filter-branch fmt-merge-msg for-each-ref
+for-each-repo format-patch fsck gc get-tar-commit-id grep gui hash-object help index-pack init
+instaweb interpret-trailers log ls-files ls-remote ls-tree mailinfo mailsplit maintenance merge
+merge-base merge-file merge-index merge-tree mergetool mktag mktree multi-pack-index mv name-rev
+notes pack-objects pack-refs patch-id prune prune-packed pull range-diff read-tree rebase reflog
+remote repack replace request-pull rerere reset restore rev-list rev-parse revert rm shortlog
+show show-branch show-index show-ref sparse-checkout stage stash status stripspace submodule
+switch symbolic-ref tag unpack-file unpack-objects update-index update-ref update-server-info
+var verify-commit verify-pack verify-tag version whatchanged worktree write-tree lfs""".split())
+PUSHES = {"push", "send-pack"}
+VALUE_OPTS = {"-C", "-c", "--namespace", "--git-dir", "--work-tree", "--exec-path",
+              "--super-prefix", "--config-env", "--list-cmds", "--attr-source"}
+
+def is_git_word(w):
+    b = os.path.basename(w)
+    if b == "git":
+        return True
+    if any(ch in b for ch in "*?[") and fnmatch.fnmatchcase("git", b):
+        return True
+    return False
+
+def dashed_push(w, rest):
+    """git-push, git-send-pack or git-subtree push from git's exec path,
+    spelled out or as a glob."""
+    b = os.path.basename(w)
+    names = ["git-push", "git-send-pack"]
+    if any(fnmatch.fnmatchcase(n, b) for n in names) and (b.startswith("git") or any(c in b for c in "*?[")):
+        return True
+    if fnmatch.fnmatchcase("git-subtree", b) and "push" in rest[:2]:
+        return True
+    return False
+
+def alias_value(name, inline):
+    if name in inline:
+        return inline[name]
+    try:
+        out = subprocess.run(["git", "config", "--get", "alias." + name], cwd=CWD,
+                             capture_output=True, text=True, timeout=5)
+    except Exception:
+        return None
+    return out.stdout.strip() if out.returncode == 0 else None
+
+def pushy(value):
+    return bool(re.search(r"(^|[\s!])(push|send-pack|subtree)\b|^!|[$`]", value))
+
+def check_push(words, depth=0):
+    i = command_index(words)
+    via_xargs = any(os.path.basename(w) == "xargs" for w in words[:i])
+    if i >= len(words):
+        return False
+    head, rest = words[i], words[i + 1:]
+    if dashed_push(head, rest):
+        return True
+    if DYN in head:
+        # A command name filled in at run time: treat a push-shaped tail as a push.
+        return any(w in PUSHES or w == "subtree" for w in rest)
+    if not is_git_word(head):
+        return False
+    k, inline = i + 1, {}
+    while k < len(words):
+        w = words[k]
+        if w in VALUE_OPTS:
+            if w == "-c" and k + 1 < len(words) and words[k + 1].lower().startswith("alias."):
+                key, _, val = words[k + 1][6:].partition("=")
+                inline[key] = val
+            k += 2
+            continue
+        if w.startswith("-c") and len(w) > 2 and w[2:].lower().startswith("alias."):
+            key, _, val = w[8:].partition("=")
+            inline[key] = val
+        if w.startswith("-"):
+            k += 1
+            continue
+        break
+    if k >= len(words):
+        return via_xargs
+    sub = words[k]
+    if sub in PUSHES:
+        return True
+    if sub == "subtree":
+        return "push" in words[k + 1:k + 3]
+    if DYN in sub or "$" in sub or "`" in sub:
+        return True
+    if sub in BUILTIN:
+        return False
+    value = alias_value(sub, inline)
+    if value is None or pushy(value):
+        return True
+    return depth < 3 and check_push(["git"] + shlex.split(value), depth + 1)
+
+def push_like(text, depth=0):
+    text = mark_dynamic(decode(text))
+    env = {}
+    for seg in segments(tokens(text)):
+        words = [t for t in seg if not REDIR_OUT.match(t)]
+        ci = command_index(words)
+        for w in words[:ci]:
+            m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", w)
+            if m:
+                env[m.group(1)] = expand_vars(m.group(2), env)
+        words = [expand_vars(w, env) for w in words]
+        if check_push(words):
+            return True
+        if depth < 2 and ci < len(words) and via_eval(words, ci) and push_like(" ".join(words[ci:]), depth + 1):
+            return True
+        if depth < 2 and ci < len(words):
+            cmd = os.path.basename(words[ci])
+            args = words[ci + 1:]
+            j = next((n for n, a in enumerate(args) if re.match(r"^-[A-Za-z]*c[A-Za-z]*$", a)), None)
+            if cmd in SHELLS and j is not None and j + 1 < len(args) and push_like(args[j + 1], depth + 1):
+                return True
+    return False
+
+try:
+    reason = guard(TEXT, CWD)
+except Exception:
+    reason = "this command could not be checked and names a path the push gate trusts." \
+        if TRUST_HINT.search(TEXT) else ""
+try:
+    push = push_like(TEXT)
+except Exception:
+    push = True
+print(reason)
+print("push" if push else "")
+print("done")
+PYLIB
+_cwd="$(jq -r '.cwd // empty' <<<"$INPUT")"
+[[ -d "$_cwd" ]] || _cwd=""
+_analyze() {  # mode text -> line 1 block reason, line 2 "push", line 3 "done"
+  TRANSCRIPT="$TRANSCRIPT" python3 -I -S -c "$TRUST_ANALYZER_PY" "$1" "$2" "${_cwd:-$PWD}" 2>/dev/null
+}
+TOOL_NAME="$(jq -r '.tool_name // empty' <<<"$INPUT")"
+_TRUST_PATH_RE='(\.claude/(session-env|consumed)(/|[[:space:]]|$)|\.claude/projects/[^[:space:]]*\.jsonl|(^|[^A-Za-z0-9_])\.grok(/|[[:space:]]|$)|grok-sessions|agent-transcripts|\.augment/sessions|push-approval|strict-disable-approval)'
+_TRUST_WRITE_PROG_RE='(^|[^A-Za-z0-9_.-])(tee|cp|mv|ln|install|dd|truncate|chmod|chown|rsync|mkdir|touch|rm|unlink|shred|python|python3|node|ruby|perl|sed|awk|tar|unzip|ditto|osascript)([[:space:]]|$)'
+_trust_block() {
+  {
+    echo "BLOCKED: $1"
+    echo "  The push gate reads session transcripts and approval tokens as the human's"
+    echo "  own record, so an agent never writes them. Only the human does, from their"
+    echo "  own terminal."
+  } >&2
+  log 2 trust-path-write fired
+  exit 2
+}
+_trust_match() { printf '%s' "$1" | grep -qiE "$_TRUST_PATH_RE"; }
+case "$TOOL_NAME" in
+  Write|Edit|MultiEdit|NotebookEdit)
+    _TRUST_FILE="$(jq -r '(.tool_input.file_path // .tool_input.notebook_path // empty) | tostring' <<<"$INPUT")"
+    _TRUST_VERDICT="$(_analyze tool "$_TRUST_FILE" | head -1)" || _TRUST_VERDICT=""
+    if [[ -n "$_TRUST_VERDICT" ]] || _trust_match "$_TRUST_FILE" \
+        || { [[ -n "$TRANSCRIPT" ]] && [[ "$(printf '%s' "$_TRUST_FILE" | tr '[:upper:]' '[:lower:]')" == "$(printf '%s' "$TRANSCRIPT" | tr '[:upper:]' '[:lower:]')" ]]; }; then
+      _trust_block "$TOOL_NAME to a path the push gate trusts: $_TRUST_FILE"
+    fi
+    exit 0
+    ;;
+esac
+_ANALYSIS="$(_analyze bash "$CMD")" || _ANALYSIS=""
+_ANALYSIS_BLOCK="$(printf '%s\n' "$_ANALYSIS" | sed -n 1p)"
+if [[ "$(printf '%s\n' "$_ANALYSIS" | sed -n 3p)" != "done" ]]; then
+  _ANALYSIS_PUSH="push"  # the analyzer failed: treat as a push (fail closed)
+else
+  _ANALYSIS_PUSH="$(printf '%s\n' "$_ANALYSIS" | sed -n 2p)"
+fi
+if [[ -n "$_ANALYSIS_BLOCK" ]]; then
+  _trust_block "$_ANALYSIS_BLOCK"
+fi
+# The prompt recorder, by name or by any glob that names part of it.
+if printf '%s' "$NORMALIZED_CMD" | grep -qiE 'prompt-submit-rec|record-transcri'; then
+  _trust_block "this command runs or copies the prompt recorder, which writes the record the push gate trusts."
+fi
+# A trusted path as a redirection target, or named beside a program that can
+# write files. Reading, and redirecting a read elsewhere, stays allowed.
+_redirect_targets="$(printf '%s' "$NORMALIZED_CMD" | grep -oE '(>>?|>\||&>)[[:space:]]*[^[:space:]<>|;&]+' | sed -E 's/^(>>?|>\||&>)[[:space:]]*//' || true)"
+if [[ -n "$_redirect_targets" ]] && { _trust_match "$_redirect_targets" \
+    || { [[ -n "$TRANSCRIPT" ]] && printf '%s' "$_redirect_targets" | grep -qiF "$(basename "$TRANSCRIPT")"; }; }; then
+  _trust_block "this command redirects output into a path the push gate trusts."
+fi
+if printf '%s' "$NORMALIZED_CMD" | grep -qE "$_TRUST_WRITE_PROG_RE"; then
+  if _trust_match "$NORMALIZED_CMD" \
+      || { [[ -n "$TRANSCRIPT" ]] && printf '%s' "$NORMALIZED_CMD" | grep -qiF "$(basename "$TRANSCRIPT")"; }; then
+    _trust_block "this command can write to a path the push gate trusts."
+  fi
+fi
+
+# GIT ARGV PARSE (shipit issue 567). The patterns file matches text, so a
+# push spelled another way ("git -P push", "git --namespace x push",
+# "git send-pack", "git subtree push", a shell function or xargs supplying
+# the subcommand, a git alias, G=git; $G push, /usr/bin/gi? push, or
+# git-core/git-push) slipped past it. The analyzer above parses each simple
+# command the way git does and reports these as pushes; see PATH RESOLUTION.
 IS_RED=0
 if is_red_action "$NORMALIZED_CMD"; then IS_RED=1; fi
+if [[ "$IS_RED" == "0" && "${_ANALYSIS_PUSH:-}" == "push" ]]; then IS_RED=1; fi
 IS_STRICT_DISABLE=0
 if is_strict_disable_action "$NORMALIZED_CMD"; then IS_STRICT_DISABLE=1; fi
 
@@ -661,13 +1386,7 @@ MSG
   exit 2
 fi
 
-# It's a RED action — check for approval token in transcript.
-# SESSION_ENV_DIR: approval files (push-approval) live here — classifier-sensitive path.
-# CONSUMED_DIR: consumed-token records live here — writable by the hook without classifier.
-SESSION_ENV_DIR="$HOME/.claude/session-env"
-CONSUMED_DIR="$HOME/.claude/consumed"
-mkdir -p "$SESSION_ENV_DIR" "$CONSUMED_DIR"
-CONSUMED_FILE="$CONSUMED_DIR/${SESSION_ID}.consumed-approvals.txt"
+# It's a RED action — check for the human's typed approval in the transcript.
 
 # Handle the strict-disable category fully here, independent of the generic
 # push/release flow below, but only exit early when this command has NO
@@ -693,18 +1412,10 @@ CONSUMED_FILE="$CONSUMED_DIR/${SESSION_ID}.consumed-approvals.txt"
 # SEPARATOR_RE splitting. This never weakens anything: it only ADDS a
 # required gate to commands that used to skip it entirely.
 if [[ "$IS_STRICT_DISABLE" == "1" ]]; then
-  STRICT_DISABLE_APPROVAL_FILE="$SESSION_ENV_DIR/${SESSION_ID}.strict-disable-approval"
-
   extract_strict_disable_approval_token() {
-    # Method 1: explicit approval file written by Claude via Write tool.
-    if [[ -f "$STRICT_DISABLE_APPROVAL_FILE" ]]; then
-      local token_text
-      token_text="$(tr -cd '[:lower:]-' < "$STRICT_DISABLE_APPROVAL_FILE" | head -c 20)"
-      if [[ "$token_text" == "strict-disable" ]]; then
-        echo "strict-disable"
-        return 0
-      fi
-    fi
+    # The strict-disable approval file is no longer read (shipit issue 567):
+    # any process running as the user can create a file, so only the
+    # human's typed approval below counts.
 
     # Method 2: scan the last 10 non-empty user messages (most recent first)
     # for a dedicated strict-disable approval/revoke phrase. Deliberately
@@ -731,13 +1442,16 @@ recent_user_messages = human_messages(transcript_path)
 if not recent_user_messages:
     sys.exit(0)
 
-for msg in reversed(recent_user_messages[-10:]):
+_n = len(recent_user_messages)
+for _i in range(_n - 1, max(_n - 10, 0) - 1, -1):
+    msg = recent_user_messages[_i]
     msg_lower = msg.lower()
     for phrase in REVOKE_PHRASES:
         if re.search(phrase, msg_lower):
             sys.exit(0)
+    direct_lower = approval_at(recent_user_messages, _i).lower()
     for phrase in APPROVAL_PHRASES:
-        if re.search(phrase, msg_lower):
+        if re.search(phrase, direct_lower):
             print("strict-disable")
             sys.exit(0)
 
@@ -751,44 +1465,11 @@ EOF
       echo "BLOCKED: RED action (strict-disable) without explicit approval in current session."
       echo "  command: $(printf '%s' "$CMD" | tr '\n' ' ')"
       echo "  This weakens branch protection on dev/main and requires its OWN approval -- a prior 'approve push' or 'promote to main' does NOT satisfy this gate by design (AGENTS.md: never bundled with the promotion approval itself)."
-      echo "  Say 'approve strict-disable' to authorize this action."
+      echo "  The human types this on its own, with nothing else in the message: approve strict-disable"
+      echo "  A quoted, relayed or attributed approval does not count."
     } >&2
     log 2 no-approval-strict-disable fired
     exit 2
-  fi
-
-  # Single-use, mirroring file-based Method 1 tokens for push/release.
-  #
-  # The hash MUST include the approval file's own mtime, not just
-  # SESSION_ID+"strict-disable": a human is expected to write a FRESH token
-  # for each new approval within one session. Hashing session+category alone
-  # collapses every strict-disable token to one fixed value, so the FIRST
-  # approval in a session permanently exhausts this gate for the rest of the
-  # session -- a freshly-written second token is wrongly rejected as
-  # "already consumed" (found 2026-09-15; same defect as the push/release
-  # token check below, fixed there for the identical reason).
-  if [[ -f "$STRICT_DISABLE_APPROVAL_FILE" ]]; then
-    # python3, not `stat -f`/`stat -c` -- see the identical fix and full
-    # rationale on the push/release token check below (GNU `-f` is a
-    # boolean flag, not a format string, and silently leaks volatile
-    # filesystem state into the hash on Linux).
-    STRICT_DISABLE_TOKEN_MTIME="$(python3 -c 'import os,sys
-try:
-    print(int(os.path.getmtime(sys.argv[1])))
-except OSError:
-    print("no-mtime")' "$STRICT_DISABLE_APPROVAL_FILE" 2>/dev/null || echo "no-mtime")"
-    STRICT_DISABLE_TOKEN_HASH="$(printf '%s:strict-disable:%s' "$SESSION_ID" "$STRICT_DISABLE_TOKEN_MTIME" | _sha256)"
-    if [[ -f "$CONSUMED_FILE" ]] && grep -qF "$STRICT_DISABLE_TOKEN_HASH" "$CONSUMED_FILE" 2>/dev/null; then
-      {
-        echo "BLOCKED: RED action (strict-disable) approval token already consumed in this session."
-        echo "  command: $(printf '%s' "$CMD" | tr '\n' ' ')"
-        echo "  Request a new approval."
-      } >&2
-      log 2 token-consumed-strict-disable fired
-      exit 2
-    fi
-    echo "$STRICT_DISABLE_TOKEN_HASH" >> "$CONSUMED_FILE"
-    rm -f "$STRICT_DISABLE_APPROVAL_FILE" 2>/dev/null || true
   fi
 
   log 0 "approved-strict-disable"
@@ -803,14 +1484,9 @@ except OSError:
 fi
 
 extract_approval_token() {
-  # Method 1: explicit approval file written by Claude via Write tool.
-  # Format: single line containing the token category (push|release).
-  # This avoids the transcript-timing race condition entirely.
-  local APPROVAL_FILE="$SESSION_ENV_DIR/${SESSION_ID}.push-approval"
-  if [[ -f "$APPROVAL_FILE" ]]; then
-    local token_text; token_text="$(tr -cd '[:lower:]' < "$APPROVAL_FILE" | head -c 10)"
-    case "$token_text" in push|release) echo "$token_text"; return 0 ;; esac
-  fi
+  # The push-approval file (former Method 1) is no longer read (shipit
+  # issue 567): any process running as the user can create a file, so only
+  # the human's typed approval in this session counts.
 
   # Method 2: scan the last 10 non-empty user messages (most recent first) for
   # an approval or revoke phrase. A single-last-message check is too narrow --
@@ -850,13 +1526,16 @@ recent_user_messages = human_messages(transcript_path)
 if not recent_user_messages:
     sys.exit(0)
 
-for msg in reversed(recent_user_messages[-10:]):
+_n = len(recent_user_messages)
+for _i in range(_n - 1, max(_n - 10, 0) - 1, -1):
+    msg = recent_user_messages[_i]
     msg_lower = msg.lower()
     for phrase in REVOKE_PHRASES:
         if re.search(phrase, msg_lower):
             sys.exit(0)
+    direct_lower = approval_at(recent_user_messages, _i).lower()
     for phrase in APPROVAL_PHRASES:
-        if re.search(phrase, msg_lower):
+        if re.search(phrase, direct_lower):
             # Determine category (push vs release); suffix ":tr" marks transcript origin.
             # ("ship" was never added to APPROVAL_PHRASES -- see header
             # comment on why "ship it" was rejected -- so checking for it
@@ -909,6 +1588,7 @@ GIT_GLOBAL_OPT_RE = re.compile(
     r'|--git-dir\s+\S+\s+'
     r'|--work-tree=\S+\s+'
     r'|--work-tree\s+\S+\s+'
+    r'|--[A-Za-z][-A-Za-z0-9]*(?:=\S+)?\s+'
     r')+'
 )
 
@@ -1090,11 +1770,14 @@ def _named_target_escape_valve(path, target):
     if '/' in target:
         candidates.add(target.split('/', 1)[1])
     ref_patterns = [re.compile(r'(?<![\w-])' + re.escape(c) + r'(?![\w-])') for c in candidates]
-    for msg in reversed(_user_texts(path)[-10:]):
+    texts = _user_texts(path)
+    for i in range(len(texts) - 1, max(len(texts) - 10, 0) - 1, -1):
+        msg = texts[i]
         msg_lower = msg.lower()
         if any(re.search(p, msg_lower) for p in REVOKE_PHRASES):
             return False  # a more recent revoke invalidates any earlier match
-        if any(re.search(p, msg_lower) for p in APPROVAL_PHRASES) and any(pat.search(msg) for pat in ref_patterns):
+        direct = approval_at(texts, i)
+        if any(re.search(p, direct.lower()) for p in APPROVAL_PHRASES) and any(pat.search(direct) for pat in ref_patterns):
             return True
     return False
 
@@ -1155,62 +1838,15 @@ EOF2
 
 TOKEN_CATEGORY_RAW="$(extract_approval_token)"
 
-# Augment Agent fallback: when session_id came from conversation_id (not a real
-# transcript path) the transcript scan exits 0 with no token. If AUGMENT_SESSION=1
-# and we still have no token, fall back to a day-scoped approval file that a human
-# can create manually: touch ~/.red-autonomy-augment-approved-YYYYMMDD
-if [[ -z "$TOKEN_CATEGORY_RAW" && "${AUGMENT_SESSION:-0}" == "1" ]]; then
-  _AUGMENT_APPROVAL_FILE="$HOME/.red-autonomy-augment-approved-$(date +%Y%m%d)"
-  if [[ -f "$_AUGMENT_APPROVAL_FILE" ]]; then
-    # ":augment" suffix, not bare "push" -- this file is a day-scoped
-    # STANDING approval (never deleted, meant to authorize every RED action
-    # for the rest of the calendar day), not a single-use Method-1 token.
-    # Tagging it "push" indistinguishably from Method 1 fed it through the
-    # same single-use consumed-hash check below, keyed on this file's own
-    # mtime -- but the day-file's mtime never changes between uses (it is
-    # never rewritten, just created once), so every action after the first
-    # collided on an identical hash and was wrongly blocked as "already
-    # consumed" for the rest of the day (found alongside, and same root
-    # cause as, the Method-1 collision this commit otherwise fixes: a
-    # token source whose validity is meant to span multiple actions was
-    # run through logic that assumes one hash = one action). Routing it to
-    # its own TOKEN_SOURCE below skips that check entirely, matching how
-    # "transcript" tokens are already exempted for the same reason.
-    TOKEN_CATEGORY_RAW="push:augment"
-    log 0 "augment-day-file-approval"
-  fi
-fi
+# The Augment day-scoped approval file is no longer read (shipit issue 567):
+# an agent could create it, as the earlier comment here already noted.
 
-# Residual trust-boundary disclosure (matching this file's practice of
-# naming every gap rather than leaving it implicit): $_AUGMENT_APPROVAL_FILE
-# is keyed by calendar day only -- NOT by session_id or conversation_id --
-# by design, so one human-run `touch` at the start of the day authorizes
-# every RED action, in every Augment session on this machine, for the rest
-# of that day. `touch` is not itself a RED-gated command, so an agent could
-# self-create this file and grant itself standing approval; this is the
-# same category of risk this file already accepts for Method-1 (a token
-# file's mere existence is trusted, not cryptographically tied to a human
-# action) but broader in blast radius (day+machine, not one action). This
-# exemption from the consumed-hash check (below) does not add that risk --
-# it was already latent in the day-file design -- but it does remove the
-# accidental, bug-induced ceiling of "~1 action per session per day" (the
-# hash is keyed by SESSION_ID, i.e. conversation_id for Augment, so the
-# pre-fix bug capped each conversation_id at one action, not the whole
-# machine) that the mtime-collision previously imposed. If this scope
-# proves too broad in practice, key $_AUGMENT_APPROVAL_FILE by
-# conversation_id instead.
-#
-# Constrain to known literals only. ":tr" suffix marks transcript-sourced
-# tokens; ":augment" marks the day-scoped Augment fallback file (also
-# reusable across a session, like transcript tokens -- see above); bare
-# "push"/"release" are from the single-use Method-1 file-approval mechanism.
-TOKEN_SOURCE="file"
+# Constrain to known literals only. ":tr" marks a transcript-sourced
+# approval, the only source left; anything else fails closed.
+TOKEN_SOURCE=""
 case "$TOKEN_CATEGORY_RAW" in
-  push)             TOKEN_CATEGORY="push" ;;
-  release)          TOKEN_CATEGORY="release" ;;
   push:tr)          TOKEN_CATEGORY="push";    TOKEN_SOURCE="transcript" ;;
   release:tr)       TOKEN_CATEGORY="release"; TOKEN_SOURCE="transcript" ;;
-  push:augment)     TOKEN_CATEGORY="push";    TOKEN_SOURCE="augment-day" ;;
   *)                TOKEN_CATEGORY="" ;;
 esac
 
@@ -1220,14 +1856,15 @@ if [[ -z "$TOKEN_CATEGORY" ]]; then
     # Collapse newlines in CMD to prevent injection of fake BLOCKED lines into
     # the model-visible stderr output.
     echo "  command: $(printf '%s' "$CMD" | tr '\n' ' ')"
-    echo "  Say 'approve push' or another approval phrase to authorize this action."
+    echo "  The human types this on its own, with nothing else in the message: approve push"
+    echo "  A quoted, relayed or attributed approval does not count."
   } >&2
   log 2 no-approval fired
   exit 2
 fi
 
-# Target-binding (R6): only for the reusable, phrase-scanned transcript
-# path -- file-based tokens (Method 1) are already single-use and explicit.
+# Target-binding (R6): applies to every approval; the transcript is the
+# only approval source now that file tokens are gone (shipit issue 567).
 if [[ "$TOKEN_SOURCE" == "transcript" ]]; then
   BINDING_VERDICT="$(check_target_binding)"
   if [[ "$BINDING_VERDICT" != "allow" ]]; then
@@ -1264,10 +1901,6 @@ if [[ "$TOKEN_SOURCE" == "transcript" ]]; then
         echo "  (Authorizes this exact target only, not any other branch.)"
       fi
       echo ""
-      echo "  OR the human (not the agent) runs:"
-      echo "    echo push > $SESSION_ENV_DIR/${SESSION_ID}.push-approval"
-      echo "  Use 'release' instead of 'push' for a release-category action."
-      echo "  That token is single-use and is consumed by the next RED action."
       echo "  Alternatives: the human runs the command directly, or starts a"
       echo "  fresh session (target-binding state is per-session)."
     } >&2
@@ -1276,60 +1909,6 @@ if [[ "$TOKEN_SOURCE" == "transcript" ]]; then
   fi
 fi
 
-# File-based tokens are single-use: check and update consumed hash.
-# Transcript-based tokens are reusable (the phrase persists in the transcript).
-if [[ "$TOKEN_SOURCE" == "file" ]]; then
-  # NOTE: check-then-append is not atomic. Claude Code serializes pre-tool-use
-  # hooks within a session, making concurrent races impossible in practice.
-  #
-  # The hash MUST include this approval file's own mtime, not just
-  # SESSION_ID+TOKEN_CATEGORY: the documented workflow (see
-  # _emit_file_token_recipe) has a human write a FRESH token to authorize
-  # EACH new push/delete within a session -- "they authorize a new ref ...
-  # that a repeated phrase cannot." Hashing session+category alone ignores
-  # which file write this is, so every 'push' token in a session collapses
-  # to the identical hash: the first approval consumes it, and every
-  # legitimately fresh token written afterward is rejected as "already
-  # consumed" even though it was never actually presented to this gate
-  # before. Reproduced 2026-09-15: a second push, to a different branch,
-  # was blocked this way after an earlier push in the same session had
-  # already succeeded once. Including mtime makes each write distinct while
-  # still rejecting a replay of the SAME still-on-disk file (defense in
-  # depth for when rm below fails, e.g. a permissions error).
-  # python3, not `stat -f`/`stat -c`: this script already hard-requires
-  # python3 (line 188), and the BSD/GNU stat flag split is a real trap here,
-  # not a style choice -- GNU's `-f` is `--file-system` (a boolean flag, NOT
-  # "use this format string"), so `stat -f '%m' "$FILE"` on Linux silently
-  # mis-parses into two filesystem-mode operands and leaks a multi-line
-  # mount/free-space status block onto stdout instead of failing cleanly.
-  # That block gets captured into TOKEN_MTIME, and its "Free"/"Available"
-  # fields are volatile filesystem state -- reproduced (code-review-battery,
-  # 2026-09-15): two `stat -f '%m' file || stat -c '%Y' file` calls one
-  # second apart, against the SAME unmodified file, produced two DIFFERENT
-  # captured values purely from unrelated disk-block churn, which defeats
-  # the exact-instance-replay defense this hash exists to provide. This
-  # script's CI runner is ubuntu-latest, i.e. GNU stat, so this is not a
-  # theoretical platform gap.
-  APPROVAL_FILE_PATH="$SESSION_ENV_DIR/${SESSION_ID}.push-approval"
-  TOKEN_MTIME="$(python3 -c 'import os,sys
-try:
-    print(int(os.path.getmtime(sys.argv[1])))
-except OSError:
-    print("no-mtime")' "$APPROVAL_FILE_PATH" 2>/dev/null || echo "no-mtime")"
-  TOKEN_HASH="$(printf '%s:%s:%s' "$SESSION_ID" "$TOKEN_CATEGORY" "$TOKEN_MTIME" | _sha256)"
-  if [[ -f "$CONSUMED_FILE" ]] && grep -qF "$TOKEN_HASH" "$CONSUMED_FILE" 2>/dev/null; then
-    {
-      echo "BLOCKED: RED action approval token already consumed in this session."
-      echo "  command: $(printf '%s' "$CMD" | tr '\n' ' ')"
-      echo "  The '$TOKEN_CATEGORY' token was already used. Request a new approval."
-    } >&2
-    log 2 token-consumed fired
-    exit 2
-  fi
-  echo "$TOKEN_HASH" >> "$CONSUMED_FILE"
-  # Remove file-based approval token (it is single-use by design).
-  rm -f "$APPROVAL_FILE_PATH" 2>/dev/null || true
-fi
 
 # The prompt-only Grok transcript has no tool-use history. Record this
 # allowed ref action so the next push or branch delete in the same session

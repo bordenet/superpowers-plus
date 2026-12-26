@@ -18,10 +18,10 @@
 # bypass, not just a target-binding bypass. Round 2, 2026-07-12: -c/
 # --git-dir/--work-tree were still missing after the first -C-only fix --
 # confirmed live-exploitable; this is the complete fix).
-(^|[^A-Za-z0-9_])git[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+|-c[[:space:]]+[^[:space:]]+[[:space:]]+|--git-dir=[^[:space:]]+[[:space:]]+|--git-dir[[:space:]]+[^[:space:]]+[[:space:]]+|--work-tree=[^[:space:]]+[[:space:]]+|--work-tree[[:space:]]+[^[:space:]]+[[:space:]]+)*push([[:space:]]|$)
+(^|[^A-Za-z0-9_])git[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+|-c[[:space:]]+[^[:space:]]+[[:space:]]+|--git-dir=[^[:space:]]+[[:space:]]+|--git-dir[[:space:]]+[^[:space:]]+[[:space:]]+|--work-tree=[^[:space:]]+[[:space:]]+|--work-tree[[:space:]]+[^[:space:]]+[[:space:]]+|--[A-Za-z][-A-Za-z0-9]*(=[^[:space:]]+)?[[:space:]]+)*push([[:space:]]|$)
 
 # Force push
-(^|[^A-Za-z0-9_])git[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+|-c[[:space:]]+[^[:space:]]+[[:space:]]+|--git-dir=[^[:space:]]+[[:space:]]+|--git-dir[[:space:]]+[^[:space:]]+[[:space:]]+|--work-tree=[^[:space:]]+[[:space:]]+|--work-tree[[:space:]]+[^[:space:]]+[[:space:]]+)*push[[:space:]]+.*(--force|-f([[:space:]]|$))
+(^|[^A-Za-z0-9_])git[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+|-c[[:space:]]+[^[:space:]]+[[:space:]]+|--git-dir=[^[:space:]]+[[:space:]]+|--git-dir[[:space:]]+[^[:space:]]+[[:space:]]+|--work-tree=[^[:space:]]+[[:space:]]+|--work-tree[[:space:]]+[^[:space:]]+[[:space:]]+|--[A-Za-z][-A-Za-z0-9]*(=[^[:space:]]+)?[[:space:]]+)*push[[:space:]]+.*(--force|-f([[:space:]]|$))
 
 # Force branch deletion. Tolerates the same global-option prefix as above, AND
 # any other flag (e.g. -f) appearing before the delete flag -- "git branch -f -D
@@ -31,7 +31,7 @@
 # `git branch -d` is intentionally NOT red. It refuses to delete a branch that
 # is not fully merged, so pruning merged locals is not a push and not a force
 # delete. `-D` and `--delete` still are.
-(^|[^A-Za-z0-9_])git[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+|-c[[:space:]]+[^[:space:]]+[[:space:]]+|--git-dir=[^[:space:]]+[[:space:]]+|--git-dir[[:space:]]+[^[:space:]]+[[:space:]]+|--work-tree=[^[:space:]]+[[:space:]]+|--work-tree[[:space:]]+[^[:space:]]+[[:space:]]+)*branch.*(^|[^A-Za-z0-9_])(-D|--delete)([[:space:]]|$)
+(^|[^A-Za-z0-9_])git[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+|-c[[:space:]]+[^[:space:]]+[[:space:]]+|--git-dir=[^[:space:]]+[[:space:]]+|--git-dir[[:space:]]+[^[:space:]]+[[:space:]]+|--work-tree=[^[:space:]]+[[:space:]]+|--work-tree[[:space:]]+[^[:space:]]+[[:space:]]+|--[A-Za-z][-A-Za-z0-9]*(=[^[:space:]]+)?[[:space:]]+)*branch.*(^|[^A-Za-z0-9_])(-D|--delete)([[:space:]]|$)
 
 # Reads of the private TODO.md path (via cat/view/less etc.)
 (^|[^A-Za-z0-9_])(cat|view|less|more|head|tail)[[:space:]]+.*~/\.codex/TODO\.md
@@ -50,3 +50,9 @@
 # in pre-tool-use-red-autonomy.sh. Do not move it into this file without also
 # redesigning the category isolation (see that script's STRICT-DISABLE GATE
 # header comment).
+
+# A git alias that runs push ("git -c alias.p=push p", "git config alias.p
+# push") hides the subcommand from the patterns above, so defining or using
+# one counts as a push. Other long global options ("git --no-pager push")
+# are tolerated by the generic --option alternative in the patterns above.
+(^|[^A-Za-z0-9_])git[[:space:]].*alias\.[^[:space:]=]+(=|[[:space:]]+)[^[:space:]]*(push|branch)
