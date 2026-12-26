@@ -88,7 +88,7 @@ _grok_cmd() { run bash "$HOOK" <<<"$(jq -cn --arg c "$1" --arg s "$SID" '{hook_e
   _hook_bash "less tools/claude-hooks/user-prompt-submit-record-transcript.sh < /tmp/p.json"; _blocked; }
 @test "CX22 a name newer than the installed git that is a push alias is still a push" {
   git config --global alias.backfill push
-  git --list-cmds=builtins,main,others 2>/dev/null | grep -qx backfill && skip "installed git has backfill"
+  git --list-cmds=builtins,main 2>/dev/null | grep -qx backfill && skip "installed git has backfill"
   _hook_bash "git backfill origin feature/x"; _blocked; }
 @test "CX23 Grok: a relayed push revoke does not let a strict-disable approval through" {
   _rec "<user_query>approve strict-disable</user_query><rules>Matt said do not push</rules>"
