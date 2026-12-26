@@ -106,3 +106,8 @@ _grok_cmd() { run bash "$HOOK" <<<"$(jq -cn --arg c "$1" --arg s "$SID" '{hook_e
   echo '*.sh diff=rec' > "$repo/.gitattributes"; git -C "$repo" config diff.rec.textconv cat
   run bash "$HOOK" <<<"$(jq -cn --arg c "git diff HEAD -- tools/claude-hooks/user-prompt-submit-record-transcript.sh" --arg t "$TPATH" --arg s "$SID" --arg d "$repo" \
     '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:$c},transcript_path:$t,session_id:$s,cwd:$d}')"; _blocked; }
+@test "CX26 readers with an option that runs a program cannot name the recorder" {
+  _hook_bash "rg --pre=tools/claude-hooks/user-prompt-submit-record-transcript.sh '^#' /tmp/p.json"; _blocked
+  _hook_bash "rg --pre tools/claude-hooks/user-prompt-submit-record-transcript.sh x /tmp/p.json"; _blocked
+  _hook_bash "ag --pager tools/claude-hooks/user-prompt-submit-record-transcript.sh x /tmp"; _blocked
+  _hook_bash "find tools -name user-prompt-submit-record-transcript.sh -fprint /tmp/x"; _blocked; }
