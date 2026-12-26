@@ -70,6 +70,12 @@ _allowed() { [ "$status" -eq 0 ] || { echo "expected ALLOW, got exit $status"; e
   _bash "echo push origin x | xargs -n 2 git"; _blocked
   _bash "sudo -n git status"; _allowed
   _bash "command -v git"; _allowed; }
+@test "AL27 guessing wrapper operands never unblocks a literal push" {
+  local c
+  for c in 'sudo -n git-push origin x' 'env -i git-send-pack origin x' 'command -p git-push origin x' \
+           'env $G push origin x' 'nohup $G push' 'sudo -E $GIT push' 'env -i "$(which git)" push origin x'; do
+    _bash "$c"; _blocked
+  done; }
 @test "AL14 control: a read alias in the current repo" { _bash "git st --short"; _allowed; }
 @test "AL15 control: a read alias piped or followed by more commands" {
   _bash "git st --short | head"; _allowed

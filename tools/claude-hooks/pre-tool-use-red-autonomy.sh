@@ -1305,10 +1305,17 @@ def alias_value(name, inline, repo):
 def pushy(value):
     return bool(re.search(r"(^|[\s!])(push|send-pack|subtree)\b|^!|[$`]", value))
 
+def command_positions(words):
+    """Where the command may start. real_index only adds a candidate: it can
+    guess an operand wrongly, so it never replaces command_index."""
+    return sorted({command_index(words), real_index(words)})
+
 def check_push(words, depth=0, repo=None, inherited=None):
     while words and words[0] in KEYWORDS:
         words = words[1:]
-    i = real_index(words)
+    return any(check_at(words, i, depth, repo, inherited) for i in command_positions(words))
+
+def check_at(words, i, depth, repo, inherited):
     via_xargs = any(os.path.basename(w) == "xargs" for w in words[:i])
     if i >= len(words):
         return False
@@ -1382,12 +1389,13 @@ def push_like(text, depth=0):
         first = depth == 0 and n == 0 and not substitutes
         while words and words[0] in KEYWORDS:
             words = words[1:]
-        ci = real_index(words)
-        if check_push(words, repo=CWD if first and ci == 0 else None):
+        if check_push(words, repo=CWD if first and command_index(words) == 0 else None):
             return True
-        if depth < 2 and ci < len(words) and via_eval(words, ci) and push_like(" ".join(words[ci:]), depth + 1):
-            return True
-        if depth < 2 and ci < len(words):
+        for ci in command_positions(words):
+            if depth >= 2 or ci >= len(words):
+                continue
+            if via_eval(words, ci) and push_like(" ".join(words[ci:]), depth + 1):
+                return True
             cmd = os.path.basename(words[ci])
             args = words[ci + 1:]
             j = next((n for n, a in enumerate(args) if re.match(r"^-[A-Za-z]*c[A-Za-z]*$", a)), None)
