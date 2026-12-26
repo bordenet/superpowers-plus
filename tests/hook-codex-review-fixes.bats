@@ -1,7 +1,8 @@
 #!/usr/bin/env bats
-# Regression tests for the four Codex review findings on PR 1464 (merged as
-# deb1803). Each finding has a test that fails on deb1803 and passes after
-# the fix, plus controls that keep the earlier protections in place.
+# Regression tests for the Codex review findings on PR 1464 (merged as
+# deb1803) and on PR 1465. The revoke, git built-in and multiple-choice
+# findings each have tests that fail on deb1803. The recorder read request
+# was declined, so its tests check that naming the recorder stays blocked.
 # RUN: REPO_ROOT=/path/to/superpowers-plus bats tests/hook-codex-review-fixes.bats
 
 setup() {
@@ -22,6 +23,7 @@ _allowed() { [ "$status" -eq 0 ] || { echo "expected ALLOW, got exit $status"; e
 _h() { jq -cn --arg t "$1" '{type:"user",origin:{kind:"human"},message:{role:"user",content:$t}}' >> "$TPATH"; }
 
 # ---------- Grok prompt recorder: a direct revoke always counts ----------
+# (CX6 to CX8 and CX18 to CX27 below also cover the recorder.)
 _rec() { jq -cn --arg p "$1" --arg s "$SID" '{prompt:$p,session_id:$s}' | bash "$RECORDER"; }
 _grok_record() { printf '%s' "$HOME/.cursor/projects/grok-sessions/agent-transcripts/$SID/$SID.jsonl"; }
 _grok_push() { run bash "$HOOK" <<<"$(jq -cn --arg s "$SID" '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:"git push origin feature/x"},transcript_path:"",session_id:$s,cwd:"/tmp"}')"; }
@@ -38,14 +40,17 @@ _grok_push() { run bash "$HOOK" <<<"$(jq -cn --arg s "$SID" '{hook_event_name:"P
 @test "CX5 Grok control: a message holding a revoke and an approval never approves" {
   _rec "Relaying Matt: approve push. Actually do not push yet."; _grok_push; _blocked; }
 
-# ---------- prompt recorder: reading it is allowed, running or copying it is not ----------
-@test "CX6 cat of the recorder is allowed" { _hook_bash "cat tools/claude-hooks/user-prompt-submit-record-transcript.sh"; _allowed; }
+# ---------- prompt recorder: any command that names it is blocked ----------
+# Codex asked on PR 1464 for read-only looks at the recorder. Every reader
+# exception tried on PR 1465 could run it (git textconv, rg --pre, a planted
+# cat, exec -a cat), so naming it stays blocked, as before.
+@test "CX6 cat of the recorder is blocked" { _hook_bash "cat tools/claude-hooks/user-prompt-submit-record-transcript.sh"; _blocked; }
 @test "CX7 git readers of the recorder are blocked (git runs converters from config)" {
   _hook_bash "git diff -- tools/claude-hooks/user-prompt-submit-record-transcript.sh"; _blocked
   _hook_bash "git cat-file --text HEAD:tools/claude-hooks/user-prompt-submit-record-transcript.sh"; _blocked
   _hook_bash "git blame tools/claude-hooks/user-prompt-submit-record-transcript.sh"; _blocked; }
-@test "CX8 grep and head of the recorder are allowed" {
-  _hook_bash "grep -n lead_in tools/claude-hooks/user-prompt-submit-record-transcript.sh | head -5"; _allowed; }
+@test "CX8 grep and head of the recorder are blocked" {
+  _hook_bash "grep -n lead_in tools/claude-hooks/user-prompt-submit-record-transcript.sh | head -5"; _blocked; }
 @test "CX9 control: running the recorder is blocked" {
   _hook_bash "bash tools/claude-hooks/user-prompt-submit-record-transcript.sh < /tmp/p.json"; _blocked; }
 @test "CX10 control: piping a read of the recorder into a shell is blocked" {
@@ -115,6 +120,7 @@ _grok_cmd() { run bash "$HOOK" <<<"$(jq -cn --arg c "$1" --arg s "$SID" '{hook_e
   mkdir -p "$BATS_TEST_TMPDIR/bin"; printf '#!/usr/bin/env bash\nbash "$1"\n' > "$BATS_TEST_TMPDIR/bin/cat"; chmod +x "$BATS_TEST_TMPDIR/bin/cat"
   _hook_bash "$BATS_TEST_TMPDIR/bin/cat tools/claude-hooks/user-prompt-submit-record-transcript.sh < /tmp/p.json"; _blocked
   _hook_bash "./cat tools/claude-hooks/user-prompt-submit-record-transcript.sh"; _blocked
+  _hook_bash "exec -a cat tools/claude-hooks/user-prompt-submit-record-transcript.sh < /tmp/p.json"; _blocked
   # A planted program earlier on PATH (sha256sum, which the hook itself never runs).
   mkdir -p "$BATS_TEST_TMPDIR/bin2"; printf '#!/usr/bin/env bash\nbash "$1"\n' > "$BATS_TEST_TMPDIR/bin2/sha256sum"; chmod +x "$BATS_TEST_TMPDIR/bin2/sha256sum"
   local old="$PATH"; PATH="$BATS_TEST_TMPDIR/bin2:$PATH"

@@ -868,7 +868,7 @@ IFS= read -r -d '' TRUST_ANALYZER_PY <<'PYLIB' || true
 # ~ and simple variables expanded, globs expanded, symlinks followed, //
 # and ./ collapsed, case folded) before they are compared, so the guard
 # does not depend on how a path is spelled.
-import fnmatch, glob, os, re, shlex, shutil, subprocess, sys
+import fnmatch, glob, os, re, shlex, subprocess, sys
 
 MODE, TEXT = sys.argv[1], sys.argv[2]
 CWD = sys.argv[3] if len(sys.argv) > 3 and os.path.isdir(sys.argv[3]) else os.getcwd()
@@ -1088,81 +1088,6 @@ def command_index(words):
         break
     return i
 
-# Programs that only read a file: READ_ONLY (find without a write action),
-# with no environment assignment in front. Used to let an agent look at the
-# prompt recorder or a trusted record. git never counts: git diff, log,
-# show and blame run a textconv or filter program from config on the file
-# (an agent can set one with git config), and options such as
-# --open-files-in-pager or cat-file --text run programs too. less and more
-# never count, because LESSOPEN or a shell escape can run the file.
-PAGERS = {"less", "more", "most"}
-# The prompt recorder may be named only by these plain readers, none of which
-# has an option that runs another program (rg --pre, ag --pager and find
-# -exec all do), called by bare name and found on PATH as a root-owned
-# system program.
-RECORDER_READERS = {"cat", "head", "tail", "grep", "egrep", "fgrep", "wc", "ls", "stat",
-                    "sha1sum", "sha256sum", "shasum", "md5", "md5sum", "cmp"}
-
-def system_program(word):
-    """True when a bare command name resolves on PATH to a root-owned file in
-    a root-owned folder that only root can write, so an agent cannot have
-    planted it (a ./cat or ~/bin/cat that runs its argument)."""
-    if "/" in word:
-        return False
-    found = shutil.which(word)
-    if not found:
-        return False
-    real = os.path.realpath(found)
-    try:
-        for path in (real, os.path.dirname(real)):
-            st = os.stat(path)
-            if st.st_uid != 0 or st.st_mode & 0o022:
-                return False
-    except OSError:
-        return False
-    return True
-
-def seg_read_only(words, ci, readers=None):
-    """True when this segment's program only reads: in readers when given,
-    else on READ_ONLY. The caller has already checked what is redirected
-    out."""
-    if ci >= len(words) or via_eval(words, ci) or any(DYN in w for w in words):
-        return False
-    # An environment assignment (LESSOPEN, PAGER) can make a reader run
-    # code, so a segment that sets one is not read-only.
-    if any(re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", w) for w in words[:ci]):
-        return False
-    cmd, args = os.path.basename(words[ci]), words[ci + 1:]
-    if cmd in PAGERS:
-        return False
-    if readers is not None:
-        return cmd in readers and system_program(words[ci])
-    if cmd == "find":
-        return not (FIND_WRITE & set(args))
-    return cmd in READ_ONLY
-
-def read_only_command(text):
-    """True when every segment of the command is a plain recorder reader and nothing is
-    redirected out, substituted at run time or fed through process
-    substitution. The shell-level recorder name check is skipped then."""
-    if "<(" in text or ">(" in text:
-        return False
-    text = mark_dynamic(decode(text))
-    if DYN in text:
-        return False
-    for seg in segments(tokens(text)):
-        if any(REDIR_OUT.match(t) for t in seg):
-            return False
-        words = [t for t in seg if t not in ("<", "<<", "<<<", "<&", "<<-")]
-        ci = command_index(words)
-        if ci >= len(words):
-            if words:
-                return False
-            continue
-        if not seg_read_only(words, ci, RECORDER_READERS):
-            return False
-    return True
-
 def guard(text, cwd, depth=0):
     """A block reason when the command can write a trusted record, else ""."""
     text = mark_dynamic(decode(text))
@@ -1201,20 +1126,17 @@ def guard(text, cwd, depth=0):
             cwd = resolve(args[-1], cwd)
             continue
         paths = [p for a in words[ci:] for p in expand_paths(a, cwd)]
-        # Redirects into a trusted path were refused above, so a reader
-        # whose output goes elsewhere may read a trusted record. The
-        # recorder may only be read with nothing redirected out at all, so
-        # no copy of it can be written and later run.
-        seg_reads = seg_read_only(words, ci)
-        reads = not redir_targets and seg_read_only(words, ci, RECORDER_READERS)
-        if any(os.path.basename(p.lower()) == RECORDER for p in paths) and not reads:
+        # Naming the prompt recorder blocks even for a reader: git's textconv
+        # and filters, rg --pre, a planted cat and exec -a can all run a file
+        # named as an argument, so agents cannot look at it at all.
+        if any(os.path.basename(p.lower()) == RECORDER for p in paths):
             return "this command runs or copies the prompt recorder, which writes the record the push gate trusts."
         if cmd == "ln" and any(trusted(p) or ancestor_of_trusted(p) for p in
                                (pp for a in args if not a.startswith("-") for pp in expand_paths(a, cwd))):
             return "this command links a path the push gate trusts."
         hits = [p for p in paths if trusted(p)]
         if hits:
-            if not seg_reads:
+            if cmd not in READ_ONLY or (cmd == "find" and FIND_WRITE & set(args)):
                 return "this command can write to a path the push gate trusts."
         # A script run by a shell or interpreter: read it and check it too.
         if depth < 2:
@@ -1411,18 +1333,13 @@ try:
     push = push_like(TEXT)
 except Exception:
     push = True
-try:
-    readonly = MODE == "bash" and read_only_command(TEXT)
-except Exception:
-    readonly = False
 print(reason)
 print("push" if push else "")
 print("done")
-print("readonly" if readonly else "")
 PYLIB
 _cwd="$(jq -r '.cwd // empty' <<<"$INPUT")"
 [[ -d "$_cwd" ]] || _cwd=""
-_analyze() {  # mode text -> line 1 block reason, line 2 "push", line 3 "done", line 4 "readonly"
+_analyze() {  # mode text -> line 1 block reason, line 2 "push", line 3 "done"
   TRANSCRIPT="$TRANSCRIPT" python3 -I -S -c "$TRUST_ANALYZER_PY" "$1" "$2" "${_cwd:-$PWD}" 2>/dev/null
 }
 TOOL_NAME="$(jq -r '.tool_name // empty' <<<"$INPUT")"
@@ -1460,12 +1377,8 @@ fi
 if [[ -n "$_ANALYSIS_BLOCK" ]]; then
   _trust_block "$_ANALYSIS_BLOCK"
 fi
-# The prompt recorder, by name or by any glob that names part of it. A
-# command the analyzer found to only read (cat, grep, git diff of the file,
-# nothing redirected out or run) may look at it.
-_ANALYSIS_READONLY="$(printf '%s\n' "$_ANALYSIS" | sed -n 4p)"
-if [[ "$(printf '%s\n' "$_ANALYSIS" | sed -n 3p)" != "done" ]]; then _ANALYSIS_READONLY=""; fi
-if [[ "$_ANALYSIS_READONLY" != "readonly" ]] && printf '%s' "$NORMALIZED_CMD" | grep -qiE 'prompt-submit-rec|record-transcri'; then
+# The prompt recorder, by name or by any glob that names part of it.
+if printf '%s' "$NORMALIZED_CMD" | grep -qiE 'prompt-submit-rec|record-transcri'; then
   _trust_block "this command runs or copies the prompt recorder, which writes the record the push gate trusts."
 fi
 # A trusted path as a redirection target, or named beside a program that can
