@@ -10,7 +10,7 @@ const { spawnSync } = require('node:child_process');
 const ROOT = path.resolve(__dirname, '..');
 // The installer restart changes source only. Installed output retains its earlier checkpoint.
 // The approval-provenance hook change (shipit issue 567) and its Codex review fixes move the source pin to their tip.
-const ORACLE = '664d422a149bd74c112739a7479e37c3b00d43f4';
+const ORACLE = 'a2089456e2c736660eefb10ad55348251d521573';
 
 // P1 changes metadata/CI only. Freeze both payload and installer/runtime inputs
 // to prove that Full sees no new file, changed byte, destination, or command.
