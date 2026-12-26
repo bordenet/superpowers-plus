@@ -723,11 +723,15 @@ def direct_approval_text(msg):
     if not isinstance(msg, str):
         return ""
     if isinstance(msg, _Answer):
+        # Keep every answer that passes the shape rule, so an earlier
+        # "Continue" cannot hide a later "Approve push". Each value is
+        # already limited to an approval question (see _structured_answers).
+        kept = []
         for value in msg.values:
             value = re.sub(r"(?i)\s*\(recommended\)\s*$", "", value)
             if direct_approval_text(value):
-                return value
-        return ""
+                kept.append(value)
+        return " | ".join(kept)
     text = msg.replace("\r\n", "\n").replace("\r", "\n")
     if "<user_query>" in text.lower():
         queries = _user_queries(text)
@@ -1084,6 +1088,53 @@ def command_index(words):
         break
     return i
 
+# Git subcommands that only read. Used only to let an agent look at the
+# prompt recorder (git diff/log/show of it); no global option (-c can set a
+# pager or an external diff that runs code) and no --output/--ext-diff.
+GIT_READ = {"diff", "log", "show", "blame", "grep", "status", "ls-files", "cat-file", "annotate"}
+
+def seg_read_only(words, ci):
+    """True when this segment's program only reads: on READ_ONLY (find
+    without a write action), or git with a read-only subcommand and no global
+    option, output file, external diff or textconv. The caller has already
+    checked that nothing is redirected out."""
+    if ci >= len(words) or via_eval(words, ci) or any(DYN in w for w in words):
+        return False
+    # An environment assignment (LESSOPEN, PAGER, GIT_EXTERNAL_DIFF) can make
+    # a reader run code, so a segment that sets one is not read-only.
+    if any(re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", w) for w in words[:ci]):
+        return False
+    cmd, args = os.path.basename(words[ci]), words[ci + 1:]
+    if cmd == "find":
+        return not (FIND_WRITE & set(args))
+    if cmd == "git":
+        if not args or args[0] not in GIT_READ:
+            return False
+        return not any(a.startswith(("--output", "--ext-diff", "--textconv", "-O")) for a in args[1:])
+    return cmd in READ_ONLY
+
+def read_only_command(text):
+    """True when every segment of the command only reads and nothing is
+    redirected out, substituted at run time or fed through process
+    substitution. The shell-level recorder name check is skipped then."""
+    if "<(" in text or ">(" in text:
+        return False
+    text = mark_dynamic(decode(text))
+    if DYN in text:
+        return False
+    for seg in segments(tokens(text)):
+        if any(REDIR_OUT.match(t) for t in seg):
+            return False
+        words = [t for t in seg if t not in ("<", "<<", "<<<", "<&", "<<-")]
+        ci = command_index(words)
+        if ci >= len(words):
+            if words:
+                return False
+            continue
+        if not seg_read_only(words, ci):
+            return False
+    return True
+
 def guard(text, cwd, depth=0):
     """A block reason when the command can write a trusted record, else ""."""
     text = mark_dynamic(decode(text))
@@ -1122,14 +1173,15 @@ def guard(text, cwd, depth=0):
             cwd = resolve(args[-1], cwd)
             continue
         paths = [p for a in words[ci:] for p in expand_paths(a, cwd)]
-        if any(os.path.basename(p.lower()) == RECORDER for p in paths):
+        if any(os.path.basename(p.lower()) == RECORDER for p in paths) \
+                and not (not redir_targets and seg_read_only(words, ci)):
             return "this command runs or copies the prompt recorder, which writes the record the push gate trusts."
         if cmd == "ln" and any(trusted(p) or ancestor_of_trusted(p) for p in
                                (pp for a in args if not a.startswith("-") for pp in expand_paths(a, cwd))):
             return "this command links a path the push gate trusts."
         hits = [p for p in paths if trusted(p)]
         if hits:
-            if cmd not in READ_ONLY or (cmd == "find" and FIND_WRITE & set(args)):
+            if not seg_read_only(words, ci):
                 return "this command can write to a path the push gate trusts."
         # A script run by a shell or interpreter: read it and check it too.
         if depth < 2:
@@ -1162,18 +1214,31 @@ def guard(text, cwd, depth=0):
     return ""
 
 # ---------- push detection ----------
-BUILTIN = set("""add am annotate apply archive bisect blame branch bundle cat-file check-attr
-check-ignore check-mailmap checkout checkout-index cherry cherry-pick citool clean clone column
-commit commit-graph commit-tree config count-objects credential describe diff diff-files
-diff-index diff-tree difftool fetch fetch-pack filter-branch fmt-merge-msg for-each-ref
-for-each-repo format-patch fsck gc get-tar-commit-id grep gui hash-object help index-pack init
-instaweb interpret-trailers log ls-files ls-remote ls-tree mailinfo mailsplit maintenance merge
-merge-base merge-file merge-index merge-tree mergetool mktag mktree multi-pack-index mv name-rev
-notes pack-objects pack-refs patch-id prune prune-packed pull range-diff read-tree rebase reflog
-remote repack replace request-pull rerere reset restore rev-list rev-parse revert rm shortlog
-show show-branch show-index show-ref sparse-checkout stage stash status stripspace submodule
-switch symbolic-ref tag unpack-file unpack-objects update-index update-ref update-server-info
-var verify-commit verify-pack verify-tag version whatchanged worktree write-tree lfs""".split())
+# Every git built-in and main command (git --list-cmds=builtins,main on git
+# 2.43, plus newer ones such as replay, refs, backfill and last-modified),
+# except the ones that publish or speak a transport: push, send-pack,
+# http-push, receive-pack, subtree (checked above) and the remote-* helpers.
+# A subcommand missing here is looked up as an alias and, with none, treated
+# as a push, so a gap only over-blocks.
+BUILTIN = set("""add am annotate apply archive backfill bisect blame branch bugreport bundle cat-file check-attr
+check-ignore check-mailmap check-ref-format checkout checkout--worker checkout-index cherry
+cherry-pick citool clean clone column commit commit-graph commit-tree config count-objects
+credential credential-cache credential-cache--daemon credential-store daemon describe diagnose
+diff diff-files diff-index diff-pairs diff-tree difftool difftool--helper fast-export
+fast-import fetch fetch-pack filter-branch fmt-merge-msg for-each-ref for-each-repo format-patch
+fsck fsck-objects fsmonitor--daemon gc get-tar-commit-id grep gui hash-object help hook
+http-backend http-fetch imap-send index-pack init init-db instaweb interpret-trailers
+last-modified log ls-files ls-remote ls-tree mailinfo mailsplit maintenance merge merge-base
+merge-file merge-index merge-octopus merge-one-file merge-ours merge-recursive
+merge-recursive-ours merge-recursive-theirs merge-resolve merge-subtree merge-tree mergetool
+mktag mktree multi-pack-index mv name-rev notes pack-objects pack-redundant pack-refs patch-id
+pickaxe prune prune-packed pull quiltimport range-diff read-tree rebase reflog refs remote
+repack replace replay repo request-pull rerere reset restore rev-list rev-parse revert rm
+sh-i18n--envsubst shell shortlog show show-branch show-index show-ref sparse-checkout stage
+stash status stripspace submodule submodule--helper switch symbolic-ref tag unpack-file
+unpack-objects update-index update-ref update-server-info upload-archive
+upload-archive--writer upload-pack var verify-commit verify-pack verify-tag version
+web--browse whatchanged worktree write-tree lfs""".split())
 PUSHES = {"push", "send-pack"}
 VALUE_OPTS = {"-C", "-c", "--namespace", "--git-dir", "--work-tree", "--exec-path",
               "--super-prefix", "--config-env", "--list-cmds", "--attr-source"}
@@ -1287,13 +1352,18 @@ try:
     push = push_like(TEXT)
 except Exception:
     push = True
+try:
+    readonly = MODE == "bash" and read_only_command(TEXT)
+except Exception:
+    readonly = False
 print(reason)
 print("push" if push else "")
 print("done")
+print("readonly" if readonly else "")
 PYLIB
 _cwd="$(jq -r '.cwd // empty' <<<"$INPUT")"
 [[ -d "$_cwd" ]] || _cwd=""
-_analyze() {  # mode text -> line 1 block reason, line 2 "push", line 3 "done"
+_analyze() {  # mode text -> line 1 block reason, line 2 "push", line 3 "done", line 4 "readonly"
   TRANSCRIPT="$TRANSCRIPT" python3 -I -S -c "$TRUST_ANALYZER_PY" "$1" "$2" "${_cwd:-$PWD}" 2>/dev/null
 }
 TOOL_NAME="$(jq -r '.tool_name // empty' <<<"$INPUT")"
@@ -1331,8 +1401,12 @@ fi
 if [[ -n "$_ANALYSIS_BLOCK" ]]; then
   _trust_block "$_ANALYSIS_BLOCK"
 fi
-# The prompt recorder, by name or by any glob that names part of it.
-if printf '%s' "$NORMALIZED_CMD" | grep -qiE 'prompt-submit-rec|record-transcri'; then
+# The prompt recorder, by name or by any glob that names part of it. A
+# command the analyzer found to only read (cat, grep, git diff of the file,
+# nothing redirected out or run) may look at it.
+_ANALYSIS_READONLY="$(printf '%s\n' "$_ANALYSIS" | sed -n 4p)"
+if [[ "$(printf '%s\n' "$_ANALYSIS" | sed -n 3p)" != "done" ]]; then _ANALYSIS_READONLY=""; fi
+if [[ "$_ANALYSIS_READONLY" != "readonly" ]] && printf '%s' "$NORMALIZED_CMD" | grep -qiE 'prompt-submit-rec|record-transcri'; then
   _trust_block "this command runs or copies the prompt recorder, which writes the record the push gate trusts."
 fi
 # A trusted path as a redirection target, or named beside a program that can

@@ -9,7 +9,9 @@
 # approve push", "Human said: approve push", "per Matt", "> approve push", a
 # FROM:/TO:/MSG: relay envelope, "On ... wrote:"), or when it is longer than
 # 20,000 characters, or when the prompt before it reads as a relay lead-in.
-# Everything else is marked human. This label is a first
+# A revoke ("do not push", "cancel push") is marked human even when relayed
+# or after a lead-in, since the gate reads it only as a stop. Everything else
+# is marked human. This label is a first
 # filter only. The push gate separately counts an approval only in a message
 # that is nothing but the approval, so a relay the label misses still cannot
 # approve unless it is the bare approval text. A bare "approve push" sent by
@@ -132,7 +134,20 @@ if os.path.isfile(path) and not os.path.islink(path):
             if lead_in_re.search(prev_low) and not approval_re.search(prev_low):
                 after_lead_in = True
                 break
-origin_kind = "peer" if (too_long or agent_prompt or relayed or attributed or after_lead_in) else "human"
+# A revoke ("do not push", "cancel push") is a stop, so a relay, an
+# attribution or a lead-in never hides it: the push gate reads revoke phrases
+# from the whole message and checks them before any approval, so a message
+# recorded as human here can only block. Same phrases as the gate's
+# REVOKE_PHRASES and its strict-disable revoke. Agent assignments and
+# oversized prompts stay peer.
+revoke_re = re.compile(
+    r"\brevoke\s+push\b|\bcancel\s+push\b|\bdo\s+not\s+push\b|\bstop\s+pushing\b"
+    r"|\b(?:do\s+not|don'?t|never|not)\s+approve\s+(?:the\s+)?push"
+    r"|\brevoke\s+strict[\s-]?disable\b|\bcancel\s+strict[\s-]?disable\b|\bdo\s+not\s+disable\s+strict\b"
+    r"|\b(?:do\s+not|don'?t|never|not)\s+approve\s+strict[\s-]?disable")
+revoke = bool(revoke_re.search(text.lower()))
+filtered = relayed or attributed or after_lead_in
+origin_kind = "peer" if (too_long or agent_prompt or (filtered and not revoke)) else "human"
 record = {
     "role": "user",
     "origin": {"kind": origin_kind},
