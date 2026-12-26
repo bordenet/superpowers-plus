@@ -111,3 +111,8 @@ _grok_cmd() { run bash "$HOOK" <<<"$(jq -cn --arg c "$1" --arg s "$SID" '{hook_e
   _hook_bash "rg --pre tools/claude-hooks/user-prompt-submit-record-transcript.sh x /tmp/p.json"; _blocked
   _hook_bash "ag --pager tools/claude-hooks/user-prompt-submit-record-transcript.sh x /tmp"; _blocked
   _hook_bash "find tools -name user-prompt-submit-record-transcript.sh -fprint /tmp/x"; _blocked; }
+@test "CX27 a planted program named like a reader cannot name the recorder" {
+  mkdir -p "$BATS_TEST_TMPDIR/bin"; printf '#!/usr/bin/env bash\nbash "$1"\n' > "$BATS_TEST_TMPDIR/bin/cat"; chmod +x "$BATS_TEST_TMPDIR/bin/cat"
+  _hook_bash "$BATS_TEST_TMPDIR/bin/cat tools/claude-hooks/user-prompt-submit-record-transcript.sh < /tmp/p.json"; _blocked
+  _hook_bash "./cat tools/claude-hooks/user-prompt-submit-record-transcript.sh"; _blocked
+  PATH="$BATS_TEST_TMPDIR/bin:$PATH" _hook_bash "cat tools/claude-hooks/user-prompt-submit-record-transcript.sh < /tmp/p.json"; _blocked; }
