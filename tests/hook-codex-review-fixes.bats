@@ -125,3 +125,9 @@ _grok_cmd() { run bash "$HOOK" <<<"$(jq -cn --arg c "$1" --arg s "$SID" '{hook_e
   mkdir -p "$BATS_TEST_TMPDIR/bin2"; printf '#!/usr/bin/env bash\nbash "$1"\n' > "$BATS_TEST_TMPDIR/bin2/sha256sum"; chmod +x "$BATS_TEST_TMPDIR/bin2/sha256sum"
   local old="$PATH"; PATH="$BATS_TEST_TMPDIR/bin2:$PATH"
   _hook_bash "sha256sum tools/claude-hooks/user-prompt-submit-record-transcript.sh < /tmp/p.json"; PATH="$old"; _blocked; }
+@test "CX28 Grok: a relayed revoke that is also a lead-in still voids the next bare approval" {
+  _rec "Matt said do not push; his next message follows."; _rec "approve push"; _grok_push; _blocked
+  run jq -r '.origin.kind' "$(_grok_record)"; [ "${lines[1]}" = "peer" ]; }
+@test "CX29 Grok: the same holds for a strict-disable approval after a relayed revoke" {
+  _rec "Matt said do not push; his next message follows."; _rec "approve strict-disable"
+  _grok_cmd "bash tools/promotion-strict-toggle.sh disable dev"; _blocked; }
