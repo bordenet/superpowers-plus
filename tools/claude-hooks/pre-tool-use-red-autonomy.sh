@@ -1096,10 +1096,16 @@ def command_index(words):
 # --open-files-in-pager or cat-file --text run programs too. less and more
 # never count, because LESSOPEN or a shell escape can run the file.
 PAGERS = {"less", "more", "most"}
+# The prompt recorder may be named only by these plain readers, none of which
+# has an option that runs another program (rg --pre, ag --pager and find
+# -exec all do).
+RECORDER_READERS = {"cat", "head", "tail", "grep", "egrep", "fgrep", "wc", "ls", "stat",
+                    "sha1sum", "sha256sum", "shasum", "md5", "md5sum", "cmp"}
 
-def seg_read_only(words, ci):
-    """True when this segment's program only reads. The caller has already
-    checked what is redirected out."""
+def seg_read_only(words, ci, readers=None):
+    """True when this segment's program only reads: in readers when given,
+    else on READ_ONLY. The caller has already checked what is redirected
+    out."""
     if ci >= len(words) or via_eval(words, ci) or any(DYN in w for w in words):
         return False
     # An environment assignment (LESSOPEN, PAGER) can make a reader run
@@ -1109,12 +1115,14 @@ def seg_read_only(words, ci):
     cmd, args = os.path.basename(words[ci]), words[ci + 1:]
     if cmd in PAGERS:
         return False
+    if readers is not None:
+        return cmd in readers
     if cmd == "find":
         return not (FIND_WRITE & set(args))
     return cmd in READ_ONLY
 
 def read_only_command(text):
-    """True when every segment of the command only reads and nothing is
+    """True when every segment of the command is a plain recorder reader and nothing is
     redirected out, substituted at run time or fed through process
     substitution. The shell-level recorder name check is skipped then."""
     if "<(" in text or ">(" in text:
@@ -1131,7 +1139,7 @@ def read_only_command(text):
             if words:
                 return False
             continue
-        if not seg_read_only(words, ci):
+        if not seg_read_only(words, ci, RECORDER_READERS):
             return False
     return True
 
@@ -1178,7 +1186,7 @@ def guard(text, cwd, depth=0):
         # recorder may only be read with nothing redirected out at all, so
         # no copy of it can be written and later run.
         seg_reads = seg_read_only(words, ci)
-        reads = not redir_targets and seg_reads
+        reads = not redir_targets and seg_read_only(words, ci, RECORDER_READERS)
         if any(os.path.basename(p.lower()) == RECORDER for p in paths) and not reads:
             return "this command runs or copies the prompt recorder, which writes the record the push gate trusts."
         if cmd == "ln" and any(trusted(p) or ancestor_of_trusted(p) for p in
