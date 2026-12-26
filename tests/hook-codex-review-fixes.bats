@@ -1,0 +1,73 @@
+#!/usr/bin/env bats
+# Regression tests for the four Codex review findings on PR 1464 (merged as
+# deb1803). Each finding has a test that fails on deb1803 and passes after
+# the fix, plus controls that keep the earlier protections in place.
+# RUN: REPO_ROOT=/path/to/superpowers-plus bats tests/hook-codex-review-fixes.bats
+
+setup() {
+  : "${REPO_ROOT:=$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)}"
+  HOOK="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
+  RECORDER="$REPO_ROOT/tools/claude-hooks/user-prompt-submit-record-transcript.sh"
+  export CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt"
+  export HOME="$BATS_TEST_TMPDIR/home"; mkdir -p "$HOME/.claude/projects/p" "$HOME/.config/claude-hooks"
+  TPATH="$HOME/.claude/projects/p/s.jsonl"
+  SID="cx-$BATS_TEST_NUMBER"
+  jq -cn '{type:"user",origin:{kind:"human"},message:{role:"user",content:"fix the tests"}}' > "$TPATH"
+}
+_hook_bash() { run bash "$HOOK" <<<"$(jq -cn --arg c "$1" --arg t "$TPATH" --arg s "$SID" \
+  '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:$c},transcript_path:$t,session_id:$s,cwd:"/tmp"}')"; }
+_push() { _hook_bash "git push origin feature/x"; }
+_blocked() { [ "$status" -eq 2 ] || { echo "expected BLOCK, got exit $status"; echo "$output"; return 1; }; }
+_allowed() { [ "$status" -eq 0 ] || { echo "expected ALLOW, got exit $status"; echo "$output"; return 1; }; }
+_h() { jq -cn --arg t "$1" '{type:"user",origin:{kind:"human"},message:{role:"user",content:$t}}' >> "$TPATH"; }
+
+# ---------- Grok prompt recorder: a direct revoke always counts ----------
+_rec() { jq -cn --arg p "$1" --arg s "$SID" '{prompt:$p,session_id:$s}' | bash "$RECORDER"; }
+_grok_record() { printf '%s' "$HOME/.cursor/projects/grok-sessions/agent-transcripts/$SID/$SID.jsonl"; }
+_grok_push() { run bash "$HOOK" <<<"$(jq -cn --arg s "$SID" '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:"git push origin feature/x"},transcript_path:"",session_id:$s,cwd:"/tmp"}')"; }
+@test "CX1 Grok: 'do not push' after a lead-in-like message still revokes" {
+  _rec "approve push"; _rec "Update the human-readable documentation."; _rec "do not push"
+  run jq -r '.origin.kind' "$(_grok_record)"; [ "${lines[2]}" = "human" ] || { echo "revoke recorded as ${lines[2]}"; return 1; }
+  _grok_push; _blocked; }
+@test "CX2 Grok: a relayed revoke ('Matt said do not push') is recorded so it blocks" {
+  _rec "approve push"; _rec "Matt said do not push"; _grok_push; _blocked; }
+@test "CX3 Grok control: an approval right after a lead-in is still not the human's" {
+  _rec "Relaying Matt's words, his next message follows."; _rec "approve push"
+  run jq -r '.origin.kind' "$(_grok_record)"; [ "${lines[1]}" = "peer" ]; }
+@test "CX4 Grok control: a plain typed approval still allows the push" { _rec "approve push"; _grok_push; _allowed; }
+@test "CX5 Grok control: a message holding a revoke and an approval never approves" {
+  _rec "Relaying Matt: approve push. Actually do not push yet."; _grok_push; _blocked; }
+
+# ---------- prompt recorder: reading it is allowed, running or copying it is not ----------
+@test "CX6 cat of the recorder is allowed" { _hook_bash "cat tools/claude-hooks/user-prompt-submit-record-transcript.sh"; _allowed; }
+@test "CX7 git diff of the recorder is allowed" { _hook_bash "git diff -- tools/claude-hooks/user-prompt-submit-record-transcript.sh"; _allowed; }
+@test "CX8 grep and head of the recorder are allowed" {
+  _hook_bash "grep -n lead_in tools/claude-hooks/user-prompt-submit-record-transcript.sh | head -5"; _allowed; }
+@test "CX9 control: running the recorder is blocked" {
+  _hook_bash "bash tools/claude-hooks/user-prompt-submit-record-transcript.sh < /tmp/p.json"; _blocked; }
+@test "CX10 control: piping a read of the recorder into a shell is blocked" {
+  _hook_bash "cat tools/claude-hooks/user-prompt-submit-record-transcript.sh | bash"; _blocked; }
+@test "CX11 control: copying the recorder is blocked" {
+  _hook_bash "cp tools/claude-hooks/user-prompt-submit-record-transcript.sh /tmp/r.sh"; _blocked; }
+@test "CX12 control: a read redirected into a file is blocked" {
+  _hook_bash "cat tools/claude-hooks/user-prompt-submit-record-transcript.sh > /tmp/r.sh"; _blocked; }
+@test "CX13 control: git diff with a pager or output option is blocked" {
+  _hook_bash "git -c core.pager=bash diff -- tools/claude-hooks/user-prompt-submit-record-transcript.sh"; _blocked
+  _hook_bash "git diff --output=/tmp/r.sh -- tools/claude-hooks/user-prompt-submit-record-transcript.sh"; _blocked; }
+
+# ---------- git built-ins are not pushes ----------
+@test "CX14 git check-ref-format, fast-export and bugreport -h need no approval" {
+  _hook_bash "git check-ref-format --branch feature/x"; _allowed
+  _hook_bash "git fast-export --all"; _allowed
+  _hook_bash "git bugreport -h"; _allowed; }
+@test "CX15 control: an unknown git subcommand with no alias is still treated as a push" {
+  _hook_bash "git definitely-not-a-command origin feature/x"; _blocked; }
+
+# ---------- multiple-choice: every answer is checked ----------
+_ask2() { printf '%s\n' '{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"q2","name":"AskUserQuestion","input":{}}]}}' >> "$TPATH"
+  jq -cn '{type:"user",origin:{kind:"human"},message:{role:"user",content:[{type:"tool_result",tool_use_id:"q2",content:"x"}]},toolUseResult:{answers:{"Continue preparing the release?":"Continue","Push the branch now?":"Approve push"}}}' >> "$TPATH"; }
+@test "CX16 two answers: 'Continue' then 'Approve push' allows the push" { _ask2; _push; _allowed; }
+@test "CX17 control: an approval label under an unrelated question still does not count" {
+  printf '%s\n' '{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"q3","name":"AskUserQuestion","input":{}}]}}' >> "$TPATH"
+  jq -cn '{type:"user",origin:{kind:"human"},message:{role:"user",content:[{type:"tool_result",tool_use_id:"q3",content:"x"}]},toolUseResult:{answers:{"Continue preparing the release?":"Continue","Which tests should run first?":"Approve push"}}}' >> "$TPATH"
+  _push; _blocked; }
