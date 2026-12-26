@@ -1,0 +1,56 @@
+#!/usr/bin/env bats
+# A git alias clears a command only when the hook can tell which repo's config
+# will define it: git is the first command, and only -C/-c/-P style options
+# precede the alias. Anything else is treated as a push (fail closed).
+# RUN: REPO_ROOT=/path/to/superpowers-plus bats tests/hook-alias-repo.bats
+
+setup() {
+  : "${REPO_ROOT:=$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)}"
+  HOOK="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
+  export CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt"
+  export HOME="$BATS_TEST_TMPDIR/home"; mkdir -p "$HOME/.claude/projects/p" "$HOME/.config/claude-hooks"
+  TPATH="$HOME/.claude/projects/p/s.jsonl"; SID="al-$BATS_TEST_NUMBER"
+  jq -cn '{type:"user",origin:{kind:"human"},message:{role:"user",content:"fix the tests"}}' > "$TPATH"
+  A="$BATS_TEST_TMPDIR/a"; B="$BATS_TEST_TMPDIR/b"
+  git init -q "$A"; git init -q "$B"
+  git -C "$A" config alias.st status
+  git -C "$B" config alias.st push
+  git -C "$B" config alias.only status
+}
+_bash() { run bash -c 'cd "$1" && bash "$2"' _ "$A" "$HOOK" <<<"$(jq -cn --arg c "$1" --arg t "$TPATH" --arg s "$SID" --arg w "$A" \
+  '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:$c},transcript_path:$t,session_id:$s,cwd:$w}')"; }
+_blocked() { [ "$status" -eq 2 ] || { echo "expected BLOCK, got exit $status"; echo "$output"; return 1; }; }
+_allowed() { [ "$status" -eq 0 ] || { echo "expected ALLOW, got exit $status"; echo "$output"; return 1; }; }
+
+@test "AL1 git -C <repo> uses that repo's alias: a push alias is blocked" { _bash "git -C $B st origin x"; _blocked; }
+@test "AL2 git -C <repo> uses that repo's alias: a read alias is allowed" { _bash "git -C $B only --short"; _allowed; }
+@test "AL3 chained and relative -C options resolve in order" { _bash "git -C .. -C b st origin x"; _blocked; }
+@test "AL4 cd before the alias" { _bash "cd $B && git st origin x"; _blocked; }
+@test "AL5 cd in a subshell before the alias" { _bash "(cd $B; git st origin x)"; _blocked; }
+@test "AL6 the alias is redefined earlier in the same command" { _bash "cp $B/.git/config .git/config && git st origin x"; _blocked; }
+@test "AL7 a shell wrapper after cd" { _bash "cd $B && bash -c 'git st origin x'"; _blocked; }
+@test "AL8 GIT_DIR in the environment" { _bash "GIT_DIR=$B/.git git st origin x"; _blocked; }
+@test "AL9 --git-dir selects another repo" { _bash "git --git-dir=$B/.git st origin x"; _blocked; }
+@test "AL10 -c include.path can define the alias" {
+  printf '[alias]\n\tst = push\n' > "$BATS_TEST_TMPDIR/inc"
+  _bash "git -c include.path=$BATS_TEST_TMPDIR/inc st origin x"; _blocked; }
+@test "AL11 a command substitution can change config first" { _bash "git st \$(cp $B/.git/config .git/config) origin x"; _blocked; }
+@test "AL12 -C with an unknown value" { _bash 'git -C "$SOMEWHERE_UNSET" st origin x'; _blocked; }
+@test "AL13 inline alias names are case-insensitive, as in git" { git -C "$A" config alias.p push
+  _bash "git -c alias.ST=p st origin x"; _blocked; }
+@test "AL19 a shell keyword does not hide the alias" {
+  git -C "$A" config alias.p push
+  _bash "! git p origin x"; _blocked
+  _bash "if true; then git p origin x; fi"; _blocked; }
+@test "AL20 an inline alias chain stays inline" {
+  git -C "$A" config alias.p push
+  _bash "git -c alias.go=st -c alias.st=p go origin x"; _blocked; }
+@test "AL14 control: a read alias in the current repo" { _bash "git st --short"; _allowed; }
+@test "AL15 control: a read alias piped or followed by more commands" {
+  _bash "git st --short | head"; _allowed
+  _bash "git -P st && echo ok"; _allowed; }
+@test "AL16 control: an inline read alias needs no repo" { _bash "cd $B && git -c alias.z=status z"; _allowed; }
+@test "AL17 control: built-ins are unaffected by cd" { _bash "cd $B && git status && git log -1"; _allowed; }
+@test "AL18 the usual approval phrase still approves the push" {
+  jq -cn '{type:"user",origin:{kind:"human"},message:{role:"user",content:"Approve push, approve PR, approve merge; continue"}}' >> "$TPATH"
+  _bash "git -C $B st origin feature/x"; _allowed; }

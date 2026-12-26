@@ -1248,11 +1248,30 @@ def installed_git_commands():
         _INSTALLED = (names or _GIT_CORE) | {"lfs"}
     return _INSTALLED
 
-def alias_value(name, inline):
-    if name in inline:
-        return inline[name]
+# Which repo's config defines an alias is only knowable when git is the first
+# command (nothing ran before it that could change directory, environment or
+# config) and only the options below precede the alias. Otherwise repo is None
+# and a non-inline alias counts as a push.
+KEYWORDS = {"!", "if", "then", "elif", "else", "while", "until", "do", "coproc"}
+SAFE_FLAGS = {"-P", "-p", "--no-pager", "--paginate", "--no-optional-locks",
+              "--no-replace-objects", "--literal-pathspecs"}
+SUBSTITUTION = re.compile(r"\$\(|`|<\(|>\(")
+
+def step_into(repo, arg):
+    """The directory after git -C arg, or None when it cannot be known."""
+    if repo is None or arg is None or DYN in arg or arg.startswith("~") \
+            or any(ch in arg for ch in "$`*?[{"):
+        return None
+    path = os.path.join(repo, arg) if arg else repo
+    return path if os.path.isdir(path) else None
+
+def alias_value(name, inline, repo):
+    if name.lower() in inline:
+        return inline[name.lower()]
+    if repo is None:
+        return None
     try:
-        out = subprocess.run(["git", "config", "--get", "alias." + name], cwd=CWD,
+        out = subprocess.run(["git", "config", "--get", "alias." + name], cwd=repo,
                              capture_output=True, text=True, timeout=5)
     except Exception:
         return None
@@ -1261,7 +1280,9 @@ def alias_value(name, inline):
 def pushy(value):
     return bool(re.search(r"(^|[\s!])(push|send-pack|subtree)\b|^!|[$`]", value))
 
-def check_push(words, depth=0):
+def check_push(words, depth=0, repo=None, inherited=None):
+    while words and words[0] in KEYWORDS:
+        words = words[1:]
     i = command_index(words)
     via_xargs = any(os.path.basename(w) == "xargs" for w in words[:i])
     if i >= len(words):
@@ -1274,19 +1295,30 @@ def check_push(words, depth=0):
         return any(w in PUSHES or w == "subtree" for w in rest)
     if not is_git_word(head):
         return False
-    k, inline = i + 1, {}
+    k, inline = i + 1, dict(inherited or {})
     while k < len(words):
         w = words[k]
-        if w in VALUE_OPTS:
-            if w == "-c" and k + 1 < len(words) and words[k + 1].lower().startswith("alias."):
-                key, _, val = words[k + 1][6:].partition("=")
-                inline[key] = val
+        if w == "-C":
+            repo = step_into(repo, words[k + 1] if k + 1 < len(words) else None)
             k += 2
             continue
-        if w.startswith("-c") and len(w) > 2 and w[2:].lower().startswith("alias."):
-            key, _, val = w[8:].partition("=")
-            inline[key] = val
+        attached = w.startswith("-c") and len(w) > 2
+        if w == "-c" or attached:
+            pair = w[2:] if attached else (words[k + 1] if k + 1 < len(words) else "")
+            key, _, val = pair.partition("=")
+            if key.lower().startswith("alias."):
+                inline[key[6:].lower()] = val
+            elif key.lower().startswith("include"):
+                repo = None
+            k += 1 if attached else 2
+            continue
+        if w in VALUE_OPTS:
+            repo = None
+            k += 2
+            continue
         if w.startswith("-"):
+            if w not in SAFE_FLAGS:
+                repo = None
             k += 1
             continue
         break
@@ -1301,15 +1333,16 @@ def check_push(words, depth=0):
         return True
     if sub in BUILTIN and sub in installed_git_commands():
         return False
-    value = alias_value(sub, inline)
+    value = alias_value(sub, inline, repo)
     if value is None or pushy(value):
         return True
-    return depth < 3 and check_push(["git"] + shlex.split(value), depth + 1)
+    return depth < 3 and check_push(["git"] + shlex.split(value), depth + 1, repo, inline)
 
 def push_like(text, depth=0):
+    substitutes = SUBSTITUTION.search(text) is not None
     text = mark_dynamic(decode(text))
     env = {}
-    for seg in segments(tokens(text)):
+    for n, seg in enumerate(segments(tokens(text))):
         words = [t for t in seg if not REDIR_OUT.match(t)]
         ci = command_index(words)
         for w in words[:ci]:
@@ -1317,7 +1350,11 @@ def push_like(text, depth=0):
             if m:
                 env[m.group(1)] = expand_vars(m.group(2), env)
         words = [expand_vars(w, env) for w in words]
-        if check_push(words):
+        first = depth == 0 and n == 0 and not substitutes
+        while words and words[0] in KEYWORDS:
+            words = words[1:]
+        ci = command_index(words)
+        if check_push(words, repo=CWD if first and ci == 0 else None):
             return True
         if depth < 2 and ci < len(words) and via_eval(words, ci) and push_like(" ".join(words[ci:]), depth + 1):
             return True
