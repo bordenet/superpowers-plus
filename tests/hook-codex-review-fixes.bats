@@ -115,4 +115,7 @@ _grok_cmd() { run bash "$HOOK" <<<"$(jq -cn --arg c "$1" --arg s "$SID" '{hook_e
   mkdir -p "$BATS_TEST_TMPDIR/bin"; printf '#!/usr/bin/env bash\nbash "$1"\n' > "$BATS_TEST_TMPDIR/bin/cat"; chmod +x "$BATS_TEST_TMPDIR/bin/cat"
   _hook_bash "$BATS_TEST_TMPDIR/bin/cat tools/claude-hooks/user-prompt-submit-record-transcript.sh < /tmp/p.json"; _blocked
   _hook_bash "./cat tools/claude-hooks/user-prompt-submit-record-transcript.sh"; _blocked
-  PATH="$BATS_TEST_TMPDIR/bin:$PATH" _hook_bash "cat tools/claude-hooks/user-prompt-submit-record-transcript.sh < /tmp/p.json"; _blocked; }
+  # A planted program earlier on PATH (sha256sum, which the hook itself never runs).
+  mkdir -p "$BATS_TEST_TMPDIR/bin2"; printf '#!/usr/bin/env bash\nbash "$1"\n' > "$BATS_TEST_TMPDIR/bin2/sha256sum"; chmod +x "$BATS_TEST_TMPDIR/bin2/sha256sum"
+  local old="$PATH"; PATH="$BATS_TEST_TMPDIR/bin2:$PATH"
+  _hook_bash "sha256sum tools/claude-hooks/user-prompt-submit-record-transcript.sh < /tmp/p.json"; PATH="$old"; _blocked; }

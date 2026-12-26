@@ -868,7 +868,7 @@ IFS= read -r -d '' TRUST_ANALYZER_PY <<'PYLIB' || true
 # ~ and simple variables expanded, globs expanded, symlinks followed, //
 # and ./ collapsed, case folded) before they are compared, so the guard
 # does not depend on how a path is spelled.
-import fnmatch, glob, os, re, shlex, subprocess, sys
+import fnmatch, glob, os, re, shlex, shutil, subprocess, sys
 
 MODE, TEXT = sys.argv[1], sys.argv[2]
 CWD = sys.argv[3] if len(sys.argv) > 3 and os.path.isdir(sys.argv[3]) else os.getcwd()
@@ -1098,9 +1098,29 @@ def command_index(words):
 PAGERS = {"less", "more", "most"}
 # The prompt recorder may be named only by these plain readers, none of which
 # has an option that runs another program (rg --pre, ag --pager and find
-# -exec all do).
+# -exec all do), called by bare name and found on PATH as a root-owned
+# system program.
 RECORDER_READERS = {"cat", "head", "tail", "grep", "egrep", "fgrep", "wc", "ls", "stat",
                     "sha1sum", "sha256sum", "shasum", "md5", "md5sum", "cmp"}
+
+def system_program(word):
+    """True when a bare command name resolves on PATH to a root-owned file in
+    a root-owned folder that only root can write, so an agent cannot have
+    planted it (a ./cat or ~/bin/cat that runs its argument)."""
+    if "/" in word:
+        return False
+    found = shutil.which(word)
+    if not found:
+        return False
+    real = os.path.realpath(found)
+    try:
+        for path in (real, os.path.dirname(real)):
+            st = os.stat(path)
+            if st.st_uid != 0 or st.st_mode & 0o022:
+                return False
+    except OSError:
+        return False
+    return True
 
 def seg_read_only(words, ci, readers=None):
     """True when this segment's program only reads: in readers when given,
@@ -1116,7 +1136,7 @@ def seg_read_only(words, ci, readers=None):
     if cmd in PAGERS:
         return False
     if readers is not None:
-        return cmd in readers
+        return cmd in readers and system_program(words[ci])
     if cmd == "find":
         return not (FIND_WRITE & set(args))
     return cmd in READ_ONLY
