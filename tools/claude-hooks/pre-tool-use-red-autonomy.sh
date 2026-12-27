@@ -338,7 +338,7 @@ PYEOF
 #
 # Current transcripts mark the human's prompts with origin.kind "human". When
 # any record in the file carries an origin, only those prompts count, plus
-# the human's AskUserQuestion answers, read from the structured
+# AskUserQuestion answers, read from the structured
 # toolUseResult.answers (never from the rendered text, whose question side
 # Claude writes and could shape to look like an answer). A transcript with no
 # origin anywhere predates the field or comes from another client (Cursor,
@@ -371,18 +371,14 @@ _APPROVAL_QUESTION = re.compile(
     re.IGNORECASE | re.DOTALL)
 
 class _Answer(str):
-    """Text that came only from AskUserQuestion structured answers. Each
-    answer value is checked on its own by direct_approval_text, after the
-    "(Recommended)" tag Claude adds to an option label is removed, so a
-    clicked "Approve push (Recommended)" counts and a typed "Other" answer
-    holding a relay does not."""
+    """Structured values can be typed or supplied by software, even when
+    they match an option. Check their shape individually and apply the
+    same relay history as for a typed approval."""
     values = ()
-    selected = ()
 
-def _make_answer(values, selected=()):
+def _make_answer(values):
     ans = _Answer(" ".join(values))
     ans.values = tuple(values)
-    ans.selected = tuple(selected)
     return ans
 
 def _label(text):
@@ -390,40 +386,16 @@ def _label(text):
     tag = "(recommended)"
     return trimmed[:-len(tag)].rstrip() if trimmed.lower().endswith(tag) else text
 
-def _offered(data):
-    """Index exact labels within one call. Ambiguous metadata proves nothing."""
-    questions = data.get("questions") if isinstance(data, dict) else None
-    offered = {}
-    if not isinstance(questions, list):
-        return {}
-    for item in questions:
-        if not isinstance(item, dict):
-            return {}
-        question, options = item.get("question"), item.get("options")
-        if not isinstance(question, str) or not question.strip() or question in offered \
-                or not isinstance(options, list) or not options:
-            return {}
-        labels = set()
-        for option in options:
-            label = option.get("label") if isinstance(option, dict) else None
-            if not isinstance(label, str) or not label.strip():
-                return {}
-            labels.add(_label(label))
-        offered[question] = labels
-    return offered
-
-def _structured_answers(obj, offered):
+def _structured_answers(obj):
     tur = obj.get("toolUseResult")
     answers = tur.get("answers") if isinstance(tur, dict) else None
     if not isinstance(answers, dict):
         return _make_answer([])
-    values, selected = [], []
+    values = []
     for question, value in answers.items():
         if isinstance(value, str) and isinstance(question, str) and _APPROVAL_QUESTION.search(question):
             values.append(value)
-            if _label(value) in offered.get(question, ()):
-                selected.append(value)
-    return _make_answer(values, selected)
+    return _make_answer(values)
 
 # Records an origin-less (older or SDK) transcript still marks as not typed by
 # the human: harness wrappers, background-task results, sub-agent threads.
@@ -488,21 +460,19 @@ def _legacy_not_human(obj, content):
         return True
     return _status_ping_only(content)
 
-def _text(content, ask_ids, obj, modern):
+def _text(content, ask_ids, obj):
     """Text of a user-role record: plain text parts, plus answers to an
     AskUserQuestion this session's assistant asked."""
     if isinstance(content, str):
         return content
     parts, answers_only = [], True
-    results, has_answer = 0, False
+    has_answer = False
     origin = obj.get("origin")
     human = isinstance(origin, dict) and origin.get("kind") == "human"
     if isinstance(content, list):
         for p in content:
             if not isinstance(p, dict):
                 continue
-            if p.get("type") == "tool_result":
-                results += 1
             if isinstance(p.get("text"), str):
                 human = human and p.get("type") == "text"
                 if _ide_context_part(p["text"]):
@@ -519,14 +489,14 @@ def _text(content, ask_ids, obj, modern):
                 # look like an answer. Without toolUseResult, nothing counts.
                 if not has_answer:
                     has_answer = True
-                    parts.append(_structured_answers(obj, ask_ids[p["tool_use_id"]] if modern else {}))
+                    parts.append(_structured_answers(obj))
     if human and not answers_only and not has_answer:
         ordinary = [part for part in parts if not _notice(part)]
         if any(part.strip() for part in ordinary):
             parts = ordinary
     joined = " ".join(parts)
     if parts and answers_only:
-        return parts[0] if results == 1 else _make_answer(parts[0].values)
+        return parts[0]
     return joined
 
 def _notice(text):
@@ -566,7 +536,7 @@ def _ide_context_part(text):
 
 def _ask_answer_only(content, ask_ids, obj):
     # Modern transcripts: a no-origin user record is read ONLY for the
-    # human's AskUserQuestion answers; its other text (tool output, command
+    # structured AskUserQuestion answers; its other text (tool output, command
     # stdout, summaries) is not the human typing.
     if not isinstance(content, list):
         return ""
@@ -574,7 +544,7 @@ def _ask_answer_only(content, ask_ids, obj):
                if isinstance(p, dict) and p.get("type") == "tool_result"]
     for call in results:
         if isinstance(call, str) and call in ask_ids:
-            return _structured_answers(obj, ask_ids[call] if len(results) == 1 else {})
+            return _structured_answers(obj)
     return ""
 
 def _augment_messages(path):
@@ -592,7 +562,7 @@ def _augment_messages(path):
     msgs = []
     for turn in doc.get("chatHistory", []):
         if isinstance(turn, dict) and turn.get("type") == "human":
-            t = _text(turn.get("content", ""), set(), {}, False)
+            t = _text(turn.get("content", ""), set(), {})
             if t.strip():
                 msgs.append(t)
     return msgs
@@ -620,7 +590,7 @@ def human_messages(path):
     records = _records(path)
     modern = any("origin" in o for o in records
                  if o.get("type") == "user" or o.get("role") == "user")
-    msgs, ask_ids, seen_calls = [], {}, set()
+    msgs, ask_ids = [], set()
     for obj in records:
         # Assistant turns: remember AskUserQuestion ids so the human's
         # answers can be read from the matching tool_result records.
@@ -633,12 +603,8 @@ def human_messages(path):
             for p in ac:
                 if not isinstance(p, dict) or p.get("type") != "tool_use" or not isinstance(p.get("id"), str):
                     continue
-                call = p["id"]
                 if p.get("name") == "AskUserQuestion":
-                    ask_ids[call] = _offered(p.get("input")) if modern and call.strip() and call not in seen_calls else {}
-                elif call in ask_ids:
-                    ask_ids[call] = {}
-                seen_calls.add(call)
+                    ask_ids.add(p["id"])
             continue
         t = ""
         if obj.get("type") == "attachment":
@@ -657,11 +623,11 @@ def human_messages(path):
             origin = obj.get("origin")
             if "origin" in obj and origin is not None:
                 if isinstance(origin, dict) and origin.get("kind") == "human":
-                    t = _text(content, ask_ids, obj, modern)
+                    t = _text(content, ask_ids, obj)
             elif modern:
                 t = _ask_answer_only(content, ask_ids, obj)
             elif not _legacy_not_human(obj, content):
-                t = _text(content, ask_ids, obj, modern)
+                t = _text(content, ask_ids, obj)
         if t.strip():
             msgs.append(t)
     return msgs
@@ -684,8 +650,8 @@ def human_messages(path):
 # (zero-width spaces, soft hyphens) are dropped, CR/CRLF become LF, and for
 # Cursor/Grok records only the <user_query> blocks are read, minus the exact
 # machine status-ping sentence; any text outside those blocks other than known
-# harness blocks voids the approval. AskUserQuestion answers skip the shape
-# rule: their provenance is the human's click (see _Answer). Text longer than _APPROVAL_MAX_CHARS never
+# harness blocks voids the approval. Structured answers are checked one
+# value at a time. Text longer than _APPROVAL_MAX_CHARS never
 # approves, which also bounds the cost of every regex below.
 import unicodedata
 
@@ -788,7 +754,7 @@ def relay_lead_in(msg):
     return bool(_LEAD_IN_WORDS.search(text)) and not _APPROVAL_WORDS.search(text)
 
 def approval_at(msgs, i, reason=None):
-    """After a relay lead-in, retain only independently offered answers."""
+    """Reject every direct approval within reach of a relay lead-in."""
     direct = direct_approval_text(msgs[i])
     if not direct:
         return direct
@@ -796,11 +762,9 @@ def approval_at(msgs, i, reason=None):
     for j in range(i - 1, max(-1, i - 1 - _LEAD_IN_REACH), -1):
         m = msgs[j]
         if relay_lead_in(m):
-            msg = msgs[i]
-            selected = direct_approval_text(_make_answer(msg.selected)) if isinstance(msg, _Answer) else ""
-            if selected != direct and reason is not None:
+            if reason is not None:
                 reason.append(direct)
-            return selected
+            return ""
         if isinstance(m, str) and len(m.split()) > 3:
             counted += 1
             if counted >= _LEAD_IN_WINDOW:
