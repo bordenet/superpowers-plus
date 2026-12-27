@@ -168,3 +168,10 @@ rewrite() {
     .input.questions[0].options=[{label:"Approve push"}])] else . end'
   check 2
 }
+
+@test "mixed text and repeated results keep their original context" {
+  human "$relay"; answer "Approve push"
+  rewrite 'if .toolUseResult then .origin.kind="human" |
+    .message.content=([range(2000)|{type:"text",text:"x"}]+[range(2000)|. as $i|{type:"tool_result",tool_use_id:"ask"}]) else . end'
+  check 2
+}

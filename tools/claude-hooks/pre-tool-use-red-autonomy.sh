@@ -494,7 +494,7 @@ def _text(content, ask_ids, obj, modern):
     if isinstance(content, str):
         return content
     parts, answers_only = [], True
-    results = 0
+    results, has_answer = 0, False
     origin = obj.get("origin")
     human = isinstance(origin, dict) and origin.get("kind") == "human"
     if isinstance(content, list):
@@ -517,9 +517,10 @@ def _text(content, ask_ids, obj, modern):
                 # toolUseResult but never origin). The rendered text is never
                 # read: its question side is Claude's and could be shaped to
                 # look like an answer. Without toolUseResult, nothing counts.
-                if not any(isinstance(part, _Answer) for part in parts):
+                if not has_answer:
+                    has_answer = True
                     parts.append(_structured_answers(obj, ask_ids[p["tool_use_id"]] if modern else {}))
-    if human and not answers_only and not any(isinstance(part, _Answer) for part in parts):
+    if human and not answers_only and not has_answer:
         ordinary = [part for part in parts if not _notice(part)]
         if any(part.strip() for part in ordinary):
             parts = ordinary
