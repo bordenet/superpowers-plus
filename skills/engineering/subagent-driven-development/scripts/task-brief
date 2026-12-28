@@ -48,9 +48,14 @@ TASK_BRIEF_PLAN="$plan" TASK_BRIEF_ID="$n" awk '
       infence = 0
     }
   }
-  /^#+[ \t]+Task[ \t]+/ {
+  # A peer or shallower section belongs to the plan, even after its last task.
+  intask && !infence && /^ ? ? ?#+([ \t]|$)/ {
+    match($0, /#+/)
+    if (RLENGTH <= level) intask = 0
+  }
+  /^ ? ? ?#+[ \t]+Task[ \t]+/ {
     id = $0
-    sub(/^#+[ \t]+Task[ \t]+/, "", id)
+    sub(/^ ? ? ?#+[ \t]+Task[ \t]+/, "", id)
     # Task notes and Task Overview are ordinary headings. Compare IDs as
     # literal strings so a dot cannot match a digit, and 01 differs from 1.
     if (match(id, /^[A-Za-z0-9]+(\.[A-Za-z0-9]+)*/) && substr(id, 1, RLENGTH) ~ /[0-9]/) {
@@ -58,7 +63,8 @@ TASK_BRIEF_PLAN="$plan" TASK_BRIEF_ID="$n" awk '
       if (infence) {
         hidden = 1
       } else {
-        match($0, /^#+/)
+        seen_task = 1
+        match($0, /#+/)
         # Only a deeper, related heading is a substep (7a or 7.1 under 7).
         subtask = intask && RLENGTH > level && index(id, wanted) == 1 &&
           substr(id, length(wanted) + 1, 1) ~ /[A-Za-z.]/
@@ -69,7 +75,13 @@ TASK_BRIEF_PLAN="$plan" TASK_BRIEF_ID="$n" awk '
       }
     }
   }
-  intask { print; found = 1 }
+  # Hold the preamble until a match so a missing task still emits no brief.
+  !seen_task { header[NR] = $0 }
+  intask && !found {
+    for (i = 1; i in header; i++) print header[i]
+    found = 1
+  }
+  intask { print }
   END {
     if (infence && (intask || (!found && hidden))) {
       where = "code fence opened at line " fence_line " of " ENVIRON["TASK_BRIEF_PLAN"] " never closes"

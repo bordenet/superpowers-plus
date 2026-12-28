@@ -85,6 +85,51 @@ PLAN
     [ "$(cat "my brief.md")" = $'## Task 6: Configure\n### Task notes\nKeep this.' ]
 }
 
+@test "task-brief: last task inherits the plan header and stops before peer verification" {
+    cat > "my plan.md" <<'PLAN'
+# Migration
+## Constraints
+Use the existing schema.
+
+## Task 1: Prepare
+Create fixtures.
+## Task 2: Migrate
+### Instructions
+Run the migration.
+```md
+## Verification example
+```
+## Verification
+Check the entire plan.
+PLAN
+    run bash "$SCRIPT" "my plan.md" 2
+    [ "$status" -eq 0 ]
+    brief="$SANDBOX/.superpowers/sdd/my plan/task-2-brief.md"
+    [ "$output" = "wrote $brief: 10 lines" ]
+    [ "$(cat "$brief")" = "$(sed -n '1,4p;7,12p' "my plan.md")" ]
+}
+
+@test "task-brief: a shallower section ends a task even after a nested instruction" {
+    printf '### Task 1\n#### Check\nRun this.\n## Final checks\n' > plan.md
+    run bash "$SCRIPT" plan.md 1 brief.md
+    [ "$status" -eq 0 ]
+    [ "$(cat brief.md)" = $'### Task 1\n#### Check\nRun this.' ]
+}
+
+@test "task-brief: an indented sibling cannot become part of the plan header" {
+    printf '# Plan\n  ## Task 1\nEarlier work\n   ## Task 2\nDo this\n## Checks\n' > plan.md
+    run bash "$SCRIPT" plan.md 2 brief.md
+    [ "$status" -eq 0 ]
+    [ "$(cat brief.md)" = $'# Plan\n   ## Task 2\nDo this' ]
+}
+
+@test "task-brief: a header alone cannot satisfy a missing task" {
+    run bash "$SCRIPT" plan.md 3 brief.md
+    [ "$status" -eq 3 ]
+    [[ "$output" == *"task 3 not found"* ]]
+    [ ! -e brief.md ]
+}
+
 @test "task-brief: select A1 separately from A10" {
     printf '## Task A1: First\n## Task A10: Later\n' > plan.md
     run bash "$SCRIPT" plan.md A1
