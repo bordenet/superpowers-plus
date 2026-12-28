@@ -1,14 +1,10 @@
 # The AI-Harness
 
-A closed feedback loop that treats the instruction context loaded into every
-agent session as a measured, budgeted resource instead of invisible overhead.
-Each `skill.md` an agent loads costs resident context window on every LLM call,
-so unchecked growth silently taxes every session. The harness makes that cost
-visible, shrinks it safely, and guards it against regrowth.
+Skill listings and SessionStart output consume context before a skill activates.
+A skill's body adds to the context when the agent loads it. The harness measures
+these costs separately and compares them with budgets during test runs.
 
 ## The three stages
-
-Every box below maps to a real artifact in this repo, not a metaphor.
 
 ### 1. Sensor -- measure
 
@@ -59,52 +55,43 @@ review before `apply`.
 
 ### Test-suite machinery (added 2026-09-18)
 
-Four pieces landed with the Phase-2A splits and are easy to mis-trust:
+With Bats installed, [`tools/test-all.sh`](../../tools/test-all.sh) selects suites
+by run mode. The [pre-push test gate](../../tools/pre-push-test-gate.sh) uses `--fast`.
 
-| Piece | What it does | Gotcha |
+| Run | Bats coverage | Budget checks |
 |---|---|---|
-| `tools/test-tree-guard.sh` + `test/.test-artifacts` | Sweeps declared in-tree test artifacts before a run, then snapshots/verifies the tree and FAILS on any undeclared create or modify | A test may write inside the repo ONLY if its exact path is declared. `sweep` refuses traversal, absolute, tilde, and a glob in the first path component -- a bare `*` once wiped a working tree and reported "tree healed" |
-| `test/.slow-bats` | Excludes named bats files from `--fast` | `--fast` is what the pre-push gate runs, under a time limit set in `tools/pre-push-test-gate.sh` (override with `PRE_PUSH_TEST_TIMEOUT`). The limit applies only when `timeout` or `gtimeout` is installed; stock macOS has neither, and then the run is unbounded. A file listed here does NOT run pre-push |
-| `bats tests/ (serial)` | Sixth suite; runs every `.bats` file `bats -r` finds under `tests/` | **Full-suite only, never `--fast`.** Runs SERIALLY -- `tests/` has proven cross-file interference and was never audited for `--jobs`. The file count is intentionally not stated here: `tools/test-all.sh` computes it at runtime rather than trusting a hardcoded number, and a prior revision of this row hardcoded "29" -- already wrong the same day it was written (actual: 30) -- which is exactly the stale-fact-in-prose class of bug this table exists to prevent. Run `find tests -name '*.bats' \| wc -l` for the live count |
-| `bats -r` | Required for the `tests/` suite | `bats <dir>` does NOT recurse. Without `-r` it ran 22 top-level files, silently skipped 7 subdirectories including every kernel-split safety suite, and reported 381 tests green |
+| Local `--fast` | `test/*.bats` except files in `test/.slow-bats`, plus all Bats files under `tests/engineering/` | Includes kernel size and reduction ledger checks. Skips `tests/harness/artifact-budgets.bats`. |
+| Full local | `test/` and recursively discovered `tests/` files | Includes both suites. Artifact comparisons default to strict. |
+| CI | [Discovery](../../tools/ci-bats-discovery.sh) applies [suite policy](../../tests/ci-bats-policy.txt) | Runs both suites. Artifact comparisons are advisory. Host-only measurements are skipped. |
 
-**Consequence worth stating plainly:** because `tests/` is excluded from
-`--fast`, BOTH regulator suites -- `tests/harness/artifact-budgets.bats` and
-`tests/engineering/kernel-split-context.bats` -- do **not** run in the pre-push
-gate. They run in the full local suite and in CI. Do not read a green pre-push
-as "budgets and ledgers verified."
+The full local runner uses `find` to enumerate nested Bats files. With GNU
+parallel it runs independent files concurrently, then runs `commit-gate-test.bats`
+separately. Without GNU parallel it runs serially. Use `bats -r tests/` for a
+recursive standalone run.
 
-**Known enforcement gap:** nothing mechanically asserts that these two named
-regulator files stay inside the directories `bats -r tests/` actually walks --
-today that's `tests/{engineering,harness,productivity,tools}/*.bats` plus the
-22 top-level files. If either regulator file is ever renamed or moved outside
-those directories, `test-all.sh`'s reported count would drop with no failure
-and no warning. Not yet fixed; PHR round 1 (2026-09-18) found this via the
-same stale-count bug it's paired with above.
+`tools/test-tree-guard.sh` sweeps paths declared in `test/.test-artifacts`
+before a run and checks for undeclared changes. Declare any necessary in-tree
+test output there. The pre-push timeout in `tools/pre-push-test-gate.sh`
+requires `timeout` or `gtimeout` and accepts `PRE_PUSH_TEST_TIMEOUT`.
 
 ### 3. Regulator -- guard
 
-[`docs/harness/artifact-budgets.md`](artifact-budgets.md) plus
-[`tests/harness/artifact-budgets.bats`](../../tests/harness/artifact-budgets.bats)
-hold the line against regrowth. Byte-size budgets with a committed baseline
-manifest catch a skill that shrinks today from ballooning again tomorrow.
-`BUDGET_MODE=advisory` prints a warning; `BUDGET_MODE=strict` fails CI.
+The [artifact budget suite](../../tests/harness/artifact-budgets.bats) compares
+measured values with a [committed manifest](../../tests/harness/artifact-baselines.json).
+In comparison mode, `BUDGET_MODE=strict` fails on breaches and `advisory` reports
+them. Required metric acquisition errors fail in either mode.
+See [artifact budgets](artifact-budgets.md) for the rebaseline procedure.
 
 The context-budget bats suite
 ([`tests/engineering/kernel-split-context.bats`](../../tests/engineering/kernel-split-context.bats))
-enforces the per-skill kernel byte budget for every skill that has been split.
+checks the kernel byte limits for the skills listed in the suite.
 Add a new row when you split another skill; do not remove or bump a row
 without recording the reason in the test comment above it.
-
-The loop then returns to the Sensor: measure, shrink, guard -- continuously,
-every session and every commit.
 
 ## Reduction ledger
 
 [`reduction-history.md`](reduction-history.md) is the single source of truth
-for measured reductions. Every application of `kernel-split` appends a row
-with before/after byte counts and the resulting percentage. Trust the ledger,
-not any static graphic -- infographics can lag a split until re-exported.
+for measured reductions. Record the before and after byte counts and the percentage reduction for each split.
 
 The ledger contains the aggregate pre-simplification baseline and the `Applied`
 split table. Append a row per split; do not reorder. Report **Retained**

@@ -1,36 +1,34 @@
 # Maintainer handoff
 
-## GitHub snapshot · 2026-12-28 UTC
+## After the December sync · 2026-12-28 UTC
 
 Promotion [#1480](https://github.com/bordenet/superpowers-plus/pull/1480) put `main` at `2d0752b7`.
 The sync back to `dev` in [#1481](https://github.com/bordenet/superpowers-plus/pull/1481)
 put `dev` at `8f7a8233`. Both commits have the same tree (`e0b65340`).
 
-At this snapshot, GitHub CLI reported zero open PRs, zero open issues and zero open
+Before #1482 opened, GitHub CLI reported zero open PRs, zero open issues and zero open
 Dependabot alerts. [Issue #1187](https://github.com/bordenet/superpowers-plus/issues/1187)
 is closed (20260817-04). The `@hono/node-server` alert follow-up (20260817-05)
 can also leave the queue.
 
-## Open work
+## Next check
 
-- [ ] **Restore PR Content IP Scan.** The [last successful scan](https://github.com/bordenet/superpowers-plus/actions/runs/46949649541)
-  ran on December 2. Starting December 3, 58 consecutive runs failed at startup.
-  [Run 52064867735](https://github.com/bordenet/superpowers-plus/actions/runs/52064867735)
-  started zero jobs. GitHub blocked `pull_request_target` under its default
-  [public repository policy](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target).
-  Verify a successful scan of the PR title and body using the base branch’s script before closing this item.
+- [ ] **20260920-01 · Cursor discovery.** After a fresh install, confirm Cursor lists
+  `sp-llm-review` and opens its `reference.md` from outside the checkout. The loader
+  read the reference from the shared `.agents/skills` directory in a shell test.
+  The test did not exercise Cursor’s skill discovery.
 
-### September decisions
+## December follow-ups
 
-- [ ] **20260919-01 · PHR threshold.** The maintainer accepted round three for `docs/harness/*.md` and
-  `docs/router-precision.md` at 6.45/10 against a 7.0 minimum, with no veto, and recorded
-  the exception manually in `.phr-cleared`. Decide whether to run a fourth review or
-  formally lower the minimum for these docs. Local history is in the gitignored
-  `diet.md` under “RESOLVED 2026-09-19.”
-- [ ] **20260920-01 · Cursor support.** The `llm-skill-review` compatibility claim
-  needs verification. Check whether an installed Cursor skill can load its
-  `reference.md` outside the source checkout. Verify the install convention and
-  update the loader and `deploy.sh`, or narrow the claim to Claude Code and Augment.
+- [x] **PR Content IP Scan.** After 58 consecutive startup failures,
+  [#1482](https://github.com/bordenet/superpowers-plus/pull/1482) switched the trigger to `pull_request`.
+  [The scan on #1482](https://github.com/bordenet/superpowers-plus/actions/runs/52197548757) passed,
+  as did [the scan on #1483](https://github.com/bordenet/superpowers-plus/actions/runs/52198824038).
+  Review edits to the [workflow](../../.github/workflows/pr-content-ip-scan.yml)
+  directly. The PR supplies the workflow definition and the base commit supplies the scanner.
+- [x] **20260919-01 · Harness review.** A fresh review of the four harness documents
+  and `docs/router-precision.md` found inaccurate test coverage and exit codes.
+  The corrected documents passed at 8.85/10 against the original 7.0 minimum.
 
 ## Starting work
 
