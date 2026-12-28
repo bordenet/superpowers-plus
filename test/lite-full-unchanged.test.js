@@ -10,7 +10,8 @@ const { spawnSync } = require('node:child_process');
 const ROOT = path.resolve(__dirname, '..');
 // The installer restart changes source only. Installed output retains its earlier checkpoint.
 // The alias repo lookup fix in the approval hook moves the source pin to its merge with dev.
-const ORACLE = '17d632c976656d67cf953b8aff0b7167b7dcb4ce';
+// The event-driven waiter changes the shipping tool. Installed output remains pinned.
+const ORACLE = 'fd5e5294180b590f82f2b67e2ac941b900e8610d';
 
 // P1 changes metadata/CI only. Freeze both payload and installer/runtime inputs
 // to prove that Full sees no new file, changed byte, destination, or command.
