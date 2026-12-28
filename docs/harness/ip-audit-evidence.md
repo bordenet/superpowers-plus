@@ -1,10 +1,17 @@
 # IP audit evidence
 
-This record captures the Phase 2B decision on proprietary-content scanning. It
-documents what runs, what the local audit log showed, and why this change set
-does not weaken the policy.
+## CI status on 2026-12-28 UTC
 
-## Scan points
+GitHub's default policy prevented [PR Content IP Scan run 52064867735](https://github.com/bordenet/superpowers-plus/actions/runs/52064867735)
+from starting. The run reported `startup_failure` with zero jobs. The PR title
+and body received no scan in this run. The replacement trigger in
+[PR #1482](https://github.com/bordenet/superpowers-plus/pull/1482) passed
+[its first scan](https://github.com/bordenet/superpowers-plus/actions/runs/52197548757).
+Check the scan result on each PR before relying on it.
+
+## Phase 2B scan points (September 2026 snapshot)
+
+This table records the scan design at the time of the local audit.
 
 | Lifecycle point | Scanner | Scope |
 |---|---|---|
@@ -14,7 +21,7 @@ does not weaken the policy.
 | Pre-push gate 3 | `public-repo-ip-check.sh --range` | Commits in the push range |
 | Pull-request CI | `pr-content-ip-scan.yml` | Pull-request title and body |
 
-A single `git push` invokes one private-pattern PreToolUse scan and one
+At the time of the audit, a Claude Code `git push` invoked one private-pattern PreToolUse scan and one
 public-pattern pre-push scan. Pre-commit and review scans occur at earlier
 lifecycle points; they are not duplicate subprocesses inside the push hook.
 The scanners also use different pattern registries and input scopes, so a
@@ -68,7 +75,7 @@ The timestamped historical count cannot be reproduced from a changing log:
 python3 tools/hook-block-report.py --max-bytes 16777216
 ```
 
-## Decision
+## Phase 2B decision
 
 - Keep the private PreToolUse scan, public pre-push scan, and CI backstop.
 - Do not add allowlist entries without a reproduced false positive and a

@@ -148,13 +148,13 @@ in `analyze()`, `evaluable_suggestions` is permanently 0, and `Precision`
 reports `n/a` forever -- indistinguishable from "not enough data yet" unless
 you know to look for it.
 
-As of this fix, that failure is no longer silent: a new `schema_incomplete_hints`
-counter appears in the `Skipped:` line, and when it accounts for the total
-precision failure (hinted_prompts > 0, evaluable_suggestions == 0,
-schema_incomplete_hints > half of hinted_prompts) the tool prints an explicit
-stderr warning naming install drift as the likely cause and pointing at the
-repo hook to diff against. Re-sync the installed hook from the repo copy to
-restore real measurement; this doc does not do that for you.
+The human-readable report includes `schema_incomplete_hints` in the `Skipped:`
+line. When there are hinted prompts, no evaluable suggestions, and more than
+half of hinted prompts have incomplete records, the tool warns on stderr.
+Compare the installed hook with `tools/claude-hooks/user-prompt-submit-skill-router.sh`
+and re-sync it if it is stale. With `--json`, check
+`skipped.schema_incomplete_hints` directly. JSON mode skips the human report
+and its schema warning.
 
 Retain router metrics only for the active calibration window. Delete or rotate
 the local file within 30 days, or immediately after the routing decision is

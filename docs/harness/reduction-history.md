@@ -58,22 +58,14 @@ Earlier revisions of this table described all three splits as content that
 | context-ferry | 10688 | 7122 | 3116 | 10238 | 450 (4%) | 33% | Full/PreCompact routing, durable-state priority, safety invariants, origin-bound reference loading, AND the verbatim `## Failure Modes` table remain resident; the output scaffold, output path, and fidelity/privacy detail live in `reference.md`. Failure Modes moved back resident for the same reason as PHR. Deleted: prose compression of step narration. 2026-09-20: llm-skill-review found (S0) the kernel-split had silently replaced Step 1's explicit checkbox-toggle/`BLOCKED:`-comment/write-back-to-disk mechanics with the unoperationalized verb "track" -- restored. Also added `Output path` to the routing table (was orphaned, unreachable via the documented loader) and a sensitive-content-scan trigger to the PreCompact abbreviated path, which previously never loaded that check at all. |
 | debate | 13660 | 7703 | 5136 | 12839 | 821 (6%) | 43% | Mandatory routing and origin-bound installed/source reference loading remain resident; detailed protocols and examples moved to `reference.md`. Deleted: worked example prose and duplicated persona text now sourced from PHR. 2026-09-18: `## Rationalizations to reject` moved back resident from reference.md (matches PHR/context-ferry precedent -- anti-rubber-stamping content must not live behind the on-demand-load condition it prevents). 2026-09-20: llm-skill-review found the kernel-split had silently DELETED (not relocated) the REQUIRED `adversarial-search` invocation, and the hostile-review dispatch step named no concrete tool -- both restored. Added a resident `## Failure Modes` table (debate had none, unlike its two Phase-2A siblings). Renumbered reference.md's `### Step N` subheadings, which had drifted onto the pre-split 5-step scheme while a body sentence already used the current 6-step scheme ("Step 3 of 6") in the same section. 2026-09-21: kernel unchanged (7,703). The continued-reviewer rule went into reference.md's Step 6 hard gate rather than the kernel, keeping the kernel byte-identical. |
 
-**Branch shorthand used below:** `P1h` = `chore/simplify-p1h-test-pruning`;
-`P1d` = `chore/simplify-p1d-debug-helpers`; `P2A` = the Phase 2A kernel-split
-batch (the PHR/context-ferry/debate rows above) -- not a branch, committed
-directly to `dev`. As of 2026-09-18, `P1h` and `P1d` both exist on `origin`
-at `ced54426` and `aec3b808` respectively (`git rev-parse <branch>
-origin/<branch>` returns identical SHAs for both); verify directly rather
-than trusting a status claim in prose, since branch state changes.
+### September 2026 integration notes
 
-The PHR compression golden is intentionally not regenerated here. P1h removes
-exact-text compression goldens while retaining structural checks, so refreshing
-that soon-to-be-deleted fixture would create throwaway churn. Final integration
-also depends on P1d making the operative-move detector reference-aware.
-
-### Combined-tree merge requirement (transient -- remove this subsection once P1h merges)
-
-When P1h fixture hardening merges, retain Debate's P2A `expected_substrings`, `verified_by`, `verified_at`, and `merge_requirement` fields while adopting P1h's fail-closed fixture validation and trigger-refresh behavior. This is a cross-branch coordination note, not permanent ledger content -- delete it the day P1h lands (merged or abandoned), whichever comes first.
+The Phase 2A splits landed on `dev`. Work on the operative-move detector made
+it reference-aware. The separate P1h test-pruning commit `ced54426` proposed
+removing the PHR compression golden. If integrating that work, retain Debate's
+`expected_substrings`, `verified_by`, `verified_at`, and `merge_requirement`
+fields alongside fixture validation and trigger refresh. The
+[Debate safety test](../../tests/engineering/debate-safety.bats) checks those fields.
 
 ## Deferred (score under 40% after safety-correct curation)
 

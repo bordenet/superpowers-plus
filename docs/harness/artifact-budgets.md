@@ -39,9 +39,9 @@ The raw host listing and hook output are never committed.
 Repo metrics fail closed. A failed command, invalid JSON, missing key,
 non-numeric value, or non-finite value fails the run. The manifest also holds a
 zero parse-failure ceiling and a floor on scanned skill files, so parser drift
-cannot appear as a cost reduction. Host-only measurements retain MISS/skip
-behavior only when skipped in CI. Once a required host metric is attempted,
-acquisition failure remains blocking even in advisory mode.
+cannot appear as a cost reduction. The tool skips host-only rows in CI. A required
+host metric that fails locally blocks the run even in advisory mode. Unavailable
+files, process outputs and optional metrics produce a `MISS` and are skipped.
 
 The installed Augment bootstrap command is deferred because it writes host
 session and skill-index state. It must expose a side-effect-free output mode
@@ -63,14 +63,13 @@ before this harness measures it.
 ```bash
 bats tests/harness/artifact-budgets.bats
 bash tools/measure-artifact-sizes.sh --dry-run
-
-> **`--dry-run` NEVER exits non-zero.** It prints `BREACH` rows and returns 0,
-> because only the `compare` path populates `budget_breaches`. Checking `$?`
-> after a dry run tells you nothing -- read the rows. Run without the flag to
-> get a real exit code.
 python3 tools/resident-cost-report.py --repo --text
 python3 tools/resident-cost-report.py --host --text
 ```
+
+Read the `BREACH` rows in `--dry-run` output. Breaches alone leave the dry-run
+exit status at zero. A required metric acquisition error still exits non-zero.
+Run `BUDGET_MODE=strict bash tools/measure-artifact-sizes.sh` to fail on either.
 
 ## Rebaseline workflow
 
@@ -122,9 +121,10 @@ scripted rebaselining in CI.
 | Value | Behavior | Default location |
 |---|---|---|
 | `strict` | Non-zero exit on any budget breach | Local (script default) |
-| `advisory` | Prints warning, exits 0 | CI while gaining confidence |
+| `advisory` | Reports breaches and exits 0 if required measurements succeed | CI for this suite |
 
-Override per invocation:
+[CI Bats policy](../../tests/ci-bats-policy.txt) sets `BUDGET_MODE=advisory`
+for `tests/harness/artifact-budgets.bats`. Override per invocation locally:
 
 ```bash
 BUDGET_MODE=advisory bats tests/harness/artifact-budgets.bats
@@ -205,7 +205,7 @@ copy it to an isolated temporary home before exercising `--host`.
 
 ## Troubleshooting
 
-**CI job is red (strict mode breach):**
+**Strict comparison reports a breach:**
 1. Check whether the size increase is intentional (new skill, expanded rule file).
 2. If intentional and reviewed: rebaseline with `--allow-breach <artifact-id>`
    for each breached row, inspect every `OVERRIDE` line, then commit.
@@ -233,7 +233,7 @@ printed sizes against the baseline and budget columns.
 - [ ] At least seven consecutive days of CI runs are linked below
 - [ ] Every linked run contains zero advisory budget breaches
 - [ ] No pending rebaselines in flight on any open PR
-- [ ] Flip `BUDGET_MODE` to `strict` in the workflow env
+- [ ] Remove the advisory override for this suite from `tests/ci-bats-policy.txt`
 
 Advisory mode exits successfully even when it reports a breach. Promotion is
 therefore manual and evidence-based; a green CI badge alone is insufficient.
