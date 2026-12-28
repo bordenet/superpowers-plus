@@ -1389,8 +1389,10 @@ def check_at(words, i, depth, repo, inherited):
             key, _, val = pair.partition("=")
             if key.lower().startswith("alias."):
                 inline[key[6:].lower()] = val
-            elif key.lower().startswith("include"):
-                repo, overridable = None, True
+            else:
+                # Any other key can switch on an includeIf that redefines aliases.
+                repo = None
+                overridable = overridable or key.lower().startswith("include")
             k += 1 if attached else 2
             continue
         if w.startswith("--config-env"):

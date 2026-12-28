@@ -85,3 +85,13 @@ _allowed() { [ "$status" -eq 0 ] || { echo "expected ALLOW, got exit $status"; e
 @test "AL18 the usual approval phrase still approves the push" {
   jq -cn '{type:"user",origin:{kind:"human"},message:{role:"user",content:"Approve push, approve PR, approve merge; continue"}}' >> "$TPATH"
   _bash "git -C $B st origin feature/x"; _allowed; }
+@test "AL28 any other -c can switch on an includeIf that redefines the alias" {
+  printf '[alias]\n\tst = push\n' > "$BATS_TEST_TMPDIR/inc"
+  git -C "$A" config 'includeIf.hasconfig:remote.*.url:https://example.invalid/**.path' "$BATS_TEST_TMPDIR/inc"
+  local u='remote.x.url=https://example.invalid/a'
+  [ "$(git -C "$A" -c "$u" config --get alias.st)" = push ]
+  _bash "git -c $u st origin x"; _blocked
+  _bash "git -c$u st origin x"; _blocked; }
+@test "AL29 control: other -c options leave built-ins and inline aliases alone" {
+  _bash "git -c user.name=x status"; _allowed
+  _bash "git -c user.name=x -c alias.z=status z"; _allowed; }
