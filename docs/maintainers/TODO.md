@@ -11,7 +11,11 @@ Dependabot alerts. [Issue #1187](https://github.com/bordenet/superpowers-plus/is
 is closed (20260817-04). The `@hono/node-server` alert follow-up (20260817-05)
 can also leave the queue.
 
-## Next check
+## Next checks
+
+- [ ] **Plan context.** Confirm that a worker receiving only the last task sees
+  the plan’s global constraints and stops before plan-wide checks. See the
+  [7.1.0 comparison](../upstream/2026-12-28-obra-7.1.0.md) for a test plan.
 
 - [ ] **20260920-01 · Cursor discovery.** After a fresh install, confirm Cursor lists
   `sp-llm-review` and opens its `reference.md` from outside the checkout. The loader
