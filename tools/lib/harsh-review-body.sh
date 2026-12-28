@@ -427,13 +427,44 @@ graph_path = os.path.join(repo_root, 'docs', 'skill-dependency-graph.md')
 if os.path.exists(graph_path):
     with open(graph_path) as f:
         lines = f.readlines()
+    trigger_nodes = {}
     for i, line in enumerate(lines, 1):
+        if '["Trigger:' in line:
+            match = re.fullmatch(r'  \w+\["Trigger: ([a-z][a-z0-9-]*)(?: \[internal\])?"\]', line.rstrip())
+            if match:
+                trigger_nodes[i] = match.group(1)
+            else:
+                errors.append(f'FAIL  skill-dependency-graph.md:{i}: malformed Mermaid trigger')
+            continue
         m = re.search(r'\["([a-z][a-z0-9-]+)', line)
         if not m:
             continue
         name = m.group(1)
         if name not in valid:
             errors.append(f'FAIL  skill-dependency-graph.md:{i}: orphaned Mermaid node: {name!r}')
+
+    if trigger_nodes:
+        # Resolve labels against actual trigger arrays, including inline YAML.
+        import subprocess
+        reader = '''
+            const fs = require('fs');
+            const path = require('path');
+            const {parseFrontmatter} = require('./lib/frontmatter.js');
+            const triggers = fs.readdirSync('skills', {recursive: true})
+                .filter(file => path.basename(file) === 'skill.md')
+                .map(file => parseFrontmatter(fs.readFileSync(path.join('skills', file), 'utf8')).triggers);
+            console.log(JSON.stringify(triggers));
+        '''
+        try:
+            registry = json.loads(subprocess.check_output(['node', '-e', reader], cwd=repo_root))
+        except (OSError, subprocess.CalledProcessError, ValueError) as exc:
+            errors.append(f'FAIL  skill-dependency-graph.md: trigger registry unavailable ({type(exc).__name__})')
+        else:
+            for i, trigger in trigger_nodes.items():
+                matches = sum(trigger in triggers for triggers in registry)
+                if matches != 1:
+                    reason = 'ambiguous' if matches else 'orphaned'
+                    errors.append(f'FAIL  skill-dependency-graph.md:{i}: {reason} Mermaid trigger: {trigger!r}')
 
 # 5. Coordination fields (WARN only — cross-repo refs are legitimate)
 for domain in os.listdir(skills_root):
