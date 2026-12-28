@@ -4,18 +4,18 @@
   "roots": {
     ".codex/skills": {
       "entries": 298,
-      "bytes": 2064313,
-      "sha256": "1967c8b479da8bc265453f5773b9b8b4cd9844020f695459ec61d1969c1542ef"
+      "bytes": 2064720,
+      "sha256": "208e901e58c46387f1a1b92576dd24379c4d81cbec59ad9eff339a0129df9733"
     },
     ".claude/skills": {
       "entries": 298,
-      "bytes": 2064313,
-      "sha256": "1967c8b479da8bc265453f5773b9b8b4cd9844020f695459ec61d1969c1542ef"
+      "bytes": 2064720,
+      "sha256": "208e901e58c46387f1a1b92576dd24379c4d81cbec59ad9eff339a0129df9733"
     },
     ".agents/skills": {
       "entries": 179,
-      "bytes": 1453547,
-      "sha256": "80ccfb155cc98b451fc99129b704250218873f982dfb3fca42a885a03157dcec"
+      "bytes": 1453954,
+      "sha256": "79b4cad0a9026d43933352247bf5b079ba354214cd7918d64be7af241a0c76a4"
     },
     ".augment/rules": {
       "entries": 1,
