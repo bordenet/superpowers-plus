@@ -336,7 +336,7 @@ if [[ -n "$DIFFRANGE" ]]; then
     if [[ -n "$NON_ASCII" ]]; then
         advisory "NON-ASCII ADVISORY: added lines contain non-ASCII characters"
         echo "$NON_ASCII"
-        echo "    GitLab ASCII-only commit-msg hook may reject on push."
+        echo "    An ASCII-only commit-msg hook may reject the message."
         log_advisory "non-ascii" "$SOURCE"
     fi
 fi

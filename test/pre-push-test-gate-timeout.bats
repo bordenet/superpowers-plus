@@ -4,6 +4,8 @@
 # must be overridable through PRE_PUSH_TEST_TIMEOUT.
 
 setup() {
+    # A real push may extend its deadline. Each nested gate sets its own policy.
+    unset PRE_PUSH_TEST_TIMEOUT
     REPO_ROOT_REAL="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)"
     WORK="$(mktemp -d)"
     WORK="$(cd "$WORK" && pwd -P)"

@@ -94,7 +94,7 @@ When the user mentions any of these in conversation, this skill activates before
 | **Retry suffix** | Branch name ends in `-vN` | Recover the original branch via amend + force-with-lease |
 | **Back-sync / mirror naming** | Name matches `back-sync/*`, `sync/*`, `mirror/*`, etc. | Use forward-port semantics (branch off destination, pull source forward) |
 | **Anti-leak patterns** | Diff contains literal `<word>-internal-*`, `*-secret-*`, etc. | Use `FAKE-LEAK-PATTERN-FOR-TEST` placeholder |
-| **Non-ASCII in diff** | Added lines contain non-ASCII | GitLab ASCII-only commit-msg hook may reject |
+| **Non-ASCII in diff** | Added lines contain non-ASCII | An ASCII-only commit hook may reject the message |
 | **Identical error loop** | Two consecutive opaque errors after retry | STOP and diagnose before retrying again |
 
 ALL advisories print a soft message and exit 0. The script never blocks.

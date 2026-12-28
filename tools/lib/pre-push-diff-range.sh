@@ -12,6 +12,44 @@
 # monolithic script could -- every gate that needs it sources this file and
 # calls resolve_diff_range() once per pushed ref.
 
+# The mirror check and IP gate must agree on the destination. Compare only
+# the hostname, never a username or repository path. An unresolved target
+# still needs a scan, but a missing origin cannot establish mirror ancestry.
+public_push_url() {
+    local authority host digest domain
+    [[ -n "$1" ]] || return 0
+    # An SCP path begins at the colon. Only URL syntax permits a password
+    # or port in the authority. Neither may consume an @ in the project path.
+    case "$1" in
+        *://*) authority=${1#*://}; authority=${authority%%/*} ;;
+        *) authority=${1%%[:/]*} ;;
+    esac
+    authority=${authority##*@}
+    host=${authority%%:*}
+    # A local path is a mirror. A malformed network URL still needs a scan.
+    if [[ -z "$host" ]]; then
+        [[ "$1" == *://* && "$1" != file://* ]]
+        return
+    fi
+    host=$(printf '%s' "${host%.}" | LC_ALL=C tr '[:upper:]' '[:lower:]') || return 0
+    case "$host" in
+        github.com|*.github.com|bitbucket.org|*.bitbucket.org) return 0 ;;
+        *.com) ;;
+        *) return 1 ;;
+    esac
+    # Match the hosted glab domain and its SSH subdomains by fingerprint.
+    # The public IP policy omits the provider name, including in hook code.
+    # An unavailable classifier must not silently skip the audit.
+    domain=${host%.com}
+    domain=${domain##*.}.com
+    digest=$(printf '%s' "$domain" | python3 -I -c '
+import hashlib, sys
+print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())
+') || return 0
+    [[ -n "$digest" ]] || return 0
+    [[ "$digest" == "20a83b42cd540c2fcdee61e4f14793ede774fa8258835683a7c8e885a8c270c2" ]]
+}
+
 # resolve_push_base_ref <remote_name> [<anchor_sha>]
 # Finds the best available ref to diff against: the branch's own upstream
 # tracking ref first, then the pushed remote's canonical flow branches, then

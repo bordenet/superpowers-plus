@@ -4,18 +4,18 @@
   "roots": {
     ".codex/skills": {
       "entries": 298,
-      "bytes": 2064720,
-      "sha256": "208e901e58c46387f1a1b92576dd24379c4d81cbec59ad9eff339a0129df9733"
+      "bytes": 2062764,
+      "sha256": "cbfdbd44ca802fcf71ff88f9a5df08894a124e4a4e1c198945ed0da05a7372b9"
     },
     ".claude/skills": {
       "entries": 298,
-      "bytes": 2064720,
-      "sha256": "208e901e58c46387f1a1b92576dd24379c4d81cbec59ad9eff339a0129df9733"
+      "bytes": 2062764,
+      "sha256": "cbfdbd44ca802fcf71ff88f9a5df08894a124e4a4e1c198945ed0da05a7372b9"
     },
     ".agents/skills": {
       "entries": 179,
-      "bytes": 1453954,
-      "sha256": "79b4cad0a9026d43933352247bf5b079ba354214cd7918d64be7af241a0c76a4"
+      "bytes": 1452092,
+      "sha256": "e36c03751e7b9a879862cd05a640094bedc1511c4314e8bef90820baffb66d45"
     },
     ".augment/rules": {
       "entries": 1,
@@ -24,8 +24,8 @@
     },
     ".claude/commands": {
       "entries": 65,
-      "bytes": 32565,
-      "sha256": "b061b53089d3feec66aaa0414117da2b890bc9d9113f729a44c2916f2eac8e78"
+      "bytes": 32452,
+      "sha256": "a88018e3ec051c57a4dae32abb795e61d8814133b275ced722e0eefd48d71674"
     },
     ".local/bin": {
       "entries": 3,

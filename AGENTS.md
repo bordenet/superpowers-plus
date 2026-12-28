@@ -106,6 +106,12 @@ Load `.ai-guidance/skill-file-structure.md` before editing skills.
 
 ### 🔴 Git Workflow — GitHub First, Always
 
+For a PR check wait, run `tools/ship.sh --wait-checks PR_URL --all` once in
+the background. Use its exit status as the wake-up signal. Report transitions
+and failures. Avoid timed status queries, repeated watch output and parallel
+watchers for the same PR. If the stream ends without a result, report the exit
+and leave the PR open for verification. The command grants no merge authority.
+
 **Remote in this clone:**
 - `origin` = GitHub (bordenet/superpowers-plus) — **sole source of truth**
 

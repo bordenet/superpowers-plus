@@ -15,7 +15,7 @@ Complete list of skills in superpowers-plus. Auto-trigger skills fire based on c
 | `branch-sync-gate` | Pull gate — MANDATORY before any work on an existing shared branch. git fetch + status check before touching code, running tests, or making changes. |
 | `code-review-battery` | Dispatches up to 7 parallel specialist reviewers instead of one shallow pass. Slash command: `/sp-cr-battery [min-score]` (optional 1.0–10.0 quality threshold, default 7.0). |
 | `codebase-recon` | Investigates a feature area, RCA, or cross-repo audit through 8 structured lenses (security, auth, data flow, error handling, config/secrets, test coverage, API surface, cross-repo consistency). Produces a findings table with evidence. |
-| `codeowners-drift-audit` | Audits CODEOWNERS for unowned files, dead rules, and invalid owner references. Works with GitHub and GitLab; degrades to advisory-only when neither CLI is authenticated. |
+| `codeowners-drift-audit` | Audits CODEOWNERS for unowned files, dead rules, and invalid owner references. Uses `gh` or `glab` for user lookups. Without an authenticated CLI the report is advisory only. |
 | `cognitive-complexity-refactoring` | Refactors functions flagged by Biome for excessive cognitive complexity. |
 | `debug-conductor` | PREVIEW. Conductor-led bounded investigation for complex distributed incidents. |
 | `debate` | Generates 3+ decision options, builds comparison matrix, red-teams the winner. |
@@ -28,7 +28,7 @@ Complete list of skills in superpowers-plus. Auto-trigger skills fire based on c
 | `field-rename-verification` | Traces READ, STORE, PASS paths when renaming fields or changing API contracts. |
 | `finishing-a-development-branch` | Guides completion of development work when implementation is done: mandates code review, presents merge/PR/cleanup options. |
 | `git-branch-conventions` | Enforces semantic prefix naming on branch creation. |
-| `gitlab-cli` | Full reference card for GitLab operations via `glab`: MRs, CI/CD, variables, issues, raw API. Includes macOS/Windows install and auth walkthrough. |
+| `glab-cli` | Install and authenticate `glab`, manage merge requests, pipelines, variables and issues, and call the project API. |
 | `hotfix-charter` | Gates `hotfix/*` and `fix/<TICKET-ID>-*` branches on a HOTFIX-CHARTER.md. Prevents scope creep on emergency fixes. |
 | `implementation-tracker` | Maintains a living progress document across multi-session implementations. |
 | `incident-revert-review` | Reviews a proposed incident revert for the protection it removes, the failure it may restore, and an adjacent path to check before the change decision. |
