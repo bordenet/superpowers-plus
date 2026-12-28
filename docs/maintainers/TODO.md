@@ -1,26 +1,35 @@
 # Maintainer handoff
 
-## After the December sync · 2026-12-28 UTC
+## December baseline
 
-Promotion [#1480](https://github.com/bordenet/superpowers-plus/pull/1480) put `main` at `2d0752b7`.
-The sync back to `dev` in [#1481](https://github.com/bordenet/superpowers-plus/pull/1481)
-put `dev` at `8f7a8233`. Both commits have the same tree (`e0b65340`).
+[#1491](https://github.com/bordenet/superpowers-plus/pull/1491) promoted the task
+boundary fix and operating instructions to `main`. [#1492](https://github.com/bordenet/superpowers-plus/pull/1492)
+synced the release history back to `dev` with zero file changes.
+The earlier [issue #1187](https://github.com/bordenet/superpowers-plus/issues/1187)
+and dependency follow-up (20260817-04 and 20260817-05) are closed.
 
-Before #1482 opened, GitHub CLI reported zero open PRs, zero open issues and zero open
-Dependabot alerts. [Issue #1187](https://github.com/bordenet/superpowers-plus/issues/1187)
-is closed (20260817-04). The `@hono/node-server` alert follow-up (20260817-05)
-can also leave the queue.
+## Verified on December 28, 2026 UTC
+
+- [x] **Plan context.** The [last task’s brief](../upstream/2026-12-28-obra-7.1.0.md)
+  includes plan constraints and excludes the preceding task and plan-wide checks.
+  [#1493](https://github.com/bordenet/superpowers-plus/pull/1493) covers the shared extractor.
+- [x] **20260920-01 · Cursor discovery.** Native Cursor Agent listed `sp-llm-review`
+  in an empty directory outside the checkout. A read-only Cursor session opened
+  `SKILL.md` and its companion `reference.md` from a fresh workspace skill directory.
+  Both files matched the installer output byte for byte. To repeat the check,
+  copy the freshly installed `.agents/skills/sp-llm-review` folder into the same
+  relative path in a temporary workspace. Check Cursor Agent’s
+  `available_commands_update` event for `sp-llm-review`. Then ask Cursor to
+  open the pair in read-only mode. Check `readToolCall.result.success` for
+  each workspace path and compare the file sizes with the fresh install.
+- [x] **[Dependency graph](../skill-dependency-graph.md).** All 126 skills appear once.
+  Independent checks found 82 connections inside diagrams, 122 across groups and
+  two external handoffs. The full generated document passed the public IP scan.
 
 ## Next checks
 
-- [ ] **Plan context.** Confirm that a worker receiving only the last task sees
-  the plan’s global constraints and stops before plan-wide checks. See the
-  [7.1.0 comparison](../upstream/2026-12-28-obra-7.1.0.md) for a test plan.
-
-- [ ] **20260920-01 · Cursor discovery.** After a fresh install, confirm Cursor lists
-  `sp-llm-review` and opens its `reference.md` from outside the checkout. The loader
-  read the reference from the shared `.agents/skills` directory in a shell test.
-  The test did not exercise Cursor’s skill discovery.
+See the [remaining upstream checks](../upstream/2026-12-28-obra-7.1.0.md#other-differences-to-verify)
+for helper locations, worktree creation, cleanup and brainstorming.
 
 ## December follow-ups
 

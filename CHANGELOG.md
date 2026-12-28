@@ -35,6 +35,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Task briefs** carry the plan header into each task and stop at the next section of equal or higher rank. Keep shared rules before the first task and put task-specific instructions under deeper headings.
+- **Skill dependency graph** now shows all 126 skills and 206 distinct relationships. The generator reads lists that wrap across lines and identifies CLI setup skills by their unique public triggers.
 - **Task briefs** now stop before a sibling such as Task 6b when a worker asks for Task 6. The extractor accepts IDs such as A1 and 2.1, keeps nested steps and ignores example headings inside fenced code. It reports an error when an unclosed fence hides the next task.
 - **PR Content IP Scan** runs again on PRs into `dev` and `main`. The workflow reads the title and body and runs the scanner from the base commit. Reviews of the workflow file itself still need to check how the PR runs the scan.
 
