@@ -338,7 +338,7 @@ PYEOF
 #
 # Current transcripts mark the human's prompts with origin.kind "human". When
 # any record in the file carries an origin, only those prompts count, plus
-# the human's AskUserQuestion answers, read from the structured
+# AskUserQuestion answers, read from the structured
 # toolUseResult.answers (never from the rendered text, whose question side
 # Claude writes and could shape to look like an answer). A transcript with no
 # origin anywhere predates the field or comes from another client (Cursor,
@@ -371,11 +371,9 @@ _APPROVAL_QUESTION = re.compile(
     re.IGNORECASE | re.DOTALL)
 
 class _Answer(str):
-    """Text that came only from AskUserQuestion structured answers. Each
-    answer value is checked on its own by direct_approval_text, after the
-    "(Recommended)" tag Claude adds to an option label is removed, so a
-    clicked "Approve push (Recommended)" counts and a typed "Other" answer
-    holding a relay does not."""
+    """Structured values can be typed or supplied by software, even when
+    they match an option. Check their shape individually and apply the
+    same relay history as for a typed approval."""
     values = ()
 
 def _make_answer(values):
@@ -383,13 +381,21 @@ def _make_answer(values):
     ans.values = tuple(values)
     return ans
 
+def _label(text):
+    trimmed = text.rstrip()
+    tag = "(recommended)"
+    return trimmed[:-len(tag)].rstrip() if trimmed.lower().endswith(tag) else text
+
 def _structured_answers(obj):
     tur = obj.get("toolUseResult")
     answers = tur.get("answers") if isinstance(tur, dict) else None
     if not isinstance(answers, dict):
         return _make_answer([])
-    return _make_answer([v for k, v in answers.items()
-                         if isinstance(v, str) and isinstance(k, str) and _APPROVAL_QUESTION.search(k)])
+    values = []
+    for question, value in answers.items():
+        if isinstance(value, str) and isinstance(question, str) and _APPROVAL_QUESTION.search(question):
+            values.append(value)
+    return _make_answer(values)
 
 # Records an origin-less (older or SDK) transcript still marks as not typed by
 # the human: harness wrappers, background-task results, sub-agent threads.
@@ -454,17 +460,21 @@ def _legacy_not_human(obj, content):
         return True
     return _status_ping_only(content)
 
-def _text(content, ask_ids, obj, modern):
+def _text(content, ask_ids, obj):
     """Text of a user-role record: plain text parts, plus answers to an
     AskUserQuestion this session's assistant asked."""
     if isinstance(content, str):
         return content
     parts, answers_only = [], True
+    has_answer = False
+    origin = obj.get("origin")
+    human = isinstance(origin, dict) and origin.get("kind") == "human"
     if isinstance(content, list):
         for p in content:
             if not isinstance(p, dict):
                 continue
             if isinstance(p.get("text"), str):
+                human = human and p.get("type") == "text"
                 if _ide_context_part(p["text"]):
                     # IDE harness context sent as its own part beside the
                     # typed prompt; a typed prompt cannot create a part.
@@ -477,11 +487,46 @@ def _text(content, ask_ids, obj, modern):
                 # toolUseResult but never origin). The rendered text is never
                 # read: its question side is Claude's and could be shaped to
                 # look like an answer. Without toolUseResult, nothing counts.
-                parts.append(_structured_answers(obj))
+                if not has_answer:
+                    has_answer = True
+                    parts.append(_structured_answers(obj))
+    if human and not answers_only and not has_answer:
+        ordinary = [part for part in parts if not _notice(part)]
+        if any(part.strip() for part in ordinary):
+            parts = ordinary
     joined = " ".join(parts)
     if parts and answers_only:
-        return _make_answer([v for a in parts for v in getattr(a, "values", ())])
+        return parts[0]
     return joined
+
+def _notice(text):
+    """Consume whole sibling blocks only. Reject nested or incomplete tags."""
+    start, end = "<system-reminder>", "</system-reminder>"
+    pos, found = 0, False
+    while pos < len(text):
+        if text[pos].isspace():
+            pos += 1
+            continue
+        if not text.startswith(start, pos):
+            return False
+        pos += len(start)
+        close = text.find(end, pos)
+        if close < 0 or text.find(start, pos, close) >= 0:
+            return False
+        pos = close + len(end)
+        found = True
+    if not found:
+        return False
+    # Canonical ordering of a long combining run can take quadratic time.
+    if any(unicodedata.combining(c) for c in text):
+        return False
+    clean = unicodedata.normalize("NFKC", text).lower()
+    clean = "".join(c for c in clean if unicodedata.category(c) != "Cf")
+    return not re.search(
+        r"approve\s+(?:(?:the\s+)?push|release|strict)|release\s+approved|strict[\s-]?disable\s+approved|"
+        r"(?:revoke|cancel)\s+(?:push|release|strict)|do\s+not\s+(?:push|release|disable)|"
+        r"stop\s+pushing|you\s+may\s+(?:push|disable)|proceed\s+with\s+push|promote\s+to\s+main",
+        clean)
 
 def _ide_context_part(text):
     """True for a content part that is wholly one <ide_...> harness block."""
@@ -491,14 +536,16 @@ def _ide_context_part(text):
 
 def _ask_answer_only(content, ask_ids, obj):
     # Modern transcripts: a no-origin user record is read ONLY for the
-    # human's AskUserQuestion answers; its other text (tool output, command
+    # structured AskUserQuestion answers; its other text (tool output, command
     # stdout, summaries) is not the human typing.
     if not isinstance(content, list):
         return ""
-    return _make_answer([v for p in content
-                         if isinstance(p, dict) and p.get("type") == "tool_result"
-                         and isinstance(p.get("tool_use_id"), str) and p.get("tool_use_id") in ask_ids
-                         for v in _structured_answers(obj).values])
+    results = [p.get("tool_use_id") for p in content
+               if isinstance(p, dict) and p.get("type") == "tool_result"]
+    for call in results:
+        if isinstance(call, str) and call in ask_ids:
+            return _structured_answers(obj)
+    return ""
 
 def _augment_messages(path):
     # Augment Agent sessions are one JSON document with chatHistory turns.
@@ -515,7 +562,7 @@ def _augment_messages(path):
     msgs = []
     for turn in doc.get("chatHistory", []):
         if isinstance(turn, dict) and turn.get("type") == "human":
-            t = _text(turn.get("content", ""), set(), {}, False)
+            t = _text(turn.get("content", ""), set(), {})
             if t.strip():
                 msgs.append(t)
     return msgs
@@ -554,8 +601,9 @@ def human_messages(path):
             ac = obj["message"].get("content")
         if isinstance(ac, list):
             for p in ac:
-                if isinstance(p, dict) and p.get("type") == "tool_use" \
-                        and p.get("name") == "AskUserQuestion" and isinstance(p.get("id"), str):
+                if not isinstance(p, dict) or p.get("type") != "tool_use" or not isinstance(p.get("id"), str):
+                    continue
+                if p.get("name") == "AskUserQuestion":
                     ask_ids.add(p["id"])
             continue
         t = ""
@@ -575,11 +623,11 @@ def human_messages(path):
             origin = obj.get("origin")
             if "origin" in obj and origin is not None:
                 if isinstance(origin, dict) and origin.get("kind") == "human":
-                    t = _text(content, ask_ids, obj, modern)
+                    t = _text(content, ask_ids, obj)
             elif modern:
                 t = _ask_answer_only(content, ask_ids, obj)
             elif not _legacy_not_human(obj, content):
-                t = _text(content, ask_ids, obj, modern)
+                t = _text(content, ask_ids, obj)
         if t.strip():
             msgs.append(t)
     return msgs
@@ -602,8 +650,8 @@ def human_messages(path):
 # (zero-width spaces, soft hyphens) are dropped, CR/CRLF become LF, and for
 # Cursor/Grok records only the <user_query> blocks are read, minus the exact
 # machine status-ping sentence; any text outside those blocks other than known
-# harness blocks voids the approval. AskUserQuestion answers skip the shape
-# rule: their provenance is the human's click (see _Answer). Text longer than _APPROVAL_MAX_CHARS never
+# harness blocks voids the approval. Structured answers are checked one
+# value at a time. Text longer than _APPROVAL_MAX_CHARS never
 # approves, which also bounds the cost of every regex below.
 import unicodedata
 
@@ -705,9 +753,8 @@ def relay_lead_in(msg):
     text = unicodedata.normalize("NFKC", msg[-2000:]).lower()
     return bool(_LEAD_IN_WORDS.search(text)) and not _APPROVAL_WORDS.search(text)
 
-def approval_at(msgs, i):
-    """direct_approval_text(msgs[i]), or "" when any of the human messages
-    just before it is a relay lead-in."""
+def approval_at(msgs, i, reason=None):
+    """Reject every direct approval within reach of a relay lead-in."""
     direct = direct_approval_text(msgs[i])
     if not direct:
         return direct
@@ -715,6 +762,8 @@ def approval_at(msgs, i):
     for j in range(i - 1, max(-1, i - 1 - _LEAD_IN_REACH), -1):
         m = msgs[j]
         if relay_lead_in(m):
+            if reason is not None:
+                reason.append(direct)
             return ""
         if isinstance(m, str) and len(m.split()) > 3:
             counted += 1
@@ -733,7 +782,7 @@ def direct_approval_text(msg):
         # already limited to an approval question (see _structured_answers).
         kept = []
         for value in msg.values:
-            value = re.sub(r"(?i)\s*\(recommended\)\s*$", "", value)
+            value = _label(value)
             if direct_approval_text(value):
                 kept.append(value)
         return " | ".join(kept)
@@ -1567,19 +1616,24 @@ recent_user_messages = human_messages(transcript_path)
 if not recent_user_messages:
     sys.exit(0)
 
+relay_blocked = False
 _n = len(recent_user_messages)
 for _i in range(_n - 1, max(_n - 10, 0) - 1, -1):
     msg = recent_user_messages[_i]
     msg_lower = msg.lower()
-    for phrase in REVOKE_PHRASES:
-        if re.search(phrase, msg_lower):
-            sys.exit(0)
-    direct_lower = approval_at(recent_user_messages, _i).lower()
+    if any(re.search(pattern, msg_lower) for pattern in REVOKE_PHRASES):
+        break
+    ignored = []
+    direct_lower = approval_at(recent_user_messages, _i, ignored).lower()
+    if ignored and any(re.search(pattern, ignored[0].lower()) for pattern in APPROVAL_PHRASES):
+        relay_blocked = True
     for phrase in APPROVAL_PHRASES:
         if re.search(phrase, direct_lower):
             print("strict-disable")
             sys.exit(0)
 
+if relay_blocked:
+    print("relay-blocked")
 sys.exit(0)
 EOF
   }
@@ -1591,6 +1645,9 @@ EOF
       echo "  command: $(printf '%s' "$CMD" | tr '\n' ' ')"
       echo "  This weakens branch protection on dev/main and requires its OWN approval -- a prior 'approve push' or 'promote to main' does NOT satisfy this gate by design (AGENTS.md: never bundled with the promotion approval itself)."
       echo "  The human types this on its own, with nothing else in the message: approve strict-disable"
+      if [[ "$STRICT_DISABLE_TOKEN" == "relay-blocked" ]]; then
+        echo "  An approval was found, but an earlier message reads as relayed text, so it was not counted."
+      fi
       echo "  A quoted, relayed or attributed approval does not count."
     } >&2
     log 2 no-approval-strict-disable fired
@@ -1651,14 +1708,17 @@ recent_user_messages = human_messages(transcript_path)
 if not recent_user_messages:
     sys.exit(0)
 
+relay_blocked = False
 _n = len(recent_user_messages)
 for _i in range(_n - 1, max(_n - 10, 0) - 1, -1):
     msg = recent_user_messages[_i]
     msg_lower = msg.lower()
-    for phrase in REVOKE_PHRASES:
-        if re.search(phrase, msg_lower):
-            sys.exit(0)
-    direct_lower = approval_at(recent_user_messages, _i).lower()
+    if any(re.search(pattern, msg_lower) for pattern in REVOKE_PHRASES):
+        break
+    ignored = []
+    direct_lower = approval_at(recent_user_messages, _i, ignored).lower()
+    if ignored and any(re.search(pattern, ignored[0].lower()) for pattern in APPROVAL_PHRASES):
+        relay_blocked = True
     for phrase in APPROVAL_PHRASES:
         if re.search(phrase, direct_lower):
             # Determine category (push vs release); suffix ":tr" marks transcript origin.
@@ -1671,6 +1731,8 @@ for _i in range(_n - 1, max(_n - 10, 0) - 1, -1):
                 print("release:tr")
             sys.exit(0)
 
+if relay_blocked:
+    print("relay-blocked")
 sys.exit(0)
 EOF
 }
@@ -1982,6 +2044,9 @@ if [[ -z "$TOKEN_CATEGORY" ]]; then
     # the model-visible stderr output.
     echo "  command: $(printf '%s' "$CMD" | tr '\n' ' ')"
     echo "  The human types this on its own, with nothing else in the message: approve push"
+    if [[ "$TOKEN_CATEGORY_RAW" == "relay-blocked" ]]; then
+      echo "  An approval was found, but an earlier message reads as relayed text, so it was not counted."
+    fi
     echo "  A quoted, relayed or attributed approval does not count."
   } >&2
   log 2 no-approval fired

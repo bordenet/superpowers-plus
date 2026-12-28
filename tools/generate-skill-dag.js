@@ -7,7 +7,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { parseInlineArray, extractStringValue } = require('../lib/frontmatter.js');
+const { parseInlineArray, hasUnquotedClosingBracket, parseFrontmatter: parseMetadata } = require('../lib/frontmatter.js');
 
 const SKILLS_DIR = path.join(__dirname, '..', 'skills');
 const DEFAULT_OUTPUT = path.join(__dirname, '..', 'docs', 'skill-dependency-graph.md');
@@ -61,7 +61,8 @@ function parseFrontmatter(content) {
     let coordObj = {};
     let coordCurrentKey = null;
 
-    for (const line of lines) {
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
       if (line.startsWith('coordination:')) {
         inCoordination = true;
         coordObj = {};
@@ -89,6 +90,13 @@ function parseFrontmatter(content) {
             coordCurrentKey = coordMatch[1];
             let val = coordMatch[2].trim();
             if (val.startsWith('[')) {
+              // A flow sequence may wrap onto further indented YAML lines.
+              while (!hasUnquotedClosingBracket(val) && i + 1 < lines.length && /^\s/.test(lines[i + 1])) {
+                val += ' ' + lines[++i].trim();
+              }
+              if (!hasUnquotedClosingBracket(val)) {
+                throw new Error('Unclosed coordination list: ' + coordCurrentKey);
+              }
               val = parseInlineArray(val).filter(Boolean); // drop empty strings
             } else if (val === '' || val === undefined) {
               // Empty value — may be followed by multiline list items
@@ -144,27 +152,49 @@ function extractSkillData() {
       if (fm.coordination && !fm.coordination.group) {
         console.error('WARNING: ' + fm.name + ' has coordination block but missing group — skipped from DAG');
       }
+      const { triggers } = parseMetadata(content);
       skills.push({
         name: fm.name,
         path: path.relative(SKILLS_DIR, file),
         coordination: fm.coordination || null,
-        triggers: fm.triggers || [],
+        triggers,
       });
     }
   }
   return skills;
 }
 
+// CLI setup skills expose the tool itself as a trigger alongside "install <tool>".
+// Use that public trigger consistently in diagrams, tables and handoffs.
+function graphLabels(skills) {
+  const labels = new Map();
+  for (const { name, triggers } of skills) {
+    const tool = triggers.find(t => /^[a-z][a-z0-9-]*$/.test(t) && triggers.includes('install ' + t));
+    if (tool && skills.filter(s => s.triggers.includes(tool)).length !== 1) {
+      throw new Error('Ambiguous CLI trigger in skill graph');
+    }
+    labels.set(name, tool ? 'Trigger: ' + tool : name);
+  }
+  return labels;
+}
+
 function formatGroupName(name) {
   return name.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 }
 
-// One 123-node graph.TD with every group as a subgraph is unreadable at
+// One large graph.TD with every group as a subgraph is unreadable at
 // GitHub's rendering width (the failure mode this replaces). Instead: one
 // small flowchart PER coordination.group (internal edges only), plus a
 // separate table of edges that cross group boundaries so no information is
 // lost -- decomposition instead of density.
 function generateMermaidByGroup(skills) {
+  const labels = graphLabels(skills);
+  const ids = new Map();
+  for (const [name, label] of labels) {
+    const id = label.replace(/^Trigger: /, 'trigger_').replace(/-/g, '_');
+    if ([...ids.values()].includes(id)) throw new Error('Duplicate skill graph node identifier');
+    ids.set(name, id);
+  }
   const groups = {};
   const skillGroup = {}; // name -> group, for cross-edge classification
 
@@ -187,14 +217,14 @@ function generateMermaidByGroup(skills) {
     const groupSkills = groups[groupKey];
     const lines = ['flowchart LR'];
     for (const skill of groupSkills) {
-      const nodeId = skill.name.replace(/-/g, '_');
-      const label = skill.coordination.internal ? skill.name + ' [internal]' : skill.name;
+      const nodeId = ids.get(skill.name);
+      const label = labels.get(skill.name) + (skill.coordination.internal ? ' [internal]' : '');
       lines.push('  ' + nodeId + '["' + label + '"]');
     }
 
     const edges = {};
     for (const skill of groupSkills) {
-      const fromId = skill.name.replace(/-/g, '_');
+      const fromId = ids.get(skill.name);
 
       // requires: dashed arrow FROM required skill TO this skill (required runs first)
       for (const req of skill.coordination.requires || []) {
@@ -202,7 +232,7 @@ function generateMermaidByGroup(skills) {
           crossEdges.push({ from: req, to: skill.name, type: 'requires' });
           continue;
         }
-        const reqId = req.replace(/-/g, '_');
+        const reqId = ids.get(req);
         const edge = reqId + '-.->' + fromId;
         if (!edges[edge]) { lines.push('  ' + reqId + ' -.->|then| ' + fromId); edges[edge] = true; }
       }
@@ -213,7 +243,7 @@ function generateMermaidByGroup(skills) {
           crossEdges.push({ from: skill.name, to: en, type: 'enables' });
           continue;
         }
-        const enId = en.replace(/-/g, '_');
+        const enId = ids.get(en);
         const edge = fromId + '-->' + enId;
         if (!edges[edge]) { lines.push('  ' + fromId + ' -->|enables| ' + enId); edges[edge] = true; }
       }
@@ -224,7 +254,7 @@ function generateMermaidByGroup(skills) {
           crossEdges.push({ from: skill.name, to: esc, type: 'escalates to' });
           continue;
         }
-        const escId = esc.replace(/-/g, '_');
+        const escId = ids.get(esc);
         const edge = fromId + '==>' + escId;
         if (!edges[edge]) { lines.push('  ' + fromId + ' ==>|escalates to| ' + escId); edges[edge] = true; }
       }
@@ -250,7 +280,14 @@ function generateMermaidByGroup(skills) {
     return true;
   });
 
-  return { groupDiagrams, crossEdges: dedupedCrossEdges };
+  const crossGroup = [];
+  const external = [];
+  for (const edge of dedupedCrossEdges) {
+    const local = labels.has(edge.from) && labels.has(edge.to);
+    const target = local ? crossGroup : external;
+    target.push({ ...edge, from: labels.get(edge.from) || edge.from, to: labels.get(edge.to) || edge.to });
+  }
+  return { groupDiagrams, labels, crossEdges: crossGroup, external };
 }
 
 function getGroupPurpose(group) {
@@ -269,12 +306,11 @@ function generateMarkdown(skills, dag) {
   var groupSet = {};
   coordinated.forEach(function(s) { groupSet[s.coordination.group] = true; });
   var groups = Object.keys(groupSet).filter(function(g) { return g && g !== 'undefined'; }).sort();
-  var today = new Date().toISOString().split('T')[0];
 
   var groupTable = groups.map(function(g) {
     var gSkills = coordinated.filter(function(s) { return s.coordination.group === g; })
       .sort(compareCoordinationOrder);
-    var names = gSkills.map(function(s) { return '`' + s.name + '`'; }).join(', ');
+    var names = gSkills.map(function(s) { return '`' + dag.labels.get(s.name) + '`'; }).join(', ');
     return '| ' + formatGroupName(g) + ' | ' + names + ' | ' + getGroupPurpose(g) + ' |';
   }).join('\n');
 
@@ -284,16 +320,18 @@ function generateMarkdown(skills, dag) {
       '```mermaid\n' + gd.mermaid + '\n```\n';
   }).join('\n');
 
-  var crossEdgeTable = dag.crossEdges.length
-    ? dag.crossEdges
+  function edgeTable(edges) {
+    return edges.length
+      ? edges
         .sort(function(a, b) { return a.from.localeCompare(b.from); })
         .map(function(e) { return '| `' + e.from + '` | ' + e.type + ' | `' + e.to + '` |'; })
         .join('\n')
-    : '| _none_ | | |';
+      : '| _none_ | | |';
+  }
 
   return '# Skill Dependency Graph\n\n' +
     '> **Auto-generated** by `tools/generate-skill-dag.js`\n' +
-    '> **Last updated:** ' + today + '\n\n' +
+    '> CLI setup skills are identified by their unique tool trigger.\n\n' +
     'This document visualizes the coordination relationships between skills in superpowers-plus. ' +
     'One diagram per `coordination.group` (internal edges only) -- a single graph with all ' +
     (skills.length) + ' skills and every cross-group edge is unreadable at GitHub\'s rendering ' +
@@ -305,7 +343,12 @@ function generateMarkdown(skills, dag) {
     'Edges whose source and target skills belong to different coordination groups -- not drawn above to keep each group\'s diagram readable.\n\n' +
     '| From | Edge | To |\n' +
     '|------|------|-----|' + '\n' +
-    crossEdgeTable + '\n\n' +
+    edgeTable(dag.crossEdges) + '\n\n' +
+    '## External Handoffs\n\n' +
+    'These coordination targets are outside the local skill catalog.\n\n' +
+    '| From | Edge | To |\n' +
+    '|------|------|-----|\n' +
+    edgeTable(dag.external) + '\n\n' +
     '## Coordination Groups\n\n' +
     '| Group | Skills | Purpose |\n' +
     '|-------|--------|---------|' + '\n' +
@@ -314,7 +357,7 @@ function generateMarkdown(skills, dag) {
     '| Edge Type | Meaning |\n' +
     '|-----------|---------|' + '\n' +
     '| `-->` solid | "enables" — this skill unlocks the next |\n' +
-    '| `-.->` dashed | "requires" — must run before |\n' +
+    '| `-.->` dashed (`then`) | The From skill runs first. The To skill requires it. |\n' +
     '| `==>` thick | "escalates to" — fallback if insufficient |\n' +
     '| `[internal]` | Not user-invocable; called by other skills |\n\n' +
     '## Namespaced Triggers\n\n' +

@@ -25,17 +25,80 @@ else
   out="$dir/task-${n}-brief.md"
 fi
 
-awk -v n="$n" '
-  /^```/ { infence = !infence }
-  !infence && /^#+[ \t]+Task[ \t]+[0-9]+/ {
-    intask = ($0 ~ ("^#+[ \t]+Task[ \t]+" n "([^0-9]|$)"))
+# Keep the output private until we know a missing fence did not hide the
+# boundary. A failed extraction must not leave a partial brief for dispatch.
+tmp=$(mktemp "${out}.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+
+TASK_BRIEF_PLAN="$plan" TASK_BRIEF_ID="$n" awk '
+  BEGIN { wanted = ENVIRON["TASK_BRIEF_ID"] }
+  /^ ? ? ?(```|~~~)/ {
+    marker = $0
+    sub(/^ */, "", marker)
+    match(marker, /^`+|^~+/)
+    suffix = substr(marker, RLENGTH + 1)
+    marker = substr(marker, 1, RLENGTH)
+    if (!infence) {
+      infence = 1
+      opener = marker
+      fence_line = NR
+      hidden = 0
+    } else if (index(marker, opener) == 1 && suffix ~ /^[[:space:]]*$/) {
+      # A longer fence can contain examples with shorter delimiters.
+      infence = 0
+    }
+  }
+  # A peer or shallower section belongs to the plan, even after its last task.
+  intask && !infence && /^ ? ? ?#+([ \t]|$)/ {
+    match($0, /#+/)
+    if (RLENGTH <= level) intask = 0
+  }
+  /^ ? ? ?#+[ \t]+Task[ \t]+/ {
+    id = $0
+    sub(/^ ? ? ?#+[ \t]+Task[ \t]+/, "", id)
+    # Task notes and Task Overview are ordinary headings. Compare IDs as
+    # literal strings so a dot cannot match a digit, and 01 differs from 1.
+    if (match(id, /^[A-Za-z0-9]+(\.[A-Za-z0-9]+)*/) && substr(id, 1, RLENGTH) ~ /[0-9]/) {
+      id = substr(id, 1, RLENGTH)
+      if (infence) {
+        hidden = 1
+      } else {
+        seen_task = 1
+        match($0, /#+/)
+        # Only a deeper, related heading is a substep (7a or 7.1 under 7).
+        subtask = intask && RLENGTH > level && index(id, wanted) == 1 &&
+          substr(id, length(wanted) + 1, 1) ~ /[A-Za-z.]/
+        if (!subtask) {
+          intask = ("id:" id == "id:" wanted)
+          level = RLENGTH
+        }
+      }
+    }
+  }
+  # Hold the preamble until a match so a missing task still emits no brief.
+  !seen_task { header[NR] = $0 }
+  intask && !found {
+    for (i = 1; i in header; i++) print header[i]
+    found = 1
   }
   intask { print }
-' "$plan" > "$out"
+  END {
+    if (infence && (intask || (!found && hidden))) {
+      where = "code fence opened at line " fence_line " of " ENVIRON["TASK_BRIEF_PLAN"] " never closes"
+      if (hidden) {
+        print "task-brief: " where " and hides a Task heading. Close the fence and rerun." > "/dev/stderr"
+        if (intask) exit 4
+      } else {
+        print "task-brief: warning: " where " but hides no Task heading." > "/dev/stderr"
+      }
+    }
+  }
+' "$plan" > "$tmp"
 
-if [ ! -s "$out" ]; then
+if [ ! -s "$tmp" ]; then
   echo "task ${n} not found in ${plan} (no heading matching 'Task ${n}')" >&2
   exit 3
 fi
 
+cat "$tmp" > "$out"
 echo "wrote ${out}: $(wc -l < "$out" | tr -d ' ') lines"

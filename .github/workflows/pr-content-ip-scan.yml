@@ -9,15 +9,19 @@ name: PR Content IP Scan
 # through every local commit-msg hook and pre-push gate untouched, and
 # only becomes visible in git history after the merge has already happened.
 #
-# Uses pull_request_target (not pull_request) deliberately: this workflow
-# file must run using the BASE branch's version of itself, not the PR
-# branch's -- otherwise a PR could edit this very file to neuter its own
-# gate. This is the standard-safe pull_request_target pattern: the PR's
-# head ref is never checked out and no PR-controlled code ever executes;
-# only two plain text fields (title, body) are read, via `env:` (never
-# interpolated directly into a shell script) to avoid script injection.
+# Uses pull_request. It used pull_request_target until December 2026, so
+# that the BASE branch's copy of this file always ran. GitHub now blocks
+# pull_request_target on public repositories by default (enforced
+# 2026-12-02), which left every run of this job a startup failure from
+# Dec 3. The change of trigger costs one property: a PR runs its own copy of
+# this workflow file, so a PR that edits this file can weaken its own scan.
+# Two things still hold. The scan script is checked out from the base
+# commit, never from the PR head, so a PR cannot change the banned-term list
+# or the scanner. And the title and body are read only via `env:`, never
+# interpolated into a shell script, to avoid script injection. Review any PR
+# that touches this file with that in mind.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, reopened, synchronize]
     branches: [main, dev]
 
