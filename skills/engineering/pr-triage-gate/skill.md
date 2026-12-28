@@ -61,7 +61,7 @@ Every subsequent step compares `HEAD` against the target. If `HEAD` is on an unr
 ```bash
 # GitHub (substitute the PR number):
 gh pr checkout "$PR_NUMBER"
-# GitLab (substitute the MR internal ID):
+# glab (substitute the MR internal ID):
 glab mr checkout "$MR_IID"
 ```
 
@@ -76,7 +76,7 @@ gh pr view "$PR_NUMBER" --json title,baseRefName,body \
   --jq '{title,target:.baseRefName,description:.body}'
 ```
 
-If your remote is GitLab, use `glab` instead. The project path must be URL-encoded even when it contains nested groups (`group/subgroup/repo`):
+For a merge request, use `glab`. The project path must be URL-encoded even when it contains nested groups (`group/subgroup/repo`):
 
 ```bash
 PROJECT="$(git remote get-url origin \

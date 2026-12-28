@@ -299,7 +299,7 @@ fi
 # ---------------------------------------------------------------------------
 # URL redaction (must run before ANY pattern check below): every check in
 # this script is a raw grep/regex with no markdown or URL awareness, so a
-# word like "unlock" inside a Linear/GitLab URL slug (e.g.
+# word like "unlock" inside a ticket or merge request URL slug (e.g.
 # .../issue/TEAM-NNNN/intro-protection-...-background-unlock-leak) false-
 # positives identically to real authored prose. This is a real, not
 # hypothetical, conflict: wiki-content-check.sh's own REF_COMPLETENESS check

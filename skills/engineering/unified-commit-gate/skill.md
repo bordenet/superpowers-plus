@@ -186,7 +186,7 @@ unresolved candidate blocks publication; factual and profanity gates remain.
 ```bash
 git remote -v
 # public hosting (github.com, codeberg.org, etc.) → run gate
-# private hosting (self-hosted GitLab, Azure DevOps, etc.) → SKIP this gate
+# private hosting (a self-managed forge) → SKIP this gate
 ```
 
 Build org-specific patterns (see `use-skill public-repo-ip-audit` for pattern registry guidance):

@@ -91,12 +91,12 @@
         "first_line": "| Mode | Symptom | Recovery |"
       }
     ],
-    "engineering/gitlab-cli/skill.md": [
+    "engineering/glab-cli/skill.md": [
       {
         "kind": "SEC",
         "name": "Failure Modes",
-        "normalized_hash": "9b31796aacd59d2b",
-        "length": 1170,
+        "normalized_hash": "3f75bff85f1e62b8",
+        "length": 1180,
         "first_line": "| Failure | Fix |"
       }
     ],

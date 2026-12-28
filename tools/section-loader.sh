@@ -2,7 +2,7 @@
 # -----------------------------------------------------------------------------
 # Script: section-loader.sh
 # PURPOSE: Print exactly one heading section from a Markdown reference file.
-#          Extracted from the gitlab-cli inline section-loader pattern so that
+#          Extracted from the inline section loader in the glab skill so that
 #          any kernel/reference split can share the same extraction logic.
 #
 # Usage:
@@ -24,10 +24,8 @@
 #   - Never prints the whole file on a miss — exit 1 on not found
 #
 # Why this exists:
-#   gitlab-cli/skill.md previously inlined this awk pattern between
-#   <!-- gitlab-cli-reference-loader:start/end --> markers. kernel-split
-#   extracts it as a shared tool so all kernel/reference pairs share one
-#   implementation instead of duplicating the pattern per-skill.
+#   The glab skill used to inline this awk pattern. All skills with a separate
+#   reference now share one implementation.
 # -----------------------------------------------------------------------------
 
 set -euo pipefail

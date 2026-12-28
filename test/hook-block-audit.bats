@@ -423,3 +423,42 @@ PY
   [[ "$output" == *"changed during read"* ]]
   [[ "$output" == *"retry"* ]]
 }
+
+@test "git-identity: work rows for glab on a self-managed forge still block a mismatch" {
+  make_repo
+  git -C "$TEST_REPO" remote set-url origin "git@forge.example.org:sample/project.git"
+  write_identity_rules
+  printf '| Other forge | wrong@example.com | Test User |\n' >> "$TEST_REPO/AGENTS.md"
+  printf '| glab | developer@example.org | Test User |\n' >> "$TEST_REPO/AGENTS.md"
+  local payload
+  payload="$(jq -cn --arg cwd "$TEST_REPO" '{tool_name:"Bash",tool_input:{command:"git commit -m sample"},cwd:$cwd}')"
+  HOME="$TEST_HOME" run bash "$REPO_ROOT/tools/claude-hooks/pre-tool-use-git-identity.sh" <<< "$payload"
+  [ "$status" -eq 2 ]
+  git -C "$TEST_REPO" config user.email "developer@example.org"
+  HOME="$TEST_HOME" run bash "$REPO_ROOT/tools/claude-hooks/pre-tool-use-git-identity.sh" <<< "$payload"
+  [ "$status" -eq 0 ]
+}
+
+@test "git-identity: an exact remote host outranks a generic work row and a hostname in a path" {
+  make_repo
+  git -C "$TEST_REPO" remote set-url origin "ssh://git@forge.example.org/sample/github.com/fixture.git"
+  write_identity_rules
+  printf '| Work | wrong@example.com | Test User |\n' >> "$TEST_REPO/AGENTS.md"
+  printf '| forge.example.org | reviewer@example.org | Test User |\n' >> "$TEST_REPO/AGENTS.md"
+  local payload
+  payload="$(jq -cn --arg cwd "$TEST_REPO" '{tool_name:"Bash",tool_input:{command:"git commit -m test"},cwd:$cwd}')"
+  HOME="$TEST_HOME" run bash "$REPO_ROOT/tools/claude-hooks/pre-tool-use-git-identity.sh" <<< "$payload"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"reviewer@example.org"* ]]
+}
+
+@test "git-identity: an at-sign in a project path leaves the SCP host intact" {
+  make_repo
+  git -C "$TEST_REPO" remote set-url origin "git@github.com:demo@v2.git"
+  write_identity_rules
+  local payload
+  payload="$(jq -cn --arg cwd "$TEST_REPO" '{tool_name:"Bash",tool_input:{command:"git commit -m example"},cwd:$cwd}')"
+  HOME="$TEST_HOME" run bash "$REPO_ROOT/tools/claude-hooks/pre-tool-use-git-identity.sh" <<< "$payload"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"expected@example.com"* ]]
+}

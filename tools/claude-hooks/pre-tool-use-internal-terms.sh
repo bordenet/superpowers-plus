@@ -118,7 +118,7 @@ fi
 # Single expression handles all three scenarios consistently:
 #   * upstream-tracked branch pushing to its upstream remote
 #   * first push of a new branch (no upstream, no fetch yet)
-#   * multi-remote layouts (refs/remotes/gitlab/* covers HEAD but pushing to
+#   * multi-remote layouts (refs/remotes/mirror/* covers HEAD but pushing to
 #     refs/remotes/origin/* on github -- the prior fix's --not --remotes
 #     excluded ANY remote, which was a fail-open in this case)
 #

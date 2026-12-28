@@ -100,19 +100,22 @@ echo ""
 # normal gates below instead. This is a distinct, whole-push concern (not a
 # per-commit-range gate), so it stays here in the composer rather than
 # becoming its own gate script.
-REMOTE_URL="$(git remote get-url "$REMOTE_NAME" 2>/dev/null || echo "")"
+# Git passes the resolved push destination as $2. A fetch URL can name a different host.
+REMOTE_URL="${2:-$(git remote get-url --push "$REMOTE_NAME" 2>/dev/null || true)}"
 ORIGIN_URL="$(git remote get-url origin 2>/dev/null || true)"
+# shellcheck source=tools/lib/pre-push-diff-range.sh
+source "$TOOLS_DIR/lib/pre-push-diff-range.sh"
 IS_PUBLIC_REMOTE=true
-if [[ -n "$REMOTE_URL" ]] && ! echo "$REMOTE_URL" | grep -qE '(github\.com|gitlab\.com|bitbucket\.org)'; then
+if ! public_push_url "$REMOTE_URL"; then
     IS_PUBLIC_REMOTE=false
 fi
 ORIGIN_IS_PUBLIC=false
-if echo "$ORIGIN_URL" | grep -qE '(github\.com|gitlab\.com|bitbucket\.org)'; then
+if [[ -n "$ORIGIN_URL" ]] && public_push_url "$ORIGIN_URL"; then
     ORIGIN_IS_PUBLIC=true
 fi
 
 if [[ "$IS_PUBLIC_REMOTE" == "false" && "$ORIGIN_IS_PUBLIC" == "true" ]]; then
-    echo "  Private remote: $REMOTE_URL"
+    echo "  Private mirror selected."
     echo "  Enforcing mirror-only policy: pushed SHAs must exist on origin."
     echo ""
     # Fetch origin to ensure refs are current -- stale local refs would let
@@ -194,7 +197,7 @@ echo ""
 
 echo "  [Gate 3/8] Proprietary IP scan"
 if [[ -f "$IP_SCAN_GATE" ]]; then
-    bash "$IP_SCAN_GATE" "$REMOTE_NAME" < "$STDIN_CAPTURE" || ERRORS=$((ERRORS + 1))
+    bash "$IP_SCAN_GATE" "$REMOTE_NAME" "$REMOTE_URL" < "$STDIN_CAPTURE" || ERRORS=$((ERRORS + 1))
 else
     # Same reasoning as Gate 2: no optional-tooling exemption in the original.
     echo -e "  ${RED}❌ PUSH BLOCKED: tools/pre-push-ip-scan-gate.sh is missing.${NC}"

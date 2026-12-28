@@ -28,7 +28,7 @@ examples:
     issue: "Local sentinel .code-review-cleared-<SHA> checked, then glab mr update
       --ready called, with no API re-fetch of the current MR HEAD SHA between them.
       A CI bot commit can advance the remote HEAD between sentinel-write and mr-ready."
-    fix: "Fetch sha from GitLab API (glab api projects/.../merge_requests/N) immediately
+    fix: "Fetch sha from the merge request API (glab api projects/.../merge_requests/N) immediately
       before the gate check; compare against sentinel SHA; reject if they differ."
 confidence: 0.8
 ttl_days: null
