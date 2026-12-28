@@ -95,3 +95,14 @@ _allowed() { [ "$status" -eq 0 ] || { echo "expected ALLOW, got exit $status"; e
 @test "AL29 control: other -c options leave built-ins and inline aliases alone" {
   _bash "git -c user.name=x status"; _allowed
   _bash "git -c user.name=x -c alias.z=status z"; _allowed; }
+@test "AL30 the subsection alias form (git 2.54+) is read from config" {
+  git -C "$A" config alias.sub.command push
+  _bash "git sub origin x"; _blocked
+  git -C "$A" config alias.st.command push
+  _bash "git st origin x"; _blocked; }
+@test "AL31 an inline subsection alias cannot hide behind a repo alias" {
+  _bash "git -c alias.st.command=send-pack st origin x"; _blocked
+  _bash "git -c alias.st=status -c alias.st.command=push st origin x"; _blocked; }
+@test "AL32 control: a read alias in the subsection form is allowed" {
+  git -C "$A" config alias.look.command status
+  _bash "git look --short"; _allowed; }
