@@ -35,6 +35,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Task briefs** now stop before a sibling such as Task 6b when a worker asks for Task 6. The extractor accepts IDs such as A1 and 2.1, keeps nested steps and ignores example headings inside fenced code. It reports an error when an unclosed fence hides the next task.
+- **PR Content IP Scan** runs again on PRs into `dev` and `main`. The workflow reads the title and body and runs the scanner from the base commit. Reviews of the workflow file itself still need to check how the PR runs the scan.
+
 - **Claude Code approvals ([#1472](https://github.com/bordenet/superpowers-plus/issues/1472))**. The hook now applies the same relay check to typed approvals and AskUserQuestion answers. A matching option label cannot prove who supplied the answer. The hook still skips complete app notices beside a prompt when they contain no approval or revocation wording and explains when a possible relay blocked an approval.
 - **Doctor and installer see skills in a repo checked out under `.worktrees/`:** the skill-name index and the doctor's metadata and reference checks skipped any path containing `.worktrees/`, so a checkout under such a directory looked empty. They now skip only a nested worktree inside the tree being scanned. New tests in `test/test_dest_name_index.bats`.
 
