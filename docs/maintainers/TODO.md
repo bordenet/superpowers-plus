@@ -26,7 +26,20 @@ and dependency follow-up (20260817-04 and 20260817-05) are closed.
   Independent checks found 82 connections inside diagrams, 122 across groups and
   two external handoffs. The full generated document passed the public IP scan.
 
+[PR #1496](https://github.com/bordenet/superpowers-plus/pull/1496) published these three
+changes. Its commit range passed the IP audit. The separate full-tree scan
+found 104 matching lines in 31 files. All 104 were present before the release.
+
 ## Next checks
+
+- [ ] **Tracked files.** Run `tools/public-repo-ip-check.sh --all-files` from a
+  clean checkout. Review the hosting platform references in the CLI skill,
+  hooks, examples and fixtures. Preserve command discovery and remote routing
+  when updating those files. Close this item when the full scan exits zero.
+- [x] **CI waits.** Use GitHub CLI with `gh event listen` support. Run
+  one listener per PR with `tools/ship.sh --wait-checks PR_URL --all`. It reads
+  checks on connection and on distinct completion events. If the stream times
+  out, leave the PR open and resume with the same command.
 
 See the [remaining upstream checks](../upstream/2026-12-28-obra-7.1.0.md#other-differences-to-verify)
 for helper locations, worktree creation, cleanup and brainstorming.
