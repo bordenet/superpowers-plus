@@ -1344,12 +1344,18 @@ def alias_value(name, inline, repo):
         return inline[name.lower()]
     if repo is None:
         return None
-    try:
-        out = subprocess.run(["git", "config", "--get", "alias." + name], cwd=repo,
-                             capture_output=True, text=True, timeout=5)
-    except Exception:
-        return None
-    return out.stdout.strip() if out.returncode == 0 else None
+    found = set()
+    # git 2.54+ also reads [alias "name"] command = ...
+    for key in ("alias." + name, "alias." + name + ".command"):
+        try:
+            out = subprocess.run(["git", "config", "--get", key], cwd=repo,
+                                 capture_output=True, text=True, timeout=5)
+        except Exception:
+            return None
+        if out.returncode == 0:
+            found.add(out.stdout.strip())
+    # Two forms that disagree leave the winner unknown.
+    return found.pop() if len(found) == 1 else None
 
 def pushy(value):
     return bool(re.search(r"(^|[\s!])(push|send-pack|subtree)\b|^!|[$`]", value))
@@ -1387,10 +1393,12 @@ def check_at(words, i, depth, repo, inherited):
         if w == "-c" or attached:
             pair = w[2:] if attached else (words[k + 1] if k + 1 < len(words) else "")
             key, _, val = pair.partition("=")
-            if key.lower().startswith("alias."):
+            if key.lower().startswith("alias.") and "." not in key[6:]:
                 inline[key[6:].lower()] = val
-            elif key.lower().startswith("include"):
-                repo, overridable = None, True
+            else:
+                # Any other key can switch on an includeIf that redefines aliases.
+                repo = None
+                overridable = overridable or key.lower().startswith(("include", "alias."))
             k += 1 if attached else 2
             continue
         if w.startswith("--config-env"):
