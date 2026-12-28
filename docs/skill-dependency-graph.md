@@ -1,9 +1,9 @@
 # Skill Dependency Graph
 
 > **Auto-generated** by `tools/generate-skill-dag.js`
-> **Last updated:** 2026-09-22
+> CLI setup skills are identified by their unique tool trigger.
 
-This document visualizes the coordination relationships between skills in superpowers-plus. One diagram per `coordination.group` (internal edges only) -- a single graph with all 123 skills and every cross-group edge is unreadable at GitHub's rendering width, so edges that cross group boundaries are listed in [Cross-Group Edges](#cross-group-edges) below instead of drawn.
+This document visualizes the coordination relationships between skills in superpowers-plus. One diagram per `coordination.group` (internal edges only) -- a single graph with all 126 skills and every cross-group edge is unreadable at GitHub's rendering width, so edges that cross group boundaries are listed in [Cross-Group Edges](#cross-group-edges) below instead of drawn.
 
 ## Diagrams by Group
 
@@ -97,7 +97,7 @@ flowchart LR
   quantitative_decision_gate["quantitative-decision-gate"]
 ```
 
-### Engineering (31)
+### Engineering (32)
 
 Coordinated skill group
 
@@ -110,7 +110,7 @@ flowchart LR
   external_cli_audit["external-cli-audit"]
   feature_development["feature-development"]
   git_branch_conventions["git-branch-conventions"]
-  gitlab_cli["gitlab-cli"]
+  trigger_glab["Trigger: glab"]
   implementation_tracker["implementation-tracker"]
   pr_triage_gate["pr-triage-gate"]
   requirements_validation["requirements-validation"]
@@ -121,6 +121,7 @@ flowchart LR
   debug_conductor["debug-conductor"]
   sp_bughunt["sp-bughunt"]
   executing_plans["executing-plans"]
+  incident_revert_review["incident-revert-review"]
   systematic_debugging["systematic-debugging"]
   dispatching_parallel_agents["dispatching-parallel-agents"]
   field_rename_verification["field-rename-verification"]
@@ -134,6 +135,7 @@ flowchart LR
   state_consistency_investigator["state-consistency-investigator [internal]"]
   timeline_trace_investigator["timeline-trace-investigator [internal]"]
   kernel_split["kernel-split"]
+  feature_development -->|enables| requirements_validation
   pr_triage_gate -->|enables| systematic_debugging
   requirements_validation ==>|escalates to| feature_development
   using_git_worktrees -->|enables| executing_plans
@@ -141,6 +143,8 @@ flowchart LR
   systematic_debugging -.->|then| debug_conductor
   sp_bughunt -->|enables| test_driven_development
   executing_plans -->|enables| subagent_driven_development
+  blast_radius_check -.->|then| incident_revert_review
+  incident_revert_review ==>|escalates to| systematic_debugging
   dispatching_parallel_agents ==>|escalates to| subagent_driven_development
   blast_radius_check -.->|then| field_rename_verification
   debug_conductor -.->|then| evidence_adjudicator
@@ -236,7 +240,7 @@ flowchart LR
   context_ferry["context-ferry"]
 ```
 
-### Productivity (12)
+### Productivity (13)
 
 Coordinated skill group
 
@@ -250,6 +254,7 @@ flowchart LR
   domain_design["domain-design"]
   fallback_planning["fallback-planning"]
   session_status["session-status"]
+  we_done_yet["we-done-yet"]
   golden_agents["golden-agents"]
   skill_authoring["skill-authoring"]
   screenshot["screenshot"]
@@ -408,12 +413,13 @@ flowchart LR
   wiki_markdown_structure_gate ==>|escalates to| wiki_orchestrator
 ```
 
-### Writing (7)
+### Writing (8)
 
 Coordinated skill group
 
 ```mermaid
 flowchart LR
+  human_comms_hygiene["human-comms-hygiene"]
   detecting_ai_slop["detecting-ai-slop"]
   eliminating_ai_slop["eliminating-ai-slop"]
   writing_skills["writing-skills"]
@@ -421,6 +427,7 @@ flowchart LR
   readme_authoring["readme-authoring"]
   explain_like_im_five["explain-like-im-five"]
   markdown_table_discipline["markdown-table-discipline"]
+  human_comms_hygiene -->|enables| eliminating_ai_slop
   detecting_ai_slop -->|enables| eliminating_ai_slop
 ```
 
@@ -448,7 +455,6 @@ Edges whose source and target skills belong to different coordination groups -- 
 | `code-review-battery` | enables | `verification-before-completion` |
 | `code-review-respond` | enables | `pre-commit-gate` |
 | `code-review-respond` | escalates to | `think-twice` |
-| `codebase-recon` | enables | `surgical-fix` |
 | `codebase-recon` | escalates to | `progressive-harsh-review` |
 | `completeness-check` | enables | `verification-before-completion` |
 | `completeness-check` | escalates to | `thinking-orchestrator` |
@@ -470,6 +476,11 @@ Edges whose source and target skills belong to different coordination groups -- 
 | `feature-development` | enables | `brainstorming` |
 | `feature-development` | enables | `think-twice` |
 | `feature-development` | enables | `debate` |
+| `feature-development` | enables | `progressive-code-review-gate` |
+| `feature-development` | enables | `plan-and-execute` |
+| `feature-development` | enables | `todo-management` |
+| `feature-development` | enables | `output-verification` |
+| `feature-development` | enables | `verification-before-completion` |
 | `feature-development` | escalates to | `thinking-orchestrator` |
 | `field-rename-verification` | enables | `verification-before-completion` |
 | `innovation` | enables | `plan-and-execute` |
@@ -515,7 +526,6 @@ Edges whose source and target skills belong to different coordination groups -- 
 | `screenshot` | enables | `feature-development` |
 | `session-handoff` | enables | `branch-sync-gate` |
 | `skill-authoring` | enables | `writing-skills` |
-| `sp-bughunt` | enables | `surgical-fix` |
 | `sp-bughunt` | escalates to | `progressive-harsh-review` |
 | `substrate-claim-audit` | enables | `progressive-harsh-review` |
 | `substrate-claim-audit` | escalates to | `progressive-harsh-review` |
@@ -550,6 +560,15 @@ Edges whose source and target skills belong to different coordination groups -- 
 | `writing-plans` | enables | `executing-plans` |
 | `writing-plans` | enables | `subagent-driven-development` |
 
+## External Handoffs
+
+These coordination targets are outside the local skill catalog.
+
+| From | Edge | To |
+|------|------|-----|
+| `codebase-recon` | enables | `surgical-fix` |
+| `sp-bughunt` | enables | `surgical-fix` |
+
 ## Coordination Groups
 
 | Group | Skills | Purpose |
@@ -559,7 +578,7 @@ Edges whose source and target skills belong to different coordination groups -- 
 | Completion Gate | `substrate-claim-audit`, `output-verification`, `exhaustive-audit-validation`, `finishing-a-development-branch`, `verification-before-completion` | Verification and TODO maintenance before claiming done |
 | Debugging | `investigation-state` | Coordinated skill group |
 | Decision Making | `quantitative-decision-gate` | Coordinated skill group |
-| Engineering | `branch-flow-gate`, `codebase-recon`, `cognitive-complexity-refactoring`, `domain-build`, `external-cli-audit`, `feature-development`, `git-branch-conventions`, `gitlab-cli`, `implementation-tracker`, `pr-triage-gate`, `requirements-validation`, `requirements-validation-pm`, `skills-hierarchy-tuning`, `using-git-worktrees`, `blast-radius-check`, `debug-conductor`, `sp-bughunt`, `executing-plans`, `systematic-debugging`, `dispatching-parallel-agents`, `field-rename-verification`, `test-driven-development`, `codeowners-drift-audit`, `subagent-driven-development`, `evidence-adjudicator`, `infra-config-investigator`, `llm-behavior-investigator`, `reproduction-experiment-investigator`, `state-consistency-investigator`, `timeline-trace-investigator`, `kernel-split` | Coordinated skill group |
+| Engineering | `branch-flow-gate`, `codebase-recon`, `cognitive-complexity-refactoring`, `domain-build`, `external-cli-audit`, `feature-development`, `git-branch-conventions`, `Trigger: glab`, `implementation-tracker`, `pr-triage-gate`, `requirements-validation`, `requirements-validation-pm`, `skills-hierarchy-tuning`, `using-git-worktrees`, `blast-radius-check`, `debug-conductor`, `sp-bughunt`, `executing-plans`, `incident-revert-review`, `systematic-debugging`, `dispatching-parallel-agents`, `field-rename-verification`, `test-driven-development`, `codeowners-drift-audit`, `subagent-driven-development`, `evidence-adjudicator`, `infra-config-investigator`, `llm-behavior-investigator`, `reproduction-experiment-investigator`, `state-consistency-investigator`, `timeline-trace-investigator`, `kernel-split` | Coordinated skill group |
 | Experimental | `experimental-self-prompting` | Coordinated skill group |
 | Issue Tracking | `issue-authoring`, `issue-comment-debunker`, `issue-editing`, `issue-link-verification`, `issue-verify` | Coordinated skill group |
 | Meta | `durable-correction`, `no-empty-promises`, `superpowers-help`, `using-superpowers` | Coordinated skill group |
@@ -567,7 +586,7 @@ Edges whose source and target skills belong to different coordination groups -- 
 | Observability | `completeness-check`, `holistic-repo-verification`, `skill-health-check`, `skill-trigger-audit`, `superpowers-doctor` | Coordinated skill group |
 | Orchestration | `autonomous-chain-controller` | Coordinated skill group |
 | Pre Compact | `context-ferry` | Coordinated skill group |
-| Productivity | `todo-management`, `knowledge-capture`, `model-selector`, `plan-and-execute`, `update-superpowers`, `domain-design`, `fallback-planning`, `session-status`, `golden-agents`, `skill-authoring`, `screenshot`, `todo-archive` | Coordinated skill group |
+| Productivity | `todo-management`, `knowledge-capture`, `model-selector`, `plan-and-execute`, `update-superpowers`, `domain-design`, `fallback-planning`, `session-status`, `we-done-yet`, `golden-agents`, `skill-authoring`, `screenshot`, `todo-archive` | Coordinated skill group |
 | Push Gates | `merge-authorization-gate`, `push-authorization-gate`, `scope-tripwire` | Coordinated skill group |
 | Quality | `progressive-harsh-review` | Coordinated skill group |
 | Quality Feedback | `failure-autopsy`, `measurement-integrity` | Coordinated skill group |
@@ -580,14 +599,14 @@ Edges whose source and target skills belong to different coordination groups -- 
 | Todo Enforcement | `todo-guardian` | Coordinated skill group |
 | Wiki | `link-verification`, `wiki-debunker`, `wiki-secret-audit`, `wiki-verify` | Coordinated skill group |
 | Wiki Pipeline | `wiki-refactor`, `wiki-prune-audit`, `wiki-orchestrator`, `wiki-content-coherence`, `wiki-markdown-structure-gate` | Wiki authoring quality pipeline |
-| Writing | `detecting-ai-slop`, `eliminating-ai-slop`, `writing-skills`, `plan-quality-gates`, `readme-authoring`, `explain-like-im-five`, `markdown-table-discipline` | Coordinated skill group |
+| Writing | `human-comms-hygiene`, `detecting-ai-slop`, `eliminating-ai-slop`, `writing-skills`, `plan-quality-gates`, `readme-authoring`, `explain-like-im-five`, `markdown-table-discipline` | Coordinated skill group |
 
 ## Legend
 
 | Edge Type | Meaning |
 |-----------|---------|
 | `-->` solid | "enables" — this skill unlocks the next |
-| `-.->` dashed | "requires" — must run before |
+| `-.->` dashed (`then`) | The From skill runs first. The To skill requires it. |
 | `==>` thick | "escalates to" — fallback if insufficient |
 | `[internal]` | Not user-invocable; called by other skills |
 
