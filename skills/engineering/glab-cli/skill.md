@@ -58,7 +58,7 @@ composition:
 
 ## Agent setup walkthrough
 
-When `glab` is missing or auth fails, walk the user through these steps **in order**. Ask which OS they use (macOS vs Windows) before giving install commands. Run checks yourself when you have shell access (with **network enabled**).
+Check `glab version` first. Ask which OS the user runs and, on Linux, which distribution. If only login fails, start at step 4. Confirm the intended host with the user before making any network request.
 
 | Step | Check / action | Success signal |
 |------|----------------|----------------|
