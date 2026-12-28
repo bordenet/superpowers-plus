@@ -9,8 +9,8 @@ const { spawnSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 // The installer restart changes source only. Installed output retains its earlier checkpoint.
-// The task-brief parser change updates one helper in each installed skill tree.
-const ORACLE = 'e8b7277baf32c0955d7d87697409f035f5d23326';
+// Graph generation and skill-reference validation change tooling only. Full exports stay identical.
+const ORACLE = 'd0fdf41252f5a587b43a9d9a60d3ecaf3c4f0e87';
 
 // P1 changes metadata/CI only. Freeze both payload and installer/runtime inputs
 // to prove that Full sees no new file, changed byte, destination, or command.
