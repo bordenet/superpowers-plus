@@ -10,7 +10,8 @@ const { spawnSync } = require('node:child_process');
 const ROOT = path.resolve(__dirname, '..');
 // The installer restart changes source only. Installed output retains its earlier checkpoint.
 // Graph generation and skill-reference validation change tooling only. Full exports stay identical.
-const ORACLE = 'd0fdf41252f5a587b43a9d9a60d3ecaf3c4f0e87';
+// The PR check listener changes the shipping tool only. Installed files stay identical.
+const ORACLE = '42624aca3387e87f94246c8e809f32cb1b172996';
 
 // P1 changes metadata/CI only. Freeze both payload and installer/runtime inputs
 // to prove that Full sees no new file, changed byte, destination, or command.
