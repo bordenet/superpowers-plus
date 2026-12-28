@@ -5,7 +5,7 @@ source: superpowers-plus
 augment_menu: true
 triggers: ["/sp-codeowners-drift-audit", "/codeowners-drift-audit", "CODEOWNERS out of date", "who owns this file", "codeowners audit", "unowned files", "CODEOWNERS drift"]
 anti_triggers: ["PR review assignment", "auto-assign reviewers"]
-description: "Audit CODEOWNERS for drift: finds unowned files, dead rules (patterns matching zero files), and invalid owner references. Works with GitHub and GitLab remotes, and degrades to advisory-only output when neither CLI is authenticated. Run when CODEOWNERS is out of date, files lack coverage, or ownership is unclear."
+description: "Audit CODEOWNERS for drift: finds unowned files, dead rules (patterns matching zero files), and invalid owner references. Uses gh or glab for user lookups. Without an authenticated CLI the report is advisory only. Run when CODEOWNERS is out of date, files lack coverage, or ownership is unclear."
 summary: "Use when: CODEOWNERS is out of date, files lack owners, or ownership assignments seem stale. Audits unowned files, dead rules, and invalid owners."
 coordination:
   group: engineering
@@ -105,7 +105,7 @@ matches_pattern() {
   return 1
 }
 
-# Rules (GitLab [Section] headers excluded, trailing "# comment" text and any
+# Rules (CODEOWNERS [Section] headers excluded, trailing "# comment" text and any
 # CRLF stripped so neither pollutes Step 3's owner-token field split below).
 RULES=$(grep -Ev '^\s*(#|$|\[)' "$CODEOWNERS_PATH" 2>/dev/null | tr -d '\r' | sed -E 's/[[:space:]]*#.*$//' || true)
 echo "Rules: $(echo "$RULES" | grep -c . || true)"
@@ -245,6 +245,6 @@ Top rows only -- **see `reference.md`** for the full table.
 | Leading-slash pattern (`/build/`) loses root-anchoring if `/` is stripped before the anchor decision | `anchored` is decided from `${pattern%/}` before the leading `/` is stripped |
 | Leading `**/`, or mid-string `/**/`, doesn't match zero intervening dirs (`case` has no recursive-glob) | Leading `**/` special-cased to any-depth; mid-string gets a collapsed-to-`/` candidate |
 | `.github/CODEOWNERS` vs root, or a subdirectory invocation, silently scopes the search/file-list wrong | Search order `.github/`→root→`docs/`; Step 0 `cd`s to repo root first |
-| Non-GitHub/non-GitLab remote + authenticated `glab` gets a confident but meaningless result | Disclosed, unfixed (reference.md) -- don't trust Owner Validity here |
+| An unrelated remote can send `glab` owner lookups to the wrong project | Disclosed, unfixed (reference.md) -- don't trust Owner Validity here |
 | Large repo: capping `FILES_ARR` also corrupts Step 2 | See "Large-repo advisory" -- never delete a flagged `DEAD RULE` from a capped run |
 | Non-zero exit, or stopping before "=== Done." | Never read as "no issues found" -- rerun |

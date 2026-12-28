@@ -112,8 +112,8 @@
 | research | expert-interviewer | 147 | 0 | 0/0 | 2 | 0 | 1 | 9.9 (medium) |
 | engineering | codeowners-drift-audit | 250 | 39 | 0/0 | 2 | 0 | 0 | 9.7 (medium) |
 | engineering | codebase-recon | 153 | 131 | 0/0 | 2 | 0 | 0 | 9.6 (medium) |
-| engineering | gitlab-cli | 97 | 353 | 0/0 | 0 | 0 | 0 | 9.0 (medium) |
 | engineering | session-handoff | 124 | 0 | 0/0 | 3 | 0 | 0 | 8.4 (medium) |
+| engineering | glab-cli | 97 | 320 | 0/0 | 0 | 0 | 0 | 8.3 (medium) |
 | wiki | wiki-secret-audit | 92 | 0 | 0/0 | 3 | 0 | 0 | 7.8 (low) |
 | wiki | wiki-markdown-structure-gate | 85 | 0 | 0/0 | 3 | 0 | 0 | 7.7 (low) |
 | engineering | kernel-split | 159 | 129 | 0/0 | 0 | 1 | 0 | 6.7 (low) |

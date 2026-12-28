@@ -3,7 +3,7 @@
 # commit-msg hook — enforce ASCII-only commit messages
 # PURPOSE: Auto-convert common Unicode punctuation to ASCII equivalents, then
 #          reject any remaining non-ASCII characters with a clear diagnostic.
-#          GitLab pre-receive hooks block non-ASCII commit messages; catching
+#          Some pre-receive hooks block non-ASCII commit messages; catching
 #          them here gives a fast, local fix rather than a remote rejection.
 # INSTALL: ./tools/install-hooks.sh
 # -----------------------------------------------------------------------------
@@ -80,7 +80,7 @@ for i, line in enumerate(text.splitlines(), 1):
 if offending_lines:
     print("", file=sys.stderr)
     print("  ERROR: commit message contains non-ASCII characters.", file=sys.stderr)
-    print("  GitLab pre-receive rejects non-ASCII commit messages.", file=sys.stderr)
+    print("  An ASCII-only server hook can reject non-ASCII commit messages.", file=sys.stderr)
     print("", file=sys.stderr)
     print("  Offending lines (open the file to see the characters on these lines):", file=sys.stderr)
     all_lines = text.splitlines()

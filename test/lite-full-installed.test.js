@@ -14,6 +14,13 @@ test('real Full installation matches the permanent oracle and rejects deployed d
         const installed = installFull(root, workspace);
         const capture = () => snapshotFull(installed);
         assertParity(capture(), expected);
+        for (const target of ['.codex/skills', '.claude/skills', '.agents/skills']) {
+            const cli = path.join(installed.home, target, 'glab-cli');
+            assert.match(fs.readFileSync(path.join(cli, target === '.agents/skills' ? 'SKILL.md' : 'skill.md'), 'utf8'), /^name: glab-cli$/m);
+            assert.ok(fs.existsSync(path.join(cli, 'reference.md')), target);
+        }
+        assert.ok(fs.existsSync(path.join(installed.home, '.claude/commands/glab-cli.md')));
+
 
         const rawLstat = fs.lstatSync;
         try {

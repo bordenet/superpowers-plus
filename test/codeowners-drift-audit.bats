@@ -256,7 +256,7 @@ EOF
 
 @test "glab stub: VALID user on a non-GitHub remote" {
   stub_glab
-  git remote add origin https://gitlab.example.com/example/repo.git
+  git remote add origin https://forge.example.com/example/repo.git
   printf '*.txt @valid-glab-user\n' > CODEOWNERS
   echo x > a.txt
   git add -A && git commit -q -m init
@@ -442,7 +442,7 @@ fi
 exit 1
 EOF
   chmod +x "$STUBBIN/glab"
-  git remote add origin https://gitlab.example.com/example/repo.git
+  git remote add origin https://forge.example.com/example/repo.git
   printf '*.txt @myorg/myteam\n' > CODEOWNERS
   echo x > a.txt
   git add -A && git commit -q -m init

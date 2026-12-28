@@ -97,3 +97,24 @@ _index_targets() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"Absent Section"* ]]
 }
+
+@test "glab: setup prompts resolve to the CLI skill and login instructions include verification" {
+  local dir="$REPO_ROOT/skills/engineering/glab-cli"
+  run node - "$REPO_ROOT" "$dir/skill.md" <<'NODE'
+const assert = require('node:assert/strict');
+const { extractFrontmatter } = require(process.argv[2] + '/lib/frontmatter');
+const skill = extractFrontmatter(process.argv[3]);
+assert.equal(skill.name, 'glab-cli');
+for (const trigger of ['glab', 'install glab', 'glab auth login', 'glab mr list', 'glab mr view']) {
+  assert.ok(skill.triggers.includes(trigger), trigger);
+}
+assert.ok(skill.anti_triggers.includes('gh pr'));
+NODE
+  [ "$status" -eq 0 ]
+  run bash "$LOADER" "$dir/reference.md" "Authenticate"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'--stdin'* ]]
+  [[ "$output" == *'### 4. Verify'* ]]
+  [[ "$output" == *'glab auth status'* ]]
+  [[ "$output" != *'## Merge requests'* ]]
+}

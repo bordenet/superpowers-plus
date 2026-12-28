@@ -40,11 +40,10 @@ the release tip; release "branches" in this repo are actually annotated
 tags on `main` (e.g. `v1.2.0`).
 
 If your team needs literal `release/<version>` BRANCHES (long-lived
-release branches with backport flows), check this repo's GitLab
-push_rule -- the current server-side branch-name regex is
+release branches with backport flows), check the server's branch naming rule. This project's regex is
 `(main|develop|(feat|fix|exp|doc|perf|chore)/.+)`. `release/*` is NOT
 in that allowlist. To use release branches in this repo, ask the
-GitLab project admin to update the regex first; until then, the
+project administrator to update the regex first; until then, the
 server hook will reject pushes regardless of what this skill does.
 
 This skill does NOT prefer one over the other. It only enforces the
@@ -171,7 +170,7 @@ git checkout -B feat/port-from-upstream "origin/<your-target>"
 git cherry-pick "<sha>"
 # Sanitize anti-leak triggers
 sed -i 's/<company>-internal-secret-codename/FAKE-LEAK-PATTERN-FOR-TEST/g' tests/*
-# Drop platform-specific paths if porting GitHub -> GitLab
+# Drop platform-specific paths when porting to a different forge
 git checkout "origin/<your-target>" -- .github/ 2>/dev/null || true
 git commit --amend --no-edit
 git push -u origin feat/port-from-upstream

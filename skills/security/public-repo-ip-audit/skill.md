@@ -3,7 +3,7 @@ name: public-repo-ip-audit
 source: superpowers-plus
 triggers: ["commit to public repo", "push to public repo", "push to public", "extract to public", "migrate to public", "create public repo", "before committing to public", "open source release", "releasing to open source", "publishing open source", "commit:ip-audit", "commit:public"]
 anti_triggers: ["scan for CVEs", "vulnerability scan", "dependency audit"]
-description: Audit public repositories for proprietary IP before commit/push. Prevents leakage of internal references, URLs, ticket IDs, and confidential content to public repositories regardless of hosting platform (GitHub, GitLab, Bitbucket, Codeberg, SourceHut, self-hosted, etc.).
+description: Audit public repositories for proprietary IP before commit/push. Prevents leakage of internal references, URLs, ticket IDs, and confidential content to public repositories on any hosting platform.
 summary: "Use when: committing to public repos. Checks for proprietary IP leakage."
 coordination:
   group: commit-gates
@@ -47,8 +47,8 @@ Define org-specific patterns. Categories to cover:
 ```bash
 PATTERNS="TICKET-[0-9]+|YourCompany|ProductName"
 PATTERNS+="|wiki\.internal\.yourco\.net|username@yourcompany\.com"
-# Internal git hosting (GitHub Enterprise, GitLab, Azure DevOps, Gitea, etc.)
-PATTERNS+="|dev\.azure\.com/YourOrg|gitlab\.yourcompany\.com"
+# Internal git hosting (enterprise and self-managed forges)
+PATTERNS+="|dev\.azure\.com/YourOrg|forge\.yourcompany\.com"
 # Issue trackers (Jira, YouTrack, Shortcut, Asana, etc.)
 PATTERNS+="|tracker\.yourcompany\.com|yourcompany\.atlassian\.net"
 # CI/CD (Jenkins, CircleCI, TeamCity, Buildkite, etc.)

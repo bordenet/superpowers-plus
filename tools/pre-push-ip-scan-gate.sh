@@ -2,11 +2,9 @@
 # -----------------------------------------------------------------------------
 # pre-push-ip-scan-gate.sh
 #
-# Gate 3 of the pre-push composer: runs tools/public-repo-ip-check.sh --range
-# over each pushed ref's commit range, on public remotes only (GitHub,
-# GitLab.com, Bitbucket). Private/internal remotes don't need this scan --
-# pushing already-audited-public content to a private mirror cannot leak IP
-# to an external party. The code-review gate still applies to all remotes.
+# Gate 3 scans the commit range for each ref going to a public remote.
+# The composer separately requires private mirrors to use audited origin SHAs.
+# The code-review gate applies to every destination.
 # -----------------------------------------------------------------------------
 set -euo pipefail
 
@@ -25,15 +23,8 @@ NC='\033[0m'
 
 REMOTE_NAME="${1:-origin}"
 
-REMOTE_URL="$(git remote get-url "$REMOTE_NAME" 2>/dev/null || echo "")"
-# Fail closed: unknown/empty URL -> treat as public, run the scan. Only
-# downgrade to private when we positively identify a non-public URL. Match
-# both HTTPS (https://github.com/...) and SSH (git@github.com:...) forms.
-IS_PUBLIC_REMOTE=true
-if [[ -n "$REMOTE_URL" ]] && ! echo "$REMOTE_URL" | grep -qE '(github\.com|gitlab\.com|bitbucket\.org)'; then
-    IS_PUBLIC_REMOTE=false
-fi
-
+# Prefer the hook destination. Standalone runs resolve the push URL.
+REMOTE_URL="${2:-$(git remote get-url --push "$REMOTE_NAME" 2>/dev/null || true)}"
 # Required unconditionally, matching the pre-split monolith: this check ran
 # regardless of whether the current remote is public, so a private-to-private
 # (or unrecognized-origin) push with no audit script still failed closed
@@ -45,8 +36,8 @@ if [[ ! -f "$IP_AUDIT_SCRIPT" ]]; then
     exit 1
 fi
 
-if [[ "$IS_PUBLIC_REMOTE" != "true" ]]; then
-    echo "  [ip-scan-gate] (skipped — private remote: $REMOTE_URL)"
+if ! public_push_url "$REMOTE_URL"; then
+    echo "  [ip-scan-gate] (skipped — private mirror)"
     exit 0
 fi
 

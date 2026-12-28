@@ -6,7 +6,7 @@
 #
 # Covers the URL-redaction fix: buzzword/filler/booster/em-dash checks used
 # to grep raw content with no markdown or URL awareness, so a word like
-# "unlock" inside a Linear/GitLab URL slug false-positived identically to
+# "unlock" inside a ticket or merge request URL slug false-positived identically to
 # real authored prose -- with no way to fix by editing content when the
 # exact URL must be preserved byte-for-byte (wiki-content-check.sh's own
 # REF_COMPLETENESS check). The redaction cases below are the regression
@@ -94,7 +94,7 @@ run_check() {
 }
 
 @test "filler phrase inside a URL slug does not block" {
-    printf '[ticket](https://gitlab.example.com/foo/bar/-/merge_requests/1/in-summary-of-changes)\n' > "$CONTENT"
+    printf '[ticket](https://forge.example.com/foo/bar/-/merge_requests/1/in-summary-of-changes)\n' > "$CONTENT"
     run_check --content "$CONTENT"
     [ "$status" -eq 0 ]
 }

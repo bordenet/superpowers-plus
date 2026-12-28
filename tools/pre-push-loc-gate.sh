@@ -171,7 +171,7 @@ enumerate_commits() {
     if [[ "$remote_sha" == "$ZERO_SHA" ]]; then
         # New branch: list commits reachable from local_sha but not already on
         # the TARGET remote. Scoping to the named remote prevents multi-remote
-        # repos (e.g. origin + gitlab) from excluding commits that exist on a
+        # repos (e.g. origin + mirror) from excluding commits that exist on a
         # different remote but are new to this push destination.
         local -a not_arg
         if [[ -n "$remote_name" ]]; then

@@ -86,7 +86,7 @@ When triggered:
 When the diff reads from an API (REST, GraphQL, CLI JSON output) and processes
 a list of results, check that the code filters on the discriminant field
 **before** deduplicating, aggregating, or acting on those results. API search
-endpoints (GitLab, GitHub, Jira, etc.) return heterogeneous result types
+endpoints (project forges and issue trackers) return heterogeneous result types
 (MergeRequests, Issues, Snippets, Commits) that share numeric ID fields --
 a note on an Issue and a note on an MR in the same project can have the
 same `iid`, so deduplicating without filtering type first silently conflates
@@ -101,7 +101,7 @@ can return 2+ resource types sharing the same numeric ID namespace. An
 endpoint documented to return a single resource type (e.g.
 `GET /projects/:id/merge_requests`, GitHub `GET /repos/:r/pulls`) has no
 type-collision risk even if dedup is applied. An endpoint with a `scope=`
-or `type=all` parameter that spans multiple types (GitLab
+or `type=all` parameter that spans multiple types (project
 `search?scope=notes`, GitHub `search/issues?is=issue+is=pr`) is the
 canonical trigger. If the API schema is not available in the diff context,
 inspect the diff for a `scope=`, `type=`, or similar multi-type query
@@ -156,7 +156,7 @@ be authorized only under that condition.
 remote state at a specific prior moment -- a SHA, a review status, a lock
 owner, or a "step N completed" sentinel. Configuration values (API URLs,
 auth tokens, timeouts, boolean feature flags) do not encode authoritative
-remote state; reading `GITLAB_TOKEN` or `API_TIMEOUT` before a remote call
+remote state; reading `API_TOKEN` or `API_TIMEOUT` before a remote call
 is not a TOCTOU. A `.code-review-cleared-<SHA>` file encoding "SHA X was
 reviewed" diverges from remote state when the remote advances to SHA Y; a
 `DRY_RUN=true` variable does not diverge.
@@ -191,7 +191,7 @@ through `UNVERIFIABLE_CAP = 7.0`.
 local `.code-review-cleared-<SHA>` sentinel existed, then called
 `glab mr update --ready`. A CI bot commit between sentinel-write and
 `mr-ready` call advanced the remote HEAD, so the script marked an unreviewed
-SHA as ready. Fix: fetch `sha` from the GitLab API immediately before the
+SHA as ready. Fix: fetch `sha` from the merge request API immediately before the
 gate check and compare against the sentinel SHA.
 
 ### Boundary Value Trace
