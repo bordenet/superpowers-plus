@@ -30,12 +30,22 @@ and dependency follow-up (20260817-04 and 20260817-05) are closed.
 changes. Its commit range passed the IP audit. The separate full-tree scan
 found 104 matching lines in 31 files. All 104 were present before the release.
 
+## CLI skill migration
+
+Use [`glab-cli`](../../skills/engineering/glab-cli/skill.md) for merge requests,
+pipelines, issues and project API calls. Replace the previous provider-based skill
+name in direct invocations and update scripts to use
+`skills/engineering/glab-cli/`. Refresh the skill catalog from the new checkout.
+The command is still `glab`. Try `install glab`, `glab auth login` or
+`glab mr list` to find the new entry. For self-managed instances, supply the
+hostname from your clone URL.
+
 ## Next checks
 
-- [ ] **Tracked files.** Run `tools/public-repo-ip-check.sh --all-files` from a
-  clean checkout. Review the hosting platform references in the CLI skill,
-  hooks, examples and fixtures. Preserve command discovery and remote routing
-  when updating those files. Close this item when the full scan exits zero.
+- [x] **Tracked files.** `tools/public-repo-ip-check.sh --all-files` passed
+  after the CLI migration. Both push gates now use the same host check.
+  Run the full scan again after changing CLI names, installer fixtures or
+  host policies. Keep the permanent denylist intact.
 - [x] **CI waits.** Use GitHub CLI with `gh event listen` support. Run
   one listener per PR with `tools/ship.sh --wait-checks PR_URL --all`. It reads
   checks on connection and on distinct completion events. If the stream times

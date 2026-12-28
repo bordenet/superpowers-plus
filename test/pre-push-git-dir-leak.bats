@@ -306,3 +306,63 @@ EOF
     [ "$status" -ne 0 ]
     [[ "$output" == *"Missing tools/public-repo-ip-check.sh"* ]]
 }
+
+@test "push host policy: classify the host only across HTTPS, SCP and SSH" {
+    source tools/lib/pre-push-diff-range.sh
+    public_push_url 'https://github.com/team/repo'
+    public_push_url 'git@bitbucket.org:team/repo.git'
+    public_push_url 'ssh://git@SSH.GITHUB.COM:443/team/repo'
+    public_push_url 'https://token@github.com/team/repo'
+    public_push_url 'https://bitbucket.org/team/repo.git'
+    public_push_url 'https://github.com./team/repo'
+    public_push_url 'git@github.com:team@v2.git'
+    public_push_url 'ssh://git@github.com:22/team@v2.git'
+    public_push_url 'https://user:dummy@github.com/user/repo.git'
+    public_push_url ''
+    local private
+    for private in \
+        'https://forge.example.com/github.com/team/repo' \
+        'git@github.com.example.org:team/repo' \
+        'https://github.com@forge.test/project' \
+        'git@mirror.example.org:repo@github.com' \
+        '/tmp/forge.git'; do
+        run public_push_url "$private"
+        [ "$status" -eq 1 ]
+    done
+}
+
+@test "IP gate: scan unknown remotes and public URLs, skip private mirrors" {
+    cat >tools/public-repo-ip-check.sh <<'EOF'
+#!/usr/bin/env bash
+echo "checked-commit-range"
+EOF
+    local ref
+    ref="refs/heads/main $HEAD_SHA refs/heads/main 0000000000000000000000000000000000000000"
+    git remote add mirror 'git@forge.example.org:team/repo.git'
+    git remote add public 'ssh://git@bitbucket.org:22/team/repo.git'
+    run bash tools/pre-push-ip-scan-gate.sh mirror <<< "$ref"
+    [ "$status" -eq 0 ]
+    [[ "$output" != *checked-commit-range* ]]
+    run bash tools/pre-push-ip-scan-gate.sh public <<< "$ref"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *checked-commit-range* ]]
+    run bash tools/pre-push-ip-scan-gate.sh missing <<< "$ref"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *checked-commit-range* ]]
+}
+
+@test "IP gate honors the actual push URL including split fetch and push remotes" {
+    printf '#!/usr/bin/env bash\necho range-audited\n' > tools/public-repo-ip-check.sh
+    git remote add split 'https://forge.example.org/team/repo'
+    git remote set-url --push split 'git@github.com:sample/repo.git'
+    local ref="refs/heads/main $HEAD_SHA refs/heads/main 0000000000000000000000000000000000000000"
+    run bash tools/pre-push-ip-scan-gate.sh split <<< "$ref"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *range-audited* ]]
+    run bash tools/pre-push-ip-scan-gate.sh split 'git@mirror.example.org:team/repo' <<< "$ref"
+    [ "$status" -eq 0 ]
+    [[ "$output" != *range-audited* ]]
+    run bash tools/pre-push-ip-scan-gate.sh split 'https://github.com/sample/repo.git' <<< "$ref"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *range-audited* ]]
+}

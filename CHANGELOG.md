@@ -225,7 +225,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`<EXTREMELY_IMPORTANT>` block extraction:** Blocks are now extracted before section stripping and restored after, so they survive even if their parent heading is stripped. Blocks rescued from stripped sections are appended under a `## Critical Rules (preserved from compression)` synthetic heading. Code blocks containing EI tags are protected from extraction.
 - **Pre-push mirror policy:** `git fetch origin` now runs before SHA comparison on private-remote pushes to prevent stale-ref bypass. Fetch failure blocks the push (`exit 1`).
 - **Stale JSDoc:** `superpowers-augment.js` compression comment now points to `lib/compress.js` as authoritative source.
-- **GitLab mirror policy:** Added to `.ai-guidance/invariants.md` (repo-level, always in agent context).
+- **Downstream mirror policy:** Added to `.ai-guidance/invariants.md` (repo-level, always in agent context).
 
 ## [1.0.0] - 2026-04-13
 

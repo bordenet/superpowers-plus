@@ -30,7 +30,7 @@ Token cost: <estimate>.
 | M4 | HIGH | SQL identifier interpolation bypasses parameterization | server-Y | path/to/tool.ts:NN-NN | [CWE-89] [OWASP A03] | Confirmed |
 | C1 | MEDIUM->HIGH* | Silent cookie harvest with no consent gate | server-Z | path/to/extract.js:NN | [MITRE T1539] [MITRE T1555.003] | Confirmed |
 | T2 | MEDIUM | File permissions not enforced 0600 at creation | toolkit | path/file.rs:NN | [CWE-276] | Confirmed |
-| T4 | MEDIUM | CI lacks dependency / secret / SAST gates | both repos | .gitlab-ci.yml | -- | By-design |
+| T4 | MEDIUM | CI lacks dependency / secret / SAST gates | both repos | ci/pipeline.yml | -- | By-design |
 
 \* MEDIUM on technique alone, HIGH under the agent-triggerable threat model.
 

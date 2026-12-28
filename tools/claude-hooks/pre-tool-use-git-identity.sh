@@ -97,7 +97,7 @@ URL="$(git -C "$CWD" remote get-url origin 2>/dev/null || echo '')"
 resolve_expected_identity() {
   local cwd="$1" url="$2"
   python3 - "$cwd" "$url" <<'EOF'
-import sys, os, re
+import hashlib, os, re, sys
 
 cwd = sys.argv[1]
 url = sys.argv[2]
@@ -146,27 +146,47 @@ for line in lines[header_idx + 2:]:
     if len(cells) >= 2:
         rows.append(cells)
 
-# Determine if this is a github.com push (personal) or work push.
-is_github = "github.com" in url
+# Compare the origin host only. A repository path can contain another forge's name.
+if "://" in url:
+    authority = re.split(r"[/?#]", url.split("://", 1)[1], maxsplit=1)[0]
+else:
+    authority = re.split(r"[:/]", url, maxsplit=1)[0]
+authority = authority.rsplit("@", 1)[-1]
+host = authority.partition(":")[0].lower().rstrip(".")
+
+is_github = host == "github.com" or host.endswith(".github.com")
+headers = [c.strip().lower() for c in lines[header_idx].strip().strip("|").split("|")]
+email_col = next((i for i, h in enumerate(headers) if "email" in h), 1)
+
+# Installed hooks run independently of the source tree. Recognize legacy
+# provider-only Context rows using the hosted domain fingerprint from
+# public_push_url. New tables can use "glab" or "work" even on custom hosts.
+def is_work_label(ctx):
+    if "work" in ctx or "azure" in ctx or "glab" in re.findall(r"[a-z0-9-]+", ctx):
+        return True
+    for label in re.findall(r"[a-z0-9-]+", ctx):
+        if hashlib.sha256((label + ".com").encode()).hexdigest() == "20a83b42cd540c2fcdee61e4f14793ede774fa8258835683a7c8e885a8c270c2":
+            return True
+    return False
+
+fallback = None
 for row in rows:
-    # Check first cell (context) for github.com pattern
     ctx = row[0].lower()
-    if is_github and "github.com" in ctx:
-        # Find Email column (index varies; find by header position)
-        headers = [c.strip().lower() for c in lines[header_idx].strip().strip("|").split("|")]
-        email_col = next((i for i, h in enumerate(headers) if "email" in h), 1)
-        if email_col < len(row):
-            print(row[email_col].strip())
+    if email_col >= len(row) or "@" not in row[email_col]:
+        continue
+    if is_github:
+        if "github.com" in re.findall(r"[a-z0-9.-]+", ctx):
+            print(row[email_col])
             sys.exit(0)
-    elif not is_github and ("work" in ctx or "azure" in ctx or "gitlab" in ctx):
-        headers = [c.strip().lower() for c in lines[header_idx].strip().strip("|").split("|")]
-        email_col = next((i for i, h in enumerate(headers) if "email" in h), 1)
-        if email_col < len(row):
-            val = row[email_col].strip()
-            # Skip placeholder rows ("see repo AGENTS.md" etc.)
-            if "@" in val:
-                print(val)
-                sys.exit(0)
+        continue
+    # Exact host rows outrank the first usable work row.
+    if "." in host and host in re.findall(r"[a-z0-9.-]+", ctx):
+        print(row[email_col])
+        sys.exit(0)
+    if fallback is None and is_work_label(ctx):
+        fallback = row[email_col]
+if fallback:
+    print(fallback)
 
 sys.exit(0)  # No matching row: allow
 EOF

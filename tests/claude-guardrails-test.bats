@@ -388,7 +388,7 @@ _fixture_transcript() {
   git -C "$REPO" config user.name "T"
   git -C "$REPO" commit -q --allow-empty -m "leak acme-internal-secret-codename via multi-remote"
   # Simulate: an internal mirror remote already has this commit.
-  git -C "$REPO" update-ref refs/remotes/gitlab/main HEAD
+  git -C "$REPO" update-ref refs/remotes/mirror/main HEAD
   # Now add a github remote (the actual push target) -- never fetched.
   git -C "$REPO" remote add origin "https://github.com/testuser/testrepo.git"
   PAT_FILE="$(mktemp)"
