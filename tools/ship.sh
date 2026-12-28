@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tools/ship.sh -- push current branch, open PR, poll checks, merge.
+# tools/ship.sh -- push current branch, open PR, wait for CI events, merge.
 #
 # Usage:
 #   ship.sh --title "fix: prevent duplicate orders" \
@@ -8,6 +8,7 @@
 #   ship.sh --title "..." --summary "..." --base main
 #   ship.sh --title "..." --summary "..." --no-merge
 #   ship.sh --title "..." --body-file FILE   # complete caller-written body
+#   ship.sh --wait-checks PR_URL [--all]    # leaves PR open, requires gh event listen
 #
 # Generated descriptions require --summary; --test-plan and --ticket are
 # optional. Review evidence stays in existing review artifacts and checks.
@@ -26,7 +27,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 : "${REPO_ROOT:="$(cd "$SCRIPT_DIR/.." && pwd)"}"
 
 # When sourced for unit testing, skip arg-parse and main body.
-if [[ "${SHIP_TESTMODE:-0}" == "1" ]]; then
+if [[ "${SHIP_TESTMODE:-0}" == "1" || "${1:-}" == "--wait-checks" ]]; then
   true
 else
 
@@ -126,11 +127,12 @@ _aggregate_check_state() {
     {
       if ($0 ~ /^[[:space:]]*$/) next
       n++
+      if (NF != 2 || $1 == "") { failed = 1; next }
       s = $2
       # ALLOWLIST, deliberately inverted. Only pass/skipping count as
       # complete; ANY unrecognized value -- a future gh bucket, an empty
       # column -- falls through to "running" so the loop keeps waiting and
-      # eventually aborts on _POLL_TIMEOUT, rather than merging unverified
+      # eventually aborts when the stream ends, rather than merging unverified
       # code. A denylist here is how the original bug shipped.
       if (s == "fail" || s == "cancel" || s == "cancelled" || s == "failure" || \
           s == "action_required" || s == "timed_out" || s == "startup_failure") failed = 1
@@ -146,9 +148,118 @@ _aggregate_check_state() {
 }
 
 ###############################################################################
+# Subscribe before taking the initial snapshot. Completions during that query
+# stay queued on the pipe. No events means no further check requests.
+_open_pr_head() {
+  gh pr view "$1" --json state,headRefOid --jq 'select(.state == "OPEN") | .headRefOid'
+}
+
+SHIP_LISTENER_DIR=''
+SHIP_LISTENER_PID=''
+BODY_TMPFILE=''
+
+_stop_listener() {
+  if [[ -n "${SHIP_LISTENER_PID:-}" ]]; then
+    kill "$SHIP_LISTENER_PID" 2>/dev/null || :
+    wait "$SHIP_LISTENER_PID" 2>/dev/null || :
+    unset SHIP_LISTENER_PID
+  fi
+  if [[ -n "${SHIP_LISTENER_DIR:-}" ]]; then
+    rm -rf "$SHIP_LISTENER_DIR"
+    unset SHIP_LISTENER_DIR
+  fi
+}
+
+_ship_cleanup() {
+  _stop_listener
+  if [[ -n "${BODY_TMPFILE:-}" ]]; then rm -f "$BODY_TMPFILE"; fi
+}
+
+_wait_for_checks() {
+  local url=$1 rc=0
+  [[ "$url" =~ ^https://[[:alnum:].:-]+/[[:alnum:]_.-]+/[[:alnum:]_.-]+/pull/[0-9]+$ ]] || {
+    echo 'Expected a GitHub pull request URL.' >&2
+    return 2
+  }
+  SHIP_LISTENER_DIR=$(mktemp -d) || return 1
+  if ! mkfifo "$SHIP_LISTENER_DIR/events"; then
+    _stop_listener
+    return 1
+  fi
+  gh event listen --resource "$url" --follow --timeout 30m \
+    --event com.github.pull_request.check_suite.status.changed.v1 \
+    --event com.github.pull_request.head.changed.v1 \
+    --event com.github.pull_request.state.changed.v1 \
+    --jq '[.type, .id] | @tsv' > "$SHIP_LISTENER_DIR/events" 2>&1 &
+  SHIP_LISTENER_PID=$!
+  _read_check_events "$@" < "$SHIP_LISTENER_DIR/events" || rc=$?
+  _stop_listener
+  return "$rc"
+}
+
+_read_check_events() {
+  local url=$1 line event_id checks state last='' seen=' ' rc head=${3:-}
+  local query=(pr checks "$url")
+  if [[ "${2:-}" != --all ]]; then query+=(--required); fi
+  while IFS= read -r line; do
+    case "$line" in
+      'Listening for events.'*)
+        # A new subscription can have missed a change during a disconnect.
+        if [[ -z "$head" ]]; then
+          head=$(_open_pr_head "$url") || return 1
+          [[ -n "$head" ]] || return 1
+        fi ;;
+      com.github.pull_request.check_suite.status.changed.v1$'\t'*)
+        IFS=$'\t' read -r _ event_id <<< "$line"
+        [[ -n "$event_id" && "$seen" != *" $event_id "* ]] || continue
+        seen+="$event_id " ;;
+      com.github.pull_request.head.changed.v1*|com.github.pull_request.state.changed.v1*)
+        echo '[ship] PR head or lifecycle changed. Recheck the candidate.' >&2
+        return 1 ;;
+      *) continue ;;
+    esac
+    rc=0
+    checks=$(gh "${query[@]}" --json name,bucket \
+      --jq '.[] | [.name, .bucket] | @tsv') || rc=$?
+    if (( rc != 0 && rc != 8 )); then
+      echo "[ship] Could not verify checks (gh exit $rc). Stopping." >&2
+      return 1
+    fi
+    state=$(_aggregate_check_state "$checks")
+    if [[ "$state" == success ]]; then
+      if [[ "$rc" -ne 0 || -z "$head" || "$(_open_pr_head "$url")" != "$head" ]]; then
+        echo '[ship] Could not confirm green checks for the original open PR head.' >&2
+        return 1
+      fi
+    fi
+    if [[ "$state" != "$last" ]]; then
+      echo "[ship] PR #${url##*/} checks: $state"
+      last=$state
+    fi
+    case "$state" in
+      success) return 0 ;;
+      failed) return 1 ;;
+    esac
+  done
+  echo '[ship] No green result before the event stream ended. Check gh event listen support or resume with --wait-checks.' >&2
+  return 1
+}
+
 # Push (skip when sourced for testing: SHIP_TESTMODE=1)
 ###############################################################################
 [[ "${SHIP_TESTMODE:-0}" == "1" ]] && return 0
+trap _ship_cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+if [[ "${1:-}" == "--wait-checks" ]]; then
+  if [[ $# -lt 2 || $# -gt 3 || "${3:---all}" != --all ]]; then
+    echo "Usage: ship.sh --wait-checks PR_URL [--all]" >&2
+    exit 2
+  fi
+  _wait_for_checks "$2" "${3:---required}"
+  exit $?
+fi
 BRANCH=$(git rev-parse --abbrev-ref HEAD)
 if [[ "$BRANCH" == "$TARGET_BRANCH" ]]; then
   echo "ERROR: current branch equals target '$TARGET_BRANCH' -- create a feature branch first." >&2
@@ -173,8 +284,6 @@ esac
 # Build PR body
 ###############################################################################
 BODY_TMPFILE=$(mktemp -t ship-pr-body.XXXXXX)
-# shellcheck disable=SC2064
-trap "rm -f '$BODY_TMPFILE'" EXIT
 
 if [[ -n "$PR_BODY_FILE" ]]; then
   [[ -f "$PR_BODY_FILE" && -r "$PR_BODY_FILE" ]] || {
@@ -197,6 +306,7 @@ else
   _generate_body "$SUMMARY" "$TEST_PLAN" "$TICKET_URL" > "$BODY_TMPFILE"
 fi
 
+SHIP_HEAD=$(git rev-parse HEAD)
 echo "[ship] pushing $BRANCH -> origin"
 git push --set-upstream origin "$BRANCH"
 
@@ -225,80 +335,12 @@ if [[ "$NO_MERGE" -eq 1 ]]; then
   exit 0
 fi
 
-# Poll GitHub Actions checks via `gh pr checks`. Output is one line per check
-# with tab-separated columns: <name>\t<state>\t<elapsed>\t<url> ...
-# We only inspect the <state> column (2nd), which is one of:
-#   pass | fail | pending | skipping | queued | in_progress | (empty)
-# and reduce to a single aggregate state.
-echo "[ship] waiting for GitHub Actions checks to complete on PR #$PR_NUMBER"
-_POLL_TIMEOUT=600  # 10 minutes
-_POLL_INTERVAL=20
-_POLL_ELAPSED=0
-while true; do
-  # gh pr checks exits non-zero if any check is failing; we swallow that so
-  # the state machine below sees the aggregate and decides whether to abort.
-  #
-  # Source the per-check state from gh's DOCUMENTED `bucket` JSON field, not
-  # from positional column 2 of the human-readable TSV. The TSV layout is not
-  # an API -- gh may restyle or reorder it -- whereas `bucket` is documented
-  # with a documented vocabulary (`gh pr checks --help`). Rendered back to
-  # <name>\t<bucket> via @tsv so _aggregate_check_state's input contract, and
-  # its test suite, are unchanged. --jq is gh's embedded jq: no external jq
-  # dependency (verified with jq off PATH).
-  #
-  # Deliberately NO fallback to the plain-TSV path on failure: a silent
-  # degrade to the weaker parser is exactly how the original defect survived.
-  # On failure this yields empty output, which _aggregate_check_state maps to
-  # "pending", so the loop keeps waiting and aborts on _POLL_TIMEOUT rather
-  # than merging unverified code.
-  # --required scopes this to the checks branch protection actually gates on,
-  # making GitHub the single source of truth. This repo currently runs 5
-  # checks but requires only 4 ("PR Content IP Scan" is advisory), so without
-  # --required a hung advisory workflow wedges every ship for the full
-  # _POLL_TIMEOUT on a PR GitHub would happily merge. If a check ought to
-  # block a merge, mark it required in branch protection -- do not encode a
-  # second, drifting policy here.
-  #
-  # An empty result (no protection, unreadable base, older gh without
-  # --required) maps to "pending", so the loop times out and exits non-zero.
-  # It must NEVER be read as "nothing to verify, safe to merge".
-  _CHECKS_OUT=$(gh pr checks "$PR_NUMBER" --required --json name,bucket \
-    --jq '.[] | [.name, .bucket] | @tsv' 2>/dev/null || true)
-  _AGG_STATE=$(_aggregate_check_state "$_CHECKS_OUT")
-
-  case "$_AGG_STATE" in
-    success)
-      echo "[ship] checks succeeded; merging"
-      break
-      ;;
-    failed)
-      echo "[ship] checks ended with failure -- aborting merge." >&2
-      echo "[ship] PR #$PR_NUMBER is open but NOT merged. Fix the failing check and re-run, or merge manually." >&2
-      exit 1
-      ;;
-    running|pending)
-      if [[ $_POLL_ELAPSED -ge $_POLL_TIMEOUT ]]; then
-        echo "[ship] timed out waiting for checks after ${_POLL_TIMEOUT}s." >&2
-        echo "[ship] NOT merging -- timing out is a refusal, not a pass." >&2
-        echo "[ship] If no required checks were found at all, branch protection" >&2
-        echo "[ship]   may be missing on the base branch; that is a repo config" >&2
-        echo "[ship]   problem, not something ship.sh should merge through." >&2
-        echo "[ship] PR #$PR_NUMBER is open. Merge manually once checks pass." >&2
-        exit 1
-      fi
-      echo "[ship] checks state: $_AGG_STATE -- retrying in ${_POLL_INTERVAL}s (${_POLL_ELAPSED}s elapsed)"
-      sleep "$_POLL_INTERVAL"
-      _POLL_ELAPSED=$(( _POLL_ELAPSED + _POLL_INTERVAL ))
-      ;;
-    *)
-      echo "[ship] unrecognised aggregate state '$_AGG_STATE' -- retrying" >&2
-      sleep "$_POLL_INTERVAL"
-      _POLL_ELAPSED=$(( _POLL_ELAPSED + _POLL_INTERVAL ))
-      ;;
-  esac
-done
+if ! _wait_for_checks "$PR_URL" --required "$SHIP_HEAD"; then
+  echo "[ship] Leaving PR #$PR_NUMBER open. No merge attempted." >&2
+  exit 1
+fi
 
 # --merge = create a real merge commit (non-squash mode). Use --squash if you
 # want a single squashed commit on the target branch instead.
-gh pr merge "$PR_NUMBER" --merge --delete-branch
+gh pr merge "$PR_NUMBER" --merge --match-head-commit "$SHIP_HEAD" --delete-branch
 echo "[ship] done. PR #$PR_NUMBER merged."
