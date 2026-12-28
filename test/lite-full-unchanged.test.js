@@ -9,8 +9,8 @@ const { spawnSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 // The installer restart changes source only. Installed output retains its earlier checkpoint.
-// Graph generation and skill-reference validation change tooling only. Full exports stay identical.
-const ORACLE = 'd0fdf41252f5a587b43a9d9a60d3ecaf3c4f0e87';
+// The alias repo lookup fix in the approval hook moves the source pin to its merge with dev.
+const ORACLE = '17d632c976656d67cf953b8aff0b7167b7dcb4ce';
 
 // P1 changes metadata/CI only. Freeze both payload and installer/runtime inputs
 // to prove that Full sees no new file, changed byte, destination, or command.
