@@ -21,13 +21,24 @@ jobs:
         with:
           node-version-file: .nvmrc
 
+      - name: Assess test scope
+        id: scope
+        run: |
+          base="${{ github.event.pull_request.base.sha }}"
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
+            base="${{ github.event.before }}"
+          fi
+          python3 tools/test-scope.py --base "$base" --github-output "$GITHUB_OUTPUT"
+
       # Plans are published before dependency installation. The helper elects
       # the oldest equivalent run, waits for its verified result, and fails closed.
       - name: Describe validation inputs
+        if: steps.scope.outputs.mode == 'full'
         id: inputs
         run: node tools/ci-validation-reuse.js plan node
 
       - name: Publish validation plan
+        if: steps.scope.outputs.mode == 'full'
         uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.inputs.outputs.plan-name }}
@@ -37,85 +48,86 @@ jobs:
           overwrite: true
 
       - name: Reuse equivalent validation
+        if: steps.scope.outputs.mode == 'full'
         id: reuse
         env:
           GH_TOKEN: ${{ github.token }}
         run: node tools/ci-validation-reuse.js resolve node
 
       - name: Validation execution marker
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: echo "Running fresh node validation"
 
       - name: Install MCP dependencies
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: cd mcp && npm ci
 
       - name: Validation reuse regression tests
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:node-tests-validation-reuse-regression-tests
 
       - name: Receipt producer regressions
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:node-tests-receipt-producer-regressions
 
       - name: Toolchain compatibility regressions
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:node-tests-toolchain-compatibility-regressions
 
       - name: Strategy boundary regressions
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:node-tests-strategy-boundary-regressions
 
       - name: Input closure regressions
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:node-tests-input-closure-regressions
 
       - name: Review dispatch regressions
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:node-tests-review-dispatch-regressions
 
       - name: Review hook installation regressions
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:node-tests-review-hook-install-regressions
 
       - name: Strategy policy regressions
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:node-tests-strategy-policy-regressions
 
       - name: CI boundary registry regressions
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:node-tests-ci-boundary-registry-regressions
 
       - name: Frontmatter parser tests
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:node-tests-frontmatter-parser-tests
 
       - name: Skill router tests
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:node-tests-skill-router-tests
 
       - name: Skill discovery tests
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:node-tests-skill-discovery-tests
 
       - name: Composition engine tests
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:node-tests-composition-engine-tests
 
       - name: Workflow state tests
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:node-tests-workflow-state-tests
 
       - name: Compression unit tests
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:node-tests-compression-unit-tests
 
       - name: Compression safety gate
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:node-tests-compression-safety-gate
 
       - name: EI-move detector
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:node-tests-ei-move-detector
         env:
           # Waivers are declared in the PR body as: EI-WAIVER: <skill> -<pct>% — <reason>
@@ -125,65 +137,76 @@ jobs:
           EI_WAIVERS: ${{ github.event_name == 'pull_request' && github.event.pull_request.body || '' }}
 
       - name: Operative-move detector
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:node-tests-operative-move-detector
         env:
           # Waivers are declared in the PR body as: OP-WAIVER: <skill> <pattern> -<n> — <reason>
           OP_WAIVERS: ${{ github.event_name == 'pull_request' && github.event.pull_request.body || '' }}
 
       - name: Hub-anchor validator
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:node-tests-hub-anchor-validator
 
       - name: Skill-invocation smoke
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:node-tests-skill-invocation-smoke
 
       - name: Visual companion keyed server
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:node-tests-visual-companion-keyed-server
 
       - name: MCP smoke test
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:node-tests-mcp-smoke-test
         env:
           PERSONAL_SKILLS_DIR: ${{ github.workspace }}/skills
           SUPERPOWERS_SKILLS_DIR: /dev/null
 
       - name: Language scanner tests
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:node-tests-language-scanner-tests
 
       - name: use-skill CLI tests
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:node-tests-use-skill-cli-tests
 
       - name: CR battery evidence verifier tests
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:node-tests-cr-battery-evidence-verifier-tests
 
       - name: Lite manifest validation
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:node-tests-lite-manifest-validation
 
       - name: Lite manifest regression tests
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:node-tests-lite-manifest-regression-tests
 
       - name: Full oracle input parity
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:node-tests-full-oracle-input-parity
 
       - name: Full installed output parity
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:node-tests-full-installed-output-parity
 
+
+      - name: Scoped node battery
+        if: steps.scope.outputs.mode != 'full'
+        env:
+          TEST_SCOPE_BASE: ${{ steps.scope.outputs.base }}
+        run: bash tools/test-all.sh --check ci:node-tests-scoped-battery
+
+      - name: Test scope planner
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
+        run: bash tools/test-all.sh --check ci:node-tests-test-scope-planner
+
       - name: Record successful validation
-        if: success() && steps.reuse.outputs.skip != 'true'
+        if: success() && steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: node tools/ci-validation-reuse.js receipt node
 
       - name: Publish successful validation
-        if: success() && steps.reuse.outputs.skip != 'true'
+        if: success() && steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.inputs.outputs.pass-name }}
@@ -208,13 +231,24 @@ jobs:
         with:
           node-version-file: .nvmrc
 
+      - name: Assess test scope
+        id: scope
+        run: |
+          base="${{ github.event.pull_request.base.sha }}"
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
+            base="${{ github.event.before }}"
+          fi
+          python3 tools/test-scope.py --base "$base" --github-output "$GITHUB_OUTPUT"
+
       # Plans are published before dependency installation. The helper elects
       # the oldest equivalent run, waits for its verified result, and fails closed.
       - name: Describe validation inputs
+        if: steps.scope.outputs.mode == 'full'
         id: inputs
         run: node tools/ci-validation-reuse.js plan shell
 
       - name: Publish validation plan
+        if: steps.scope.outputs.mode == 'full'
         uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.inputs.outputs.plan-name }}
@@ -224,22 +258,23 @@ jobs:
           overwrite: true
 
       - name: Reuse equivalent validation
+        if: steps.scope.outputs.mode == 'full'
         id: reuse
         env:
           GH_TOKEN: ${{ github.token }}
         run: node tools/ci-validation-reuse.js resolve shell
 
       - name: Validation execution marker
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: echo "Running fresh shell validation"
 
       - name: Configure git identity
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'scoped' || (steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true')
         run: |
           git config --global user.email "ci@superpowers-plus.test"
           git config --global user.name "CI Runner"
       - name: Install BATS
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'scoped' || (steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true')
         run: |
           git clone --depth 1 --branch v1.11.0 \
             https://github.com/bats-core/bats-core.git /tmp/bats
@@ -250,7 +285,7 @@ jobs:
           sudo /tmp/bats/install.sh /usr/local
 
       - name: Install shellcheck
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'scoped' || (steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true')
         run: |
           if ! provision="$(python3 tools/validation-toolchain.py --provision-shellcheck "$RUNNER_TEMP/spp-shellcheck" 2>&1)"; then
             printf '%s\n' "$provision" >&2
@@ -260,48 +295,55 @@ jobs:
           echo "$RUNNER_TEMP/spp-shellcheck" >> "$GITHUB_PATH"
 
       - name: Bats policy lint (no stale opt-outs)
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:shell-tests-bats-policy-lint-no-stale-opt-outs
 
       - name: All bats suites (auto-discovered)
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:shell-tests-all-bats-suites-auto-discovered
 
       - name: Doctor checks tests
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:shell-tests-doctor-checks-tests
         env:
           PERSONAL_SKILLS_DIR: ${{ github.workspace }}/skills
 
       - name: TODO lock tests
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:shell-tests-todo-lock-tests
 
       - name: TODO engine unit tests
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:shell-tests-todo-engine-unit-tests
 
       - name: TODO archive tests
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:shell-tests-todo-archive-tests
 
       - name: SKILLS.md count lint
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:shell-tests-skills-md-count-lint
       - name: Full-corpus fence-scan (all skills/**/*.md)
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: bash tools/test-all.sh --check ci:shell-tests-full-corpus-fence-scan-all-skills-md
       - name: Harness -- skill size audit (advisory)
-        if: steps.reuse.outputs.skip != 'true'
+        if: steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         continue-on-error: true
         run: bash tools/test-all.sh --check ci:shell-tests-harness-skill-size-audit-advisory
 
+
+      - name: Scoped shell battery
+        if: steps.scope.outputs.mode != 'full'
+        env:
+          TEST_SCOPE_BASE: ${{ steps.scope.outputs.base }}
+        run: bash tools/test-all.sh --check ci:shell-tests-scoped-battery
+
       - name: Record successful validation
-        if: success() && steps.reuse.outputs.skip != 'true'
+        if: success() && steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         run: node tools/ci-validation-reuse.js receipt shell
 
       - name: Publish successful validation
-        if: success() && steps.reuse.outputs.skip != 'true'
+        if: success() && steps.scope.outputs.mode == 'full' && steps.reuse.outputs.skip != 'true'
         uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.inputs.outputs.pass-name }}
