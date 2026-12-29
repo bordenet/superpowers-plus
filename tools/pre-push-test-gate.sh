@@ -2,10 +2,9 @@
 # -----------------------------------------------------------------------------
 # pre-push-test-gate.sh
 #
-# Gate 1 of the pre-push composer: runs tools/test-all.sh --fast (local fast
-# test suite) before every push. Without this, catching stale test fixtures
-# (golden-compression snapshots, EI-move baselines) was purely a CI
-# round-trip: push, wait for CI to fail, fix locally, push again.
+# Gate 1 of the pre-push composer: runs the scoped battery from
+# tools/test-scope.py. Full tools/test-all.sh --fast runs only when the
+# planner elects full, or when test-scope.py is absent (standalone copies).
 #
 # Skipped entirely when the push contains ONLY branch deletions (every ref's
 # local SHA is all-zero): a deletion carries no content to test, and running
@@ -93,10 +92,15 @@ if [[ ! "$TEST_TIMEOUT_SECS" =~ ^[1-9][0-9]*$ ]]; then
     exit 1
 fi
 
-if [[ -n "$TEST_TIMEOUT_BIN" ]]; then
-    test_cmd=("$TEST_TIMEOUT_BIN" "$TEST_TIMEOUT_SECS" bash "$REPO_ROOT/tools/test-all.sh" --fast)
+if [[ -f "$REPO_ROOT/tools/test-scope.py" ]]; then
+    scope_cmd=(python3 "$REPO_ROOT/tools/test-scope.py" --execute --job local --base origin/dev)
 else
-    test_cmd=(bash "$REPO_ROOT/tools/test-all.sh" --fast)
+    scope_cmd=(bash "$REPO_ROOT/tools/test-all.sh" --fast)
+fi
+if [[ -n "$TEST_TIMEOUT_BIN" ]]; then
+    test_cmd=("$TEST_TIMEOUT_BIN" "$TEST_TIMEOUT_SECS" "${scope_cmd[@]}")
+else
+    test_cmd=("${scope_cmd[@]}")
 fi
 
 # < /dev/null: the HAS_CONTENT_PUSH loop above reads only as much of stdin as

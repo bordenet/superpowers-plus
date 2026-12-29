@@ -7,6 +7,18 @@ ci_validation_body() {
         ci:node-tests-toolchain-compatibility-regressions)
             node test/validation-toolchain.test.js
             ;;
+        ci:node-tests-test-scope-planner)
+            node test/test-scope.test.js
+            ;;
+        ci:node-tests-scoped-battery)
+            python3 tools/test-scope.py --execute --job node --base "${TEST_SCOPE_BASE:-origin/dev}"
+            ;;
+        ci:shell-tests-scoped-battery)
+            python3 tools/test-scope.py --execute --job shell --base "${TEST_SCOPE_BASE:-origin/dev}"
+            ;;
+        ci:quality-checks-scoped-battery)
+            python3 tools/test-scope.py --execute --job quality --base "${TEST_SCOPE_BASE:-origin/dev}"
+            ;;
         ci:node-tests-ci-boundary-registry-regressions)
             node test/strategy-boundaries.test.js
             ;;

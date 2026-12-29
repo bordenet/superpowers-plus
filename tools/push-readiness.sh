@@ -385,7 +385,7 @@ for r in "${REPORT[@]}"; do
 done
 echo ""
 echo "  Not checked here (they run at push time, and are not sentinel-gated):"
-echo "    Gate 1 local fast test suite  -> tools/test-all.sh --fast"
+echo "    Gate 1 scoped test battery    -> tools/test-scope.py --execute --job local"
 echo "    Gate 3 proprietary IP scan"
 echo "    Gate 7 per-commit LOC advisory"
 echo ""
