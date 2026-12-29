@@ -87,11 +87,14 @@
 #  1. The very first settled-and-allowed git push/branch-delete this session
 #     has no prior to bind against, so it is authorized by any approval
 #     phrase in the lookback window regardless of target -- reachable once
-#     per session, on the first such action only.
-#  2. A second distinct target, without explicit same-message naming (see
-#     ESCAPE VALVE above), still requires a
-#     fresh session -- there is no retry-after-denial shortcut (a denied
-#     attempt is deliberately excluded from precedent, see PROVENANCE above).
+#     per session, on the first such action only. A merged branch deleted
+#     without approval does not count as that action.
+#  2. A second distinct target needs the ref named in the approval (see
+#     ESCAPE VALVE above) or a bare approval typed after the last push. The
+#     bare one covers a single plain push of an unshared branch to the same
+#     remote (see FRESH APPROVAL below); main, dev, a force-push and a delete
+#     still need the ref named. There is no retry-after-denial shortcut (a
+#     denied attempt is excluded from precedent, see PROVENANCE above).
 # Shell-variable-driven target smuggling (e.g. `BR=x; git push origin "$BR"`
 # with $BR differing between two invocations that share identical literal
 # command text) is NOT detectable by static text analysis and is out of
@@ -582,8 +585,9 @@ def _records(path):
                 out.append(obj)
     return out
 
-def human_messages(path):
-    """Texts the human typed, oldest first."""
+def human_messages(path, marks=None):
+    """Texts the human typed, oldest first. marks, when given, receives each
+    text's position in _records(path); it stays empty for an Augment session."""
     aug = _augment_messages(path)
     if aug is not None:
         return aug
@@ -591,7 +595,7 @@ def human_messages(path):
     modern = any("origin" in o for o in records
                  if o.get("type") == "user" or o.get("role") == "user")
     msgs, ask_ids = [], set()
-    for obj in records:
+    for position, obj in enumerate(records):
         # Assistant turns: remember AskUserQuestion ids so the human's
         # answers can be read from the matching tool_result records.
         ac = None
@@ -611,9 +615,9 @@ def human_messages(path):
             # A message typed while Claude is mid-turn lands here first.
             att = obj.get("attachment")
             if isinstance(att, dict) and att.get("type") == "queued_command" \
-                    and isinstance(att.get("origin"), dict) and att["origin"].get("kind") == "human" \
-                    and isinstance(att.get("prompt"), str):
-                t = att["prompt"]
+                    and isinstance(att.get("origin"), dict) and att["origin"].get("kind") == "human":
+                # The prompt is a string or a list of text parts.
+                t = _text(att.get("prompt"), set(), att)
         elif obj.get("type") == "user" or obj.get("role") == "user":
             if obj.get("isMeta") is True:
                 continue
@@ -630,6 +634,8 @@ def human_messages(path):
                 t = _text(content, ask_ids, obj)
         if t.strip():
             msgs.append(t)
+            if marks is not None:
+                marks.append(position)
     return msgs
 
 # DIRECT-APPROVAL PROVENANCE (shipit issue 567). An approval phrase counts
@@ -735,7 +741,7 @@ _APPROVAL_WORDS = re.compile(
 # message are not lead-ins.
 _LEAD_IN_WORDS = re.compile(
     r"\b(?:matt|human|the\s+user|owner|operator|orchestrator"
-    r"|coordinator|said|says|wrote|writes|typed|types|told|tells|relay\w*|forward\w*|quot\w*"
+    r"|coordinator|said|says|wrote|writes|typed|types|told|tells|relay\w*|(?<!fast-)forward\w*|quot\w*"
     r"|pasted|pasting|verbatim|on\s+behalf\s+of|next\s+message|message\s+after|messages?\s+down"
     r"|prompts?\s+down)\b")
 # The window counts messages of more than three words, so "ok", "yes" or
@@ -743,6 +749,11 @@ _LEAD_IN_WORDS = re.compile(
 # lead-in out of reach. It looks back at most _LEAD_IN_REACH messages.
 _LEAD_IN_WINDOW = 3
 _LEAD_IN_REACH = 10
+# The user folder in a home path (/Users/<name>/ or /home/<name>/) names a
+# folder, not a speaker: pasted terminal output must not read as a relay.
+# Only that one plain word is ignored. A name with nothing below it and the
+# rest of the path still count, and so does "users" inside a longer path.
+_HOME_FOLDER = re.compile(r"(?<![\w.-])/(?:users|home)/[a-z0-9_]+(?=/\.?\w)")
 
 def relay_lead_in(msg):
     """True when a message reads as the lead-in to relayed text, so a human
@@ -751,9 +762,10 @@ def relay_lead_in(msg):
     if not isinstance(msg, str) or isinstance(msg, _Answer):
         return False
     text = unicodedata.normalize("NFKC", msg[-2000:]).lower()
-    return bool(_LEAD_IN_WORDS.search(text)) and not _APPROVAL_WORDS.search(text)
+    return (bool(_LEAD_IN_WORDS.search(_HOME_FOLDER.sub("/~", text)))
+            and not _APPROVAL_WORDS.search(text))
 
-def approval_at(msgs, i, reason=None):
+def approval_at(msgs, i):
     """Reject every direct approval within reach of a relay lead-in."""
     direct = direct_approval_text(msgs[i])
     if not direct:
@@ -762,14 +774,19 @@ def approval_at(msgs, i, reason=None):
     for j in range(i - 1, max(-1, i - 1 - _LEAD_IN_REACH), -1):
         m = msgs[j]
         if relay_lead_in(m):
-            if reason is not None:
-                reason.append(direct)
             return ""
-        if isinstance(m, str) and len(m.split()) > 3:
+        # A repeated approval is not a spacer: retyping it must not outlast
+        # the lead-in that voided it.
+        if isinstance(m, str) and len(m.split()) > 3 and not direct_approval_text(m):
             counted += 1
             if counted >= _LEAD_IN_WINDOW:
                 break
     return direct
+
+def next_approval_counts(msgs):
+    """Whether an approval typed now would count. Refusals ask for one only
+    when it would."""
+    return bool(approval_at(msgs + ["approve push"], len(msgs)))
 
 def direct_approval_text(msg):
     """msg when it is nothing but an approval typed by the human, else "".
@@ -1127,6 +1144,30 @@ def via_eval(words, ci):
     return any(os.path.basename(w) == "eval" for w in words[:ci])
 TRUST_HINT = re.compile(r"\.claude|\.grok|grok-sessions|agent-transcripts|\.augment|record-transcript|push-approval",
                         re.I)
+# ~/.claude also holds settings and tools, which are not the human's record.
+# Interpreter code may name it only as the parent of one named child that is
+# not a record ('.claude/settings.json', join(home, '.claude', 'my-tool')).
+# A bare ~/.claude could be walked, copied over or deleted, records included,
+# so it is blocked, except to create the folder or to cd into it and remove
+# one named child.
+_RECORD_NAME = re.compile(r"\.grok|grok-sessions|agent-transcripts|\.augment|record-transcript"
+                          r"|push-approval|strict-disable-approval", re.I)
+_CLAUDE_RECORD = re.compile(r"projects|session-env|consumed|transcript", re.I)
+_CLAUDE_DIR = re.compile(r"\.claude(?![\w-]|\.json\b)", re.I)
+# A child joined on as its own string counts only after a string that is just
+# ".claude": in f(home + '/.claude', 'x') the second one is another argument.
+_CLAUDE_CHILD = re.compile(r"""(?:[\\/]+|(?<=['"`]\.claude)['"`]\s*[,/]\s*['"`]|\s&&\srm\s(?:-\w+\s)*(?=[\w.-]+/))"""
+                           r"[\w.]{0,255}[a-z0-9][\w.-]{0,255}(?![\w.*?\[{$-]|[^\s'\"`]*\.\.)", re.I)
+_CLAUDE_MKDIR = re.compile(r"mkdir\w*\((?:[^;\n()]|\(\)|\()*$")
+
+def names_record(body):
+    if _RECORD_NAME.search(body) or (TRANSCRIPT and os.path.basename(TRANSCRIPT) in body):
+        return True
+    mentions = list(_CLAUDE_DIR.finditer(body))
+    if mentions and _CLAUDE_RECORD.search(body):
+        return True
+    return any(not _CLAUDE_CHILD.match(body, m.end())
+               and not _CLAUDE_MKDIR.search(body[max(0, m.start() - 200):m.start()]) for m in mentions)
 
 def command_index(words):
     i = 0
@@ -1199,7 +1240,7 @@ def guard(text, cwd, depth=0):
                 if j is not None and j + 1 < len(args):
                     r = guard(args[j + 1], cwd, depth + 1) if cmd in SHELLS else (
                         "this command runs code that names a path the push gate trusts."
-                        if TRUST_HINT.search(args[j + 1]) else "")
+                        if names_record(args[j + 1]) else "")
                     if r:
                         return r
                 scripts = [a for a in args if not a.startswith("-")][:1] if j is None else []
@@ -1216,8 +1257,7 @@ def guard(text, cwd, depth=0):
                             r = guard(body, cwd, depth + 1)
                         else:
                             r = ("this command runs a script that names a path the push gate trusts."
-                                 if TRUST_HINT.search(body) or (TRANSCRIPT and os.path.basename(TRANSCRIPT) in body)
-                                 else "")
+                                 if names_record(body) else "")
                         if r:
                             return r
     return ""
@@ -1548,6 +1588,64 @@ if [[ "$IS_RED" == "0" && "$IS_STRICT_DISABLE" == "0" ]]; then
   exit 0
 fi
 
+# MERGED LOCAL BRANCH. `git branch -D x` publishes nothing, and loses nothing
+# when x's content is already in the history of origin's main, master or dev:
+# its tip is there, or one commit there holds every file the branch changed
+# exactly as the branch has it (a squash merge, which `git branch -d`
+# refuses). Files are compared by content, so no merge driver is involved.
+# Only this exact command qualifies, optionally with one leading `cd <dir> &&`
+# or `git -C <dir>`, in plain characters. Anything else, any branch that fails
+# the check, and any git error still needs approval.
+# Accepted: the steps between a squashed branch's commits are not kept, and a
+# remote-tracking ref moved on purpose is believed.
+merged_branch_delete() {
+  local re='^ *(cd +([/~][A-Za-z0-9_./-]*) *&& *)?git +(-C +([A-Za-z0-9_./~-]+) +)?branch +-D +([A-Za-z0-9_./ -]+)$'
+  [[ "$CMD" =~ $re ]] || return 1
+  local cd_dir="${BASH_REMATCH[2]}" c_dir="${BASH_REMATCH[4]}" dir="${_cwd:-}" part names name tip base fork commit file files merged
+  # The shell and git disagree about ".." after a symlink.
+  [[ "$cd_dir$c_dir" != *..* ]] || return 1
+  read -r -a names <<<"${BASH_REMATCH[5]}"
+  [[ -n "$dir" && "${#names[@]}" -gt 0 ]] || return 1
+  for part in "$cd_dir" "$c_dir"; do
+    case "$part" in
+      "") ;;
+      \~) dir="$HOME" ;;
+      \~/*) dir="$HOME/${part#??}" ;;
+      -*|*\~*) return 1 ;;
+      /*) dir="$part" ;;
+      *) dir="$dir/$part" ;;
+    esac
+  done
+  dir="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)" || return 1
+  for name in "${names[@]}"; do
+    case "$name" in -*|main|master|dev) return 1 ;; esac
+    tip="$(git -C "$dir" rev-parse --verify -q "refs/heads/$name^{commit}" 2>/dev/null)" || return 1
+    merged=0
+    for base in refs/remotes/origin/main refs/remotes/origin/master refs/remotes/origin/dev; do
+      fork="$(git -C "$dir" merge-base "$tip" "$base" 2>/dev/null)" || continue
+      if [[ "$fork" == "$tip" ]]; then merged=1; break; fi
+      files=()
+      while IFS= read -r -d '' file; do files+=("$file"); done \
+        < <(git -C "$dir" diff-tree -r --no-renames --ignore-submodules=none --name-only -z "$fork" "$tip" 2>/dev/null)
+      [[ "${#files[@]}" -gt 0 && "${#files[@]}" -le 500 ]] || continue
+      while IFS= read -r commit; do
+        if git -C "$dir" --literal-pathspecs diff-tree -r --no-renames --ignore-submodules=none --quiet "$commit" "$tip" -- "${files[@]}" 2>/dev/null; then
+          merged=1; break 2
+        fi
+      done < <(git -C "$dir" --literal-pathspecs rev-list --max-count=100 "$fork..$base" -- "${files[@]}" 2>/dev/null)
+    done
+    [[ "$merged" == "1" ]] || return 1
+  done
+}
+if [[ "$IS_STRICT_DISABLE" == "0" && "${_ANALYSIS_PUSH:-}" != "push" ]] && merged_branch_delete; then
+  log 0 merged-branch-delete
+  exit 0
+fi
+
+# Printed when an approval typed now would itself be set aside.
+RELAY_ADVICE="  Approvals do not count right now: an earlier message reads as relayed text.
+  The human runs the command directly, or approves it in a fresh session."
+
 # Fail CLOSED when session_id (and Augment conversation_id fallback) are both
 # absent. The previous fail-open silently disabled the approval gate whenever
 # an agent stripped the session_id -- exactly the bypass this hook is supposed
@@ -1624,23 +1722,19 @@ recent_user_messages = human_messages(transcript_path)
 if not recent_user_messages:
     sys.exit(0)
 
-relay_blocked = False
 _n = len(recent_user_messages)
 for _i in range(_n - 1, max(_n - 10, 0) - 1, -1):
     msg = recent_user_messages[_i]
     msg_lower = msg.lower()
     if any(re.search(pattern, msg_lower) for pattern in REVOKE_PHRASES):
         break
-    ignored = []
-    direct_lower = approval_at(recent_user_messages, _i, ignored).lower()
-    if ignored and any(re.search(pattern, ignored[0].lower()) for pattern in APPROVAL_PHRASES):
-        relay_blocked = True
+    direct_lower = approval_at(recent_user_messages, _i).lower()
     for phrase in APPROVAL_PHRASES:
         if re.search(phrase, direct_lower):
             print("strict-disable")
             sys.exit(0)
 
-if relay_blocked:
+if not next_approval_counts(recent_user_messages):
     print("relay-blocked")
 sys.exit(0)
 EOF
@@ -1652,9 +1746,10 @@ EOF
       echo "BLOCKED: RED action (strict-disable) without explicit approval in current session."
       echo "  command: $(printf '%s' "$CMD" | tr '\n' ' ')"
       echo "  This weakens branch protection on dev/main and requires its OWN approval -- a prior 'approve push' or 'promote to main' does NOT satisfy this gate by design (AGENTS.md: never bundled with the promotion approval itself)."
-      echo "  The human types this on its own, with nothing else in the message: approve strict-disable"
       if [[ "$STRICT_DISABLE_TOKEN" == "relay-blocked" ]]; then
-        echo "  An approval was found, but an earlier message reads as relayed text, so it was not counted."
+        echo "$RELAY_ADVICE"
+      else
+        echo "  The human types this on its own, with nothing else in the message: approve strict-disable"
       fi
       echo "  A quoted, relayed or attributed approval does not count."
     } >&2
@@ -1716,17 +1811,13 @@ recent_user_messages = human_messages(transcript_path)
 if not recent_user_messages:
     sys.exit(0)
 
-relay_blocked = False
 _n = len(recent_user_messages)
 for _i in range(_n - 1, max(_n - 10, 0) - 1, -1):
     msg = recent_user_messages[_i]
     msg_lower = msg.lower()
     if any(re.search(pattern, msg_lower) for pattern in REVOKE_PHRASES):
         break
-    ignored = []
-    direct_lower = approval_at(recent_user_messages, _i, ignored).lower()
-    if ignored and any(re.search(pattern, ignored[0].lower()) for pattern in APPROVAL_PHRASES):
-        relay_blocked = True
+    direct_lower = approval_at(recent_user_messages, _i).lower()
     for phrase in APPROVAL_PHRASES:
         if re.search(phrase, direct_lower):
             # Determine category (push vs release); suffix ":tr" marks transcript origin.
@@ -1739,7 +1830,7 @@ for _i in range(_n - 1, max(_n - 10, 0) - 1, -1):
                 print("release:tr")
             sys.exit(0)
 
-if relay_blocked:
+if not next_approval_counts(recent_user_messages):
     print("relay-blocked")
 sys.exit(0)
 EOF
@@ -1756,10 +1847,10 @@ check_target_binding() {
   # explicit "deny" rather than relying on empty stdout happening to not
   # equal "allow" (code-review-battery, 2026-07-12: the implicit version of
   # this contract was real but undocumented and untested).
-  { printf '%s\n' "$HUMAN_MESSAGES_PY"; cat <<'EOF2'; } | python3 - "$TRANSCRIPT" "$CMD" || echo "deny"
-import sys, json, re
+  { printf '%s\n' "$HUMAN_MESSAGES_PY"; cat <<'EOF2'; } | python3 - "$TRANSCRIPT" "$CMD" "${_ANALYSIS_PUSH:-}" "$SESSION_ID" "${_cwd:-}" || echo "deny"
+import hashlib, os, shlex, subprocess, sys, json, re
 
-transcript_path, current_cmd = sys.argv[1], sys.argv[2]
+transcript_path, current_cmd, analysis, session_id, hook_cwd = sys.argv[1:6]
 
 AMBIGUOUS = '@AMBIGUOUS@'
 FORCE_RE = re.compile(r'--force(-with-lease(=\S+)?)?\b|(?<![\w-])-f(?![\w-])')
@@ -1798,11 +1889,23 @@ def _classify_single(cmd):
     m = re.search(r'\bgit\s+push\b(.*)', cmd)
     if m:
         rest = m.group(1)
-        tokens = [t for t in rest.split() if t]
+        opened = 0
+        for char in rest:
+            opened = opened + 1 if char == '(' else max(opened - 1, 0) if char == ')' else opened
+        if opened or any(rest.count(quote) % 2 for quote in '"\'`'):
+            # Split inside a quoted value or a substitution: more flags or
+            # refs may follow it.
+            return (AMBIGUOUS, 3)
+        tokens = [t for t in rest.split() if t and not re.fullmatch(r'\d?>&\d', t)]
         has_plus_refspec = any(t.startswith('+') and len(t) > 1 for t in tokens)
-        severity = 2 if (FORCE_RE.search(rest) or has_plus_refspec) else 1
+        # git accepts bundled short flags (-uf, -qd) and shortened long ones.
+        bundled = ''.join(t[1:] for t in tokens if re.match(r'-[A-Za-z]', t))
+        long_flags = [t.split('=')[0] for t in tokens if t.startswith('--')]
+        force = 'f' in bundled or any(len(t) > 4 and '--force'.startswith(t) for t in long_flags)
+        delete = 'd' in bundled or any(len(t) > 3 and '--delete'.startswith(t) for t in long_flags)
+        severity = 2 if (FORCE_RE.search(rest) or has_plus_refspec or force) else 1
         non_flag = [t for t in tokens if not t.startswith('-') and not (t.startswith('+') and len(t) > 1)]
-        if '--delete' in tokens or DELETE_FLAG_RE.search(rest):
+        if delete or DELETE_FLAG_RE.search(rest):
             severity = 3
             target = '/'.join(non_flag) if len(non_flag) == 2 else AMBIGUOUS
         else:
@@ -1840,11 +1943,17 @@ def _classify_single(cmd):
         return (target, 3)
     return None
 
+_WRAPPED = re.compile(r"""\s*(?:ssh|bash|sh|zsh)\s[^"'`$;|&\n]*(["'])([^"'`]*)\1\s*""")
+
 def classify(cmd):
-    # Whitespace-normalized first so multi-line/backslash-continued commands
-    # classify identically to their single-line equivalent (the regexes
-    # above are not DOTALL and would otherwise stop at the first newline).
-    cmd = ' '.join(cmd.split())
+    wrapped = _WRAPPED.fullmatch(cmd)
+    if wrapped:
+        # The quote stays on the target, so this never equals a push run here.
+        inner = classify(wrapped.group(2))
+        return inner if inner is None or inner[0] == AMBIGUOUS else (inner[0] + wrapped.group(1), inner[1])
+    # A backslash-newline continues the command; any other newline ends it,
+    # so a command on the line before a push is classified too.
+    cmd = ' '.join(cmd.replace('\\\n', ' ').replace('\n', ' ; ').split())
     segments = [s.strip() for s in SEPARATOR_RE.split(cmd) if s.strip()]
     if len(segments) <= 1:
         return _classify_single(cmd)
@@ -1863,7 +1972,14 @@ def classify(cmd):
         return (AMBIGUOUS, max_sev)
     return (next(iter(distinct)), max_sev)
 
+def _is_push(cmd):
+    return bool(re.search(r'\bgit\s+push\b', GIT_GLOBAL_OPT_RE.sub('git ', ' '.join(cmd.split()))))
+
 current = classify(current_cmd)
+is_push = analysis == "push" or _is_push(current_cmd)
+if current is None and analysis == "push":
+    # A push spelled in a way classify() cannot read (git -P push).
+    current = (AMBIGUOUS, 2)
 if current is None:
     print("allow")  # not a ref-based git command -- no target to bind against
     sys.exit(0)
@@ -1976,6 +2092,160 @@ def _named_target_escape_valve(path, target):
             return True
     return False
 
+# FRESH APPROVAL: a bare "approve push" typed after the last push covers one
+# more push: a plain `git push <remote> <branch>` of an existing, unshared
+# branch, to the repository the last push went to. An approval that names a
+# branch, or answers a question, covers only what it names. The command must
+# match _PLAIN_PUSH in full: classify() reads commands loosely, which is safe
+# for comparing two pushes but not for calling one plain. A merged branch
+# deleted without approval does not use the approval up.
+_PUSH_APPROVAL = re.compile(r'\b(?:approve\s+push|you\s+may\s+push|proceed\s+with\s+push)\b')
+_PLAIN_PUSH = re.compile(
+    r' *(?:cd +([/~][\w./-]*) *&& *)?git +(?:-C +([/~][\w./-]*) +)?push +(?:(?:-u|--set-upstream|-q|--quiet) +)*'
+    r'([A-Za-z0-9][\w.-]*) +([A-Za-z0-9][\w./-]*)(?: +2>&1(?: *\| *(?:tail|head) +-(?:n +)?\d+)?)? *', re.ASCII)
+_SHARED_BRANCH = re.compile(
+    r'(?:main|master|dev|develop|development|trunk|stage|staging|stable|next|qa|uat|prod|production|live|gh-pages'
+    r'|(?:release|hotfix)s?(?:[/._-].*)?)', re.IGNORECASE)
+_REF_NAMESPACE = re.compile(r'(?:refs|heads|tags|remotes)/', re.IGNORECASE)
+
+def _digest(text):
+    return hashlib.sha256(text.encode('utf-8', 'replace')).hexdigest()[:32]
+
+def _git(folder, *args):
+    result = subprocess.run(['git', '-C', folder, *args], capture_output=True, text=True, timeout=5)
+    return result.stdout.strip() if result.returncode == 0 else None
+
+def _plain_push_place(cmd):
+    """A digest of the URL that a plain push of an unshared branch goes to,
+    else None."""
+    m = _PLAIN_PUSH.fullmatch(cmd)
+    if not m or '..' in cmd:
+        return None
+    folder, (remote, branch) = os.path.expanduser(m.group(2) or m.group(1) or hook_cwd), m.group(3, 4)
+    if not os.path.isabs(folder) or _SHARED_BRANCH.fullmatch(branch) or _REF_NAMESPACE.match(branch):
+        return None
+    if _git(folder, 'rev-parse', '--verify', '-q', 'refs/heads/' + branch) is None \
+            or _git(folder, 'rev-parse', '--verify', '-q', 'refs/tags/' + branch) is not None \
+            or _git(folder, 'symbolic-ref', '-q', 'refs/remotes/%s/HEAD' % remote) == 'refs/remotes/%s/%s' % (remote, branch):
+        return None
+    # Settings that send a named branch somewhere else, or send more than it.
+    settings = _git(folder, 'config', '--get-regexp',
+                    r'^(push\.(default|followtags|recursesubmodules)|submodule\.recurse|remote\..*\.(push|mirror))$') or ''
+    for line in settings.splitlines():
+        key, _, value = line.partition(' ')
+        if key == 'push.default':
+            if value.lower() in ('upstream', 'tracking'):
+                return None
+        elif key.startswith('remote.') or value.lower() not in ('false', 'no'):
+            return None
+    return _remote_place(folder, remote)
+
+def _remote_place(folder, remote):
+    """A digest of every URL a push to this remote goes to, or None when one
+    is relative, so two repositories could share it."""
+    urls = _git(folder, 'remote', 'get-url', '--push', '--all', remote)
+    if not urls or not all(re.match(r'/|[\w.+-]+://|[\w.@-]+:', url) for url in urls.splitlines()):
+        return None
+    return _digest(urls)
+
+_HEREDOC_MESSAGE = re.compile(r'"\$\(cat <<\'(\w+)\'\n.*?\n\1\n\s*\)"', re.DOTALL)
+_KEEPS_PLACE = {'git', 'cd', 'echo', 'printf', 'true', 'sleep', 'tail', 'head', 'cat', 'grep', 'sed', 'ls', 'pwd', 'date', 'gh'}
+
+def _push_place(cmd):
+    """Where the last push in an allowed command goes, or None when that is
+    not plain to see. Only recorded, never a reason to allow this command."""
+    folder, place = hook_cwd, None
+    cmd = _HEREDOC_MESSAGE.sub('message', cmd)
+    if '$(' in cmd or '`' in cmd:
+        return None
+    for part in SEPARATOR_RE.split(cmd.replace('\\\n', ' ').replace('\n', ';')):
+        try:
+            words = shlex.split(part)
+        except ValueError:
+            return None
+        if words and (words[0] not in _KEEPS_PLACE or (words[0] == 'cd' and '||' in cmd)
+                      or (words[0] == 'git' and {'remote', 'config'} & set(words[1:4]))):
+            return None  # it could change the folder, the remote or the environment
+        if words[:1] == ['cd']:
+            folder = os.path.join(folder, os.path.expanduser(words[1])) if len(words) == 2 else ''
+        elif _is_push(part):
+            at = folder
+            if words[:2] == ['git', '-C'] and len(words) > 2:
+                at, words = os.path.join(folder, os.path.expanduser(words[2])), ['git'] + words[3:]
+            names = [w for w in words[2:] if not w.startswith('-')]
+            place = _remote_place(at, names[0]) if words[:2] == ['git', 'push'] and names and os.path.isabs(at) else None
+    return place
+
+# USED APPROVALS: written the moment a push is allowed, because the transcript
+# is written later and may never show it (a parallel call, a sub-agent). The
+# folder is one the trust-path guard keeps agents out of.
+_USED = os.path.join(os.path.expanduser('~'), '.claude', 'consumed')
+
+def _used_path(name):
+    return os.path.join(_USED, 'push-%s-%s' % (session_id, name))
+
+def _newest_push_approval():
+    """(position, text, id) of the newest push approval that counts, or None
+    when there is none or a revoke came after it."""
+    marks = []
+    texts = human_messages(transcript_path, marks)
+    if len(marks) != len(texts):
+        return None
+    for i in range(len(texts) - 1, max(len(texts) - 10, 0) - 1, -1):
+        if any(re.search(p, texts[i].lower()) for p in REVOKE_PHRASES):
+            return None
+        if _PUSH_APPROVAL.search(approval_at(texts, i).lower()):
+            record = records[marks[i]]
+            return marks[i], texts[i], _digest(str(record.get('uuid') or record.get('timestamp') or marks[i]))
+    return None
+
+def _use(found):
+    """Record that this push uses the approval. False when a different push
+    already used it, None when nothing could be recorded."""
+    if found is None:
+        return None
+    mine = _digest('%d %s' % (current_severity, current_target if current_target != AMBIGUOUS else ' '.join(current_cmd.split())))
+    try:
+        os.makedirs(_USED, mode=0o700, exist_ok=True)
+        try:
+            with open(_used_path(found[2]), 'x', encoding='utf-8') as f:
+                f.write(mine)
+        except FileExistsError:
+            with open(_used_path(found[2]), encoding='utf-8') as f:
+                if f.read() != mine:
+                    return False
+        return True
+    except OSError:
+        return None
+
+def _allow():
+    """Print the verdict, and record where an allowed push goes, or that a
+    delete needed approval."""
+    try:
+        os.makedirs(_USED, mode=0o700, exist_ok=True)
+        with open(_used_path('place' if is_push else 'delete'), 'w', encoding='utf-8') as f:
+            f.write(_push_place(current_cmd) or 'unknown')
+    except (OSError, subprocess.SubprocessError):
+        pass
+    print("allow")
+
+def _fresh_approval(found, last_push):
+    """True when a bare approval typed after position last_push covers this push."""
+    if found is None or found[0] <= last_push or isinstance(found[1], _Answer):
+        return False
+    words = re.sub(r'looks\s+good\s+to\s+me', '', found[1].lower())
+    place = None if re.search(r'\b(?:to|for)\s', words) else _plain_push_place(current_cmd)
+    if not place:
+        return False
+    try:
+        with open(_used_path('place'), encoding='utf-8') as f:
+            same_place = f.read() == place
+    except FileNotFoundError:
+        same_place = last_push < 0  # false: where the last push went is not known
+    except OSError:
+        return False
+    return same_place and _use(found) is True
+
 # A prior RED tool_use only counts as binding precedent once we know it was
 # actually ALLOWED (see PROVENANCE in the header comment): a tool_use with
 # no corresponding tool_result yet is unresolved -- this reliably describes
@@ -1985,45 +2255,53 @@ def _named_target_escape_valve(path, target):
 # action" text means that attempt was DENIED, never executed, and is also
 # excluded.
 ordered = []
-resolved_ids = set()
+resolved_ids = {}  # tool_use id -> position of its result
 denied_ids = set()
+records = _records(transcript_path)
 
-with open(transcript_path, encoding='utf-8', errors='replace') as f:
-    for line in f:
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            obj = json.loads(line)
-            if not isinstance(obj, dict):
-                continue
-        except json.JSONDecodeError:
-            continue
-        a_content = _assistant_content(obj)
-        if a_content is not None:
-            for tid, c in _tool_use_blocks(a_content):
-                if classify(c) is not None:
-                    ordered.append((tid, c))
-            continue
-        u_content = _user_content(obj)
-        if u_content is not None:
-            for tid, denied in _tool_result_blocks(u_content):
-                resolved_ids.add(tid)
-                if denied:
-                    denied_ids.add(tid)
+for position, obj in enumerate(records):
+    a_content = _assistant_content(obj)
+    if a_content is not None:
+        for tid, c in _tool_use_blocks(a_content):
+            if classify(c) is not None:
+                ordered.append((tid, c))
+        continue
+    u_content = _user_content(obj)
+    if u_content is not None:
+        for tid, denied in _tool_result_blocks(u_content):
+            resolved_ids[tid] = position
+            if denied:
+                denied_ids.add(tid)
 
-prior_cmds = [c for tid, c in ordered if tid in resolved_ids and tid not in denied_ids]
+settled = [(tid, c) for tid, c in ordered if tid in resolved_ids and tid not in denied_ids]
+pushes = [(tid, c) for tid, c in settled if _is_push(c)]
+newest = _newest_push_approval()
 
-if not prior_cmds:
-    print("allow")  # no settled, allowed, prior ref-based RED action this session
+# A push is compared with the last push, not with a local delete since then:
+# a merged branch is deleted without approval, which must not change what the
+# next push needs. A delete that needed approval does count.
+priors = settled if not is_push or os.path.exists(_used_path('delete')) else pushes
+if not priors:
+    # No settled, allowed, prior action that counts this session.
+    if _use(newest) is not False:
+        _allow()
+    else:
+        print("deny" if current_target == AMBIGUOUS else "deny " + current_target)
     sys.exit(0)
 
-prior_target, prior_severity = classify(prior_cmds[-1])
-if (current_target != AMBIGUOUS and prior_target != AMBIGUOUS
-        and current_target == prior_target and current_severity <= prior_severity):
-    print("allow")
-elif _named_target_escape_valve(transcript_path, current_target):
-    print("allow")
+# A local delete never repeats an earlier one: a merged branch needs no
+# approval, so deleting it must not clear a later branch of the same name.
+prior_target, prior_severity = classify((pushes if is_push and pushes else priors)[-1][1])
+if (is_push and current_target != AMBIGUOUS and prior_target != AMBIGUOUS
+        and current_target == prior_target and current_severity <= prior_severity) \
+        or _named_target_escape_valve(transcript_path, current_target):
+    if is_push:
+        _use(newest)
+    _allow()
+elif is_push and _fresh_approval(newest, max((resolved_ids[tid] for tid, _ in pushes), default=-1)):
+    _allow()
+elif not next_approval_counts(_user_texts(transcript_path)):
+    print("relay-blocked")
 else:
     # Carry the resolved target (parsed from tool_input.command, never from
     # prose) so the BLOCKED message can name the one-line recovery below.
@@ -2051,9 +2329,10 @@ if [[ -z "$TOKEN_CATEGORY" ]]; then
     # Collapse newlines in CMD to prevent injection of fake BLOCKED lines into
     # the model-visible stderr output.
     echo "  command: $(printf '%s' "$CMD" | tr '\n' ' ')"
-    echo "  The human types this on its own, with nothing else in the message: approve push"
     if [[ "$TOKEN_CATEGORY_RAW" == "relay-blocked" ]]; then
-      echo "  An approval was found, but an earlier message reads as relayed text, so it was not counted."
+      echo "$RELAY_ADVICE"
+    else
+      echo "  The human types this on its own, with nothing else in the message: approve push"
     fi
     echo "  A quoted, relayed or attributed approval does not count."
   } >&2
@@ -2065,11 +2344,21 @@ fi
 # only approval source now that file tokens are gone (shipit issue 567).
 if [[ "$TOKEN_SOURCE" == "transcript" ]]; then
   BINDING_VERDICT="$(check_target_binding)"
+  if [[ "$BINDING_VERDICT" == "relay-blocked" ]]; then
+    # Asking for an approval that would not count is worse than no advice.
+    {
+      echo "BLOCKED: RED action approval does not match this command's target/severity."
+      echo "  command: $(printf '%s' "$CMD" | tr '\n' ' ')"
+      echo "$RELAY_ADVICE"
+    } >&2
+    log 2 relay-set-aside fired
+    exit 2
+  fi
   if [[ "$BINDING_VERDICT" != "allow" ]]; then
     {
       echo "BLOCKED: RED action approval does not match this command's target/severity."
       echo "  command: $(printf '%s' "$CMD" | tr '\n' ' ')"
-      echo "  A prior git push/branch-delete this session targeted a different ref, this action escalates severity (push -> force-push -> delete) beyond what was approved, or the target could not be resolved unambiguously. Repeating the same approval phrase will NOT authorize this -- a denied attempt is never treated as its own precedent."
+      echo "  A prior git push/branch-delete this session targeted a different ref, this action escalates severity (push -> force-push -> delete) beyond what was approved, or the target could not be resolved unambiguously. A bare approval typed after the last push covers one plain 'git push <remote> <branch>' of an existing, unshared branch to the same repository, when the gate can tell where that push went. Anything else needs the ref named. A denied attempt is never treated as its own precedent."
       # Name the exact recovery path. Telling the caller to "use the explicit
       # file-based approval token" without naming it is unactionable: an agent
       # cannot discover the session_id this hook was invoked with (its own
