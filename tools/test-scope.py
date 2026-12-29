@@ -268,6 +268,34 @@ def result(mode: str, reason: str, files: list[str], run: dict) -> dict:
     }
 
 
+def check_changed_files(root: Path, files: list[str]) -> int:
+    """Check only the files in the plan. Do not rescan the skill corpus."""
+    rc = 0
+    for relative in files:
+        path = root / relative
+        if not path.is_file():
+            continue
+        data = path.read_bytes()
+        if data and not data.endswith(b"\n"):
+            print(f"FAIL {relative}: missing trailing newline", flush=True)
+            rc = 1
+        elif data.endswith(b"\n\n"):
+            print(f"FAIL {relative}: extra trailing newline", flush=True)
+            rc = 1
+        if path.suffix == ".json":
+            try:
+                json.loads(data.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as error:
+                print(f"FAIL {relative}: invalid JSON ({error})", flush=True)
+                rc = 1
+        if path.suffix == ".sh" or relative in ("tools/pre-commit", "tools/pre-push", "tools/commit-msg"):
+            syntax = subprocess.run(["bash", "-n", str(path)], cwd=root)
+            if syntax.returncode != 0:
+                print(f"FAIL {relative}: bash -n", flush=True)
+                rc = 1
+    return rc
+
+
 def run_cmd(root: Path, argv: list[str]) -> int:
     print("+ " + " ".join(argv), flush=True)
     completed = subprocess.run(argv, cwd=root)
@@ -292,7 +320,7 @@ def execute(root: Path, decision: dict, job: str) -> int:
         rc = run_cmd(root, ["bash", "tools/public-repo-ip-check.sh"]) or rc
 
     if job in ("local", "quality") and run["harsh"] == "changed":
-        rc = run_cmd(root, ["bash", "tools/harsh-review.sh", "--changed-only"]) or rc
+        rc = check_changed_files(root, decision["changed"]) or rc
 
     if job in ("local", "quality", "shell") and run["shellcheck"]:
         if subprocess.run(["bash", "-lc", "command -v shellcheck"], cwd=root).returncode == 0:

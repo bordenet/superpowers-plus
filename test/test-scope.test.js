@@ -85,6 +85,15 @@ try {
 
   const liveHarness = plan(['--files', '.github/workflows/test.yml']);
   assert.equal(liveHarness.mode, 'full');
+
+  const changelogRun = spawnSync('python3', [planner, '--execute', '--job', 'quality', '--files', 'CHANGELOG.md'], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  assert.equal(changelogRun.status, 0, changelogRun.stderr || changelogRun.stdout);
+  assert.match(changelogRun.stdout, /mode=none/);
+  assert.doesNotMatch(changelogRun.stdout, /Skill frontmatter/);
+  assert.doesNotMatch(changelogRun.stdout, /harsh-review\.sh --changed-only/);
 } finally {
   fs.rmSync(fixture, { recursive: true, force: true });
 }
