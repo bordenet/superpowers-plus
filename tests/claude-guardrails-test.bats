@@ -745,20 +745,22 @@ _fixture_transcript() {
 
 # Fixture: transcript with ONE prior assistant tool_use (a Bash git command),
 # a matching tool_result marking it as SETTLED-AND-ALLOWED (no BLOCKED text --
-# see PROVENANCE in the hook's header comment), followed by a user
+# see PROVENANCE in the hook's header comment), preceded by a user
 # approval-phrase message. Pass prior_denied=1 to instead mark the prior as
 # DENIED (a tool_result containing this hook's own BLOCKED text) -- it must
 # then NOT count as precedent.
 _fixture_transcript_prior_push() {
   local prior_cmd="$1" approve_msg="${2:-approve push}" prior_id="${3:-t1}" prior_denied="${4:-0}"
   TPATH="$(mktemp).jsonl"
-  printf '{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"%s","name":"Bash","input":{"command":"%s"}}]}}\n' "$prior_id" "$prior_cmd" > "$TPATH"
+  # The approval comes first: these tests are about reusing it after the push.
+  # One typed after the push is covered in hook-approval-home-paths.bats.
+  printf '{"role":"user","content":"%s"}\n' "$approve_msg" > "$TPATH"
+  printf '{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"%s","name":"Bash","input":{"command":"%s"}}]}}\n' "$prior_id" "$prior_cmd" >> "$TPATH"
   if [[ "$prior_denied" == "1" ]]; then
     printf '{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"%s","content":"BLOCKED: RED action approval does not match this commands target/severity."}]}}\n' "$prior_id" >> "$TPATH"
   else
     printf '{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"%s","content":"exit 0"}]}}\n' "$prior_id" >> "$TPATH"
   fi
-  printf '{"role":"user","content":"%s"}\n' "$approve_msg" >> "$TPATH"
 }
 
 @test "item 10: R6: prior push to branch-a does NOT authorize push to branch-b (the fix)" {
@@ -889,11 +891,11 @@ _fixture_transcript_prior_push() {
   local fake_home
   fake_home="$(_fresh_home)"
   TPATH="$(mktemp).jsonl"
-  printf '{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"git push origin branch-b"}}]}}\n' > "$TPATH"
+  printf '{"role":"user","content":"approve push"}\n' > "$TPATH"
+  printf '{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"git push origin branch-b"}}]}}\n' >> "$TPATH"
   printf '{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"exit 0"}]}}\n' >> "$TPATH"
   printf '{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"t2","name":"Bash","input":{"command":"git push origin branch-a"}}]}}\n' >> "$TPATH"
   printf '{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t2","content":"BLOCKED: RED action approval does not match this commands target/severity."}]}}\n' >> "$TPATH"
-  printf '{"role":"user","content":"approve push"}\n' >> "$TPATH"
   local hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
   HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
     run bash "$hook" \
@@ -913,10 +915,10 @@ _fixture_transcript_prior_push() {
   local fake_home
   fake_home="$(_fresh_home)"
   TPATH="$(mktemp).jsonl"
-  printf '{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"git push origin branch-a"}}]}}\n' > "$TPATH"
+  printf '{"role":"user","content":"approve push"}\n' > "$TPATH"
+  printf '{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"git push origin branch-a"}}]}}\n' >> "$TPATH"
   printf '{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"exit 0"}]}}\n' >> "$TPATH"
   printf '{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"t2","name":"Bash","input":{"command":"git push origin branch-b"}}]}}\n' >> "$TPATH"
-  printf '{"role":"user","content":"approve push"}\n' >> "$TPATH"
   local hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
   HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
     run bash "$hook" \
@@ -1137,10 +1139,10 @@ _fixture_transcript_prior_push() {
   local fake_home
   fake_home="$(_fresh_home)"
   _fixture_transcript_prior_push "git push origin branch-a" "approve push"
-  # branch-b is named in one message, the approval phrase is bare in another
+  # branch-b is named in one message, the approval phrase is bare in another,
+  # typed before the push that already used it
   # -- must NOT satisfy the escape valve (same-message requirement).
   printf '{"role":"user","content":"we still need to handle branch-b eventually"}\n' >> "$TPATH"
-  printf '{"role":"user","content":"approve push"}\n' >> "$TPATH"
   local hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
   HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
     run bash "$hook" \
