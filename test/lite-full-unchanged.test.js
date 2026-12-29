@@ -8,9 +8,9 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-// The alias lookup fix in the approval hook joins the glab-cli rename. The Full fixture verifies
+// The approval hook now counts genuine approvals it used to refuse. The Full fixture verifies
 // the expected paths, contents and sizes from a clean installation.
-const ORACLE = '820bd7ffbac6357080b31807dfac8df04c389e73';
+const ORACLE = '9287f7ec5ed3a6e12efaf44249ee19cc2cb3a318';
 
 // P1 changes metadata/CI only. Freeze both payload and installer/runtime inputs
 // to prove that Full sees no new file, changed byte, destination, or command.
