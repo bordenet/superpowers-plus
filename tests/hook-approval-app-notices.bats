@@ -85,10 +85,11 @@ later() { human "approve push"; check "$1"; }
 @test "push only" { answer "Approve push"; check 2 "$strict"; }
 @test "no approval" { check 2; [[ "$output" != *"$reason"* ]]; }
 @test "prior push binds target" {
+  answer "Approve push"
   jq -cn --arg c "${push_command%/*}/y" '{type:"assistant",message:{role:"assistant",content:[
     {type:"tool_use",id:"old",name:"Bash",input:{command:$c}}]}}' >> "$TPATH"
   echo '{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"old","content":"ok"}]}}' >> "$TPATH"
-  answer "Approve push"; check 2
+  check 2
   [[ "$output" == *target* ]]
 }
 
