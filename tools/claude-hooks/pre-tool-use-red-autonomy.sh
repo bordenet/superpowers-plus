@@ -1899,12 +1899,27 @@ def _classify_single(cmd):
         tokens = [t for t in rest.split() if t and not re.fullmatch(r'\d?>&\d', t)]
         has_plus_refspec = any(t.startswith('+') and len(t) > 1 for t in tokens)
         # git accepts bundled short flags (-uf, -qd) and shortened long ones.
-        bundled = ''.join(t[1:] for t in tokens if re.match(r'-[A-Za-z]', t))
-        long_flags = [t.split('=')[0] for t in tokens if t.startswith('--')]
+        # -o / --push-option take a value; letters in that value are not flags.
+        flag_tokens = []
+        value_tokens = set()
+        skip_value = False
+        for tok in tokens:
+            if skip_value:
+                value_tokens.add(tok)
+                skip_value = False
+                continue
+            if tok in ('-o', '--push-option'):
+                skip_value = True
+                continue
+            if (tok.startswith('-o') and not tok.startswith('--') and len(tok) > 2) or tok.startswith('--push-option='):
+                continue
+            flag_tokens.append(tok)
+        bundled = ''.join(t[1:] for t in flag_tokens if re.match(r'-[A-Za-z]', t))
+        long_flags = [t.split('=')[0] for t in flag_tokens if t.startswith('--')]
         force = 'f' in bundled or any(len(t) > 4 and '--force'.startswith(t) for t in long_flags)
         delete = 'd' in bundled or any(len(t) > 3 and '--delete'.startswith(t) for t in long_flags)
         severity = 2 if (FORCE_RE.search(rest) or has_plus_refspec or force) else 1
-        non_flag = [t for t in tokens if not t.startswith('-') and not (t.startswith('+') and len(t) > 1)]
+        non_flag = [t for t in tokens if t not in value_tokens and not t.startswith('-') and not (t.startswith('+') and len(t) > 1)]
         if delete or DELETE_FLAG_RE.search(rest):
             severity = 3
             target = '/'.join(non_flag) if len(non_flag) == 2 else AMBIGUOUS
@@ -2233,7 +2248,10 @@ def _fresh_approval(found, last_push):
     """True when a bare approval typed after position last_push covers this push."""
     if found is None or found[0] <= last_push or isinstance(found[1], _Answer):
         return False
-    words = re.sub(r'looks\s+good\s+to\s+me', '', found[1].lower())
+    approval = direct_approval_text(found[1])
+    if not approval:
+        return False
+    words = re.sub(r'looks\s+good\s+to\s+me', '', approval.lower())
     place = None if re.search(r'\b(?:to|for)\s', words) else _plain_push_place(current_cmd)
     if not place:
         return False

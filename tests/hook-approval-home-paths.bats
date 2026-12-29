@@ -147,6 +147,14 @@ _session() {
   _all_blocked "$W origin --delete feature/b" "$W origin -d feature/b" "$W -qd origin feature/b" "$W --del origin feature/b" "$W origin :feature/b" "$W --pru origin feature/b"; }
 @test "FA12 control: a bundled force flag is not a repeat of the same plain push" {
   _session; _all_blocked "$W -uf origin feature/a" "$W -qd origin feature/a" "$W --del origin feature/a" "$W --forc origin feature/a"; }
+@test "FA34 a push-option value is not read as a force or delete flag" {
+  _session
+  _all_allowed "$W -oci.variable=foo origin feature/a" "$W -oci.variable=do origin feature/a" \
+    "$W -o ci.variable=foo origin feature/a" "$W --push-option=ci.variable=foo origin feature/a"; }
+@test "FA35 harness wording beside a bare approval does not make it target-specific" {
+  _session
+  _h $'<user_query>approve push</user_query><rules>Run tests for each change.</rules>'
+  _bash "$W origin feature/b"; _allowed; }
 @test "FA24 control: nothing rides along with a repeat of the same push" {
   _session; _bash "$W origin feature/a"; _allowed
   _all_blocked $'git branch -D feature/c\n'"$W origin feature/a" "$W origin feature/a --push-option=\"one"$'\n'"two\" --force" \
