@@ -8,10 +8,9 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-// The scoped test planner adds tools/test-scope.py and updates the pre-push
-// and CI validation bodies. The Full fixture verifies the expected paths,
-// contents and sizes from a clean installation.
-const ORACLE = '092c31832945886865e7c2cbcc0125661da5e5c9';
+// The Codex hook checks scoped approvals and doctor reports stale copies.
+// Keep every other Full installer input pinned to the same reviewed tree.
+const ORACLE = '18475b333b3c0ab7bf01b7adce6d59a2c23d02a5';
 
 // P1 changes metadata/CI only. Freeze both payload and installer/runtime inputs
 // to prove that Full sees no new file, changed byte, destination, or command.
