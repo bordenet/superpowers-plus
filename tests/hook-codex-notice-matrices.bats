@@ -9,6 +9,10 @@ setup() {
   unset CLAUDE_HOOKS_BYPASS
 }
 
+@test "Codex push scope checks origin, checkout, revision and latest human instruction" {
+  CODEX_RED_HOOK="$hook" python3 -B -m unittest discover -s "$BATS_TEST_DIRNAME" -p 'codex_scoped_push_test.py'
+}
+
 @test "Codex notice provenance: approval matrix with user controls" {
   python3 "$BATS_TEST_DIRNAME/codex_notice_matrix.py" "$hook" approval
 }

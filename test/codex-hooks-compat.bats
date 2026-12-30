@@ -80,6 +80,24 @@ JSON
     done
 }
 
+@test "registered approval hook detects drift and preserves custom policy and registrations" {
+    name=pre-tool-use-red-autonomy.sh
+    target="$CODEX_HOME/hooks/$name"
+    checker="$ROOT/setup/registered-codex-guardrails.py"
+    printf '{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"%s"}]}]}}\n' "'$target'" > "$CODEX_HOME/hooks.json"
+    cp "$CODEX_HOME/hooks.json" "$SANDBOX/before"
+    run python3 -I "$checker"
+    [ "$status" -eq 1 ]
+    bash "$ROOT/setup/install-claude-guardrails.sh"
+    python3 -I "$checker"
+    cmp "$target" "$ROOT/tools/codex-hooks/$name"
+    cmp "$SANDBOX/before" "$CODEX_HOME/hooks.json"
+    printf 'custom\n' > "$target"
+    run python3 -I "$checker" --apply
+    [ "$status" -eq 1 ]
+    [ "$(cat "$target")" = custom ]
+}
+
 @test "installer leaves an unregistered Codex copy alone" {
     printf 'unmanaged\n' > "$CODEX_HOME/hooks/session-start-rules-integrity.sh"
     run bash "$ROOT/setup/install-claude-guardrails.sh"

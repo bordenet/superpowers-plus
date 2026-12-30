@@ -97,8 +97,10 @@ extract_approval_token() {
 
   # Method 2: scan transcript for approval phrase in last user message.
   [[ -f "$TRANSCRIPT" ]] || return 0
-  python3 - "$TRANSCRIPT" <<'EOF'
+  python3 - "$TRANSCRIPT" 3<<<"$INPUT" <<'EOF'
 import sys, json, re
+import os
+import subprocess
 
 APPROVAL_PHRASES = [
     r'\bapprove\s+push\b',
@@ -241,6 +243,50 @@ with open(transcript_path, encoding='utf-8', errors='replace') as f:
 if not last_user_text:
     sys.exit(0)
 
+
+def exact_push_request(text):
+    """Bind a branch-and-commit approval to one ordinary HEAD update on origin."""
+    scope = re.fullmatch(
+        r"(?i:approve[ \t]+push[ \t]+for)[ \t]+([A-Za-z0-9][A-Za-z0-9._/-]*)"
+        r"[ \t]+(?i:at)[ \t]+([0-9a-fA-F]{7,40})[.!]?", text.strip())
+    if not scope:
+        return False
+    branch, revision = scope.groups()
+    with os.fdopen(3, encoding="utf-8") as stream:
+        event = json.load(stream)
+    cmd = event.get("tool_input", {}).get("command", "")
+    # No shell expressions, alternate remotes, implicit refspecs or force/delete options.
+    if not isinstance(cmd, str) or not re.fullmatch(
+            r"git[ \t]+push[ \t]+(?:(?:-u|--set-upstream)[ \t]+)?origin[ \t]+"
+            r"HEAD:refs/heads/" + re.escape(branch), cmd):
+        return False
+    cwd = event.get("cwd")
+    if (not isinstance(cwd, str) or not os.path.isabs(cwd)
+            or os.path.realpath(cwd) != os.path.realpath(os.getcwd())):
+        return False
+    # Read the actual checkout even when invoked under another repository's Git hooks.
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+    def query(*args):
+        return subprocess.check_output(
+            ["git", *args], cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, text=True, timeout=3,
+        ).strip()
+
+    try:
+        if query("symbolic-ref", "--quiet", "HEAD") != "refs/heads/" + branch:
+            return False
+        head = query("rev-parse", "--verify", "HEAD^{commit}")
+        return (re.fullmatch(r"[a-f0-9]{40}", head) is not None
+                and query("rev-parse", "--disambiguate=" + revision.lower()) == head)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+
+
+if exact_push_request(last_user_text):
+    print("push:tr")
+    sys.exit(0)
+
 # Treat quotation, blockquotes and code as discussion, not authority. A
 # direct, affirmative clause must contain one existing approval phrase.
 text_lower = last_user_text.lower()
@@ -254,7 +300,7 @@ if re.search(r"\b(?:revoke|withdraw|cancel|rescind)\b[^.!?;\n]{0,80}\b(?:approva
         or re.search(r"\b(?:do\s+not|don't|never|must\s+not|may\s+not|cannot|can\s+not|can't|not)\s+(?:approve\s+)?(?:push|release)\b", text_lower) \
         or re.search(r"\b(?:stop|hold|pause)\s+(?:the\s+)?(?:push|release)\b", text_lower):
     sys.exit(0)
-affirmative = r"(?:^|(?<=[.!?;]))\s*(?:(?:yes|ok(?:ay)?|sure|thanks|thank you)[,!.:\s]+)*(?:please\s+)?(?:i\s+(?:explicitly\s+)?(?:do\s+)?)?"
+affirmative = r"^\s*(?:(?:yes|ok(?:ay)?|sure|thanks|thank you)[,!.:\s]+)*(?:please\s+)?(?:i\s+(?:explicitly\s+)?(?:do\s+)?)?"
 # An approval clause can end, name a simple target, or be followed by the
 # existing explicit command-list vocabulary. Extra prose cannot grant approval.
 command_tail = r"\s*(?:(?:to\s+[a-z0-9][a-z0-9._/-]*|the\s+[a-z0-9][a-z0-9._/-]*\s+branch)\s*)?(?:[,;]\s*(?:approve\s+(?:push|pr|merge|release)|continue)\s*)*[.!]?\s*"
@@ -293,7 +339,7 @@ if [[ -z "$TOKEN_CATEGORY" ]]; then
     # Collapse newlines in CMD to prevent injection of fake BLOCKED lines into
     # the model-visible stderr output.
     echo "  command: $(printf '%s' "$CMD" | tr '\n' ' ')"
-    echo "  Say 'approve push' or another approval phrase to authorize this action."
+    echo "  Use a direct approval. For a scoped push, use 'approve push for BRANCH at COMMIT' with the current branch and 7+ hex digits."
   } >&2
   log 2 no-approval
   exit 2
