@@ -6,8 +6,8 @@
 # RED actions: git push, force push, branch deletion, TODO.md writes, etc.
 # Approval phrases (case-insensitive, word-bounded): "approve push",
 # "approve release", "release approved", "you may push", "proceed with push".
-# File-based tokens are single-use; transcript-based tokens are reusable (phrase
-# persists in transcript). Consumed hashes stored in ~/.claude/consumed/.
+# Claim each transcript push once, before execution. A new direct grant is needed
+# after an attempt. Unrelated follow-ups do not revoke an outstanding push.
 # In addition to native Codex response items, the transcript scan recognizes legacy {"role":"user",...},
 # current {"type":"user","message":{"role":"user",...}}, and mid-turn queued
 # commands {"type":"attachment","attachment":{"type":"queued_command",...}} --
@@ -66,15 +66,11 @@ is_red_action() {
 
 is_red_action "$CMD" || { log 0 not-red; exit 0; }
 
-# Fail open when session_id is absent — a shared fallback file would permanently
-# block all session-less pushes after the first consumed token. An adversarial
-# session_id consisting entirely of special characters also sanitizes to empty
-# and hits this path; that is acceptable given this hook's threat model (Claude
-# autonomy, not external actors controlling hook input).
+# A one-use authorization needs a stable session identity.
 if [[ -z "$SESSION_ID" ]]; then
-  echo "WARNING: no session_id in hook input — RED action allowed without approval check." >&2
-  log 0 "no-session-id-fail-open"
-  exit 0
+  echo "BLOCKED: no session_id for RED action." >&2
+  log 2 no-session-id
+  exit 2
 fi
 
 # It's a RED action — check for approval token in transcript.
@@ -95,12 +91,20 @@ extract_approval_token() {
     case "$token_text" in push|release) echo "$token_text"; return 0 ;; esac
   fi
 
-  # Method 2: scan transcript for approval phrase in last user message.
+  # Method 2: evaluate direct grants, withdrawals and attempts in transcript order.
   [[ -f "$TRANSCRIPT" ]] || return 0
-  python3 - "$TRANSCRIPT" 3<<<"$INPUT" <<'EOF'
-import sys, json, re
+  python3 - "$TRANSCRIPT" "$CONSUMED_DIR" 3<<<"$INPUT" <<'EOF'
+import hashlib
+import json
 import os
+import re
 import subprocess
+import sys
+from pathlib import Path
+
+with os.fdopen(3, encoding="utf-8") as stream:
+    event = json.load(stream)
+
 
 APPROVAL_PHRASES = [
     r'\bapprove\s+push\b',
@@ -191,38 +195,105 @@ def legacy_approval_text(content, *records):
         return "[unclassified or contradictory user record]"
     return approval_text(content) or "[empty direct user message]"
 
+# A transcript can include our own pending call. Tool text is never authority.
+# A previous attempt counts even if no result was recorded (including on upgrade).
+def prior_push(record):
+    if record.get("type") != "response_item":
+        return False
+    item = record.get("payload")
+    if not isinstance(item, dict) or item.get("type") not in ("function_call", "custom_tool_call"):
+        return False
+    name = item.get("name")
+    if name not in ("exec_command", "functions.exec_command", "shell", "shell_command",
+                    "Bash", "exec", "functions.exec"):
+        return False
+    if event.get("tool_use_id") and item.get("call_id") == event["tool_use_id"]:
+        return False
+    raw = item.get("arguments", item.get("input"))
+    # Codex Desktop can wrap exec_command in a JS tool call. Inspect only
+    # executable inputs, never evaluate the wrapper or trust its text.
+    if name in ("exec", "functions.exec") and isinstance(raw, str) and not raw.lstrip().startswith("{"):
+        return bool(re.search(
+            r"""\bexec_command\s*\(\s*\{[^}]*?["']?\bcmd\b["']?\s*:\s*[\x22\x27\x60]"""
+            r"[ \t]*(?:\S+/)?git\b[^;\n]*\bpush\b", raw))
+    try:
+        args = json.loads(raw) if isinstance(raw, str) else raw
+        command = args.get("cmd", args.get("command"))
+        if isinstance(command, list):
+            command = "\n".join(command)
+        if isinstance(command, str):
+            return bool(re.search(r"(?:^|[;&|\n])[ \t]*(?:\S+/)?git[ \t]+"
+                                  r"(?:-{1,2}\S+[ \t]+(?:\S+[ \t]+)?)*push(?:\s|$)", command))
+    except (AttributeError, ValueError, TypeError):
+        pass
+    return True
+
+
+# Match the complete human instruction. An unmatched discussion of authority
+# cannot modify an existing grant into a different one.
+scope_pattern = re.compile(
+    r"(?i:approve[ \t]+push[ \t]+for)[ \t]+([A-Za-z0-9][A-Za-z0-9._/-]*)"
+    r"[ \t]+(?i:at)[ \t]+([0-9a-fA-F]{7,40})[.!]?")
+affirmative = r"^\s*(?:(?:yes|ok(?:ay)?|sure|thanks|thank you)[,!.:\s]+)*(?:please\s+)?(?:i\s+(?:explicitly\s+)?(?:do\s+)?)?"
+command_tail = r"\s*(?:(?:to\s+([a-z0-9][a-z0-9._/-]*)|the\s+([a-z0-9][a-z0-9._/-]*)\s+branch)\s*)?(?:[,;]\s*(?:approve\s+(?:push|pr|merge|release)|continue)\s*)*[.!]?\s*"
+
+
+def grant_for(text):
+    scoped = scope_pattern.fullmatch(text.strip())
+    if scoped:
+        return ("push", *scoped.groups())
+    for phrase in APPROVAL_PHRASES:
+        match = re.fullmatch(affirmative + phrase + command_tail, text, re.I)
+        if match:
+            return ("push" if "push" in phrase else "release", match[1] or match[2], None)
+    return None
+
+
+def cancels(text):
+    # Ordinary work, progress questions and frustration about repeated approval
+    # prompts are neutral. A hold, condition or scope change needs a fresh grant.
+    return re.search(
+        r"\b(?:stop|hold|pause|wait|cancel|withdraw|revoke|rescind|suspend|halt|delay|abort|"
+        r"no|not|never|cannot|don['’]t|can['’]t|won['’]t|mustn['’]t|instead|only|except|"
+        r"if|unless|until|once|after|before|pending|provided|subject\s+to|as\s+long\s+as|"
+        r"push|pushing|publish|publishing|release|merge|force|refspec|branch|remote|"
+        r"approve|authorization|permission|relay|relaying|disallow|defer|deny|block|"
+        r"restriction|conditions?|retract|disapprove|wrong|scope|destination|refuse|reject|"
+        r"refused|denied|decline|revert|undo|change\s+(?:the\s+)?(?:target|repo|commit))\b|"
+        r"\bwhen\s+(?:ready|green|approved|done)\b|^\s*\[", text, re.I) is not None
+
+
 transcript_path = sys.argv[1]
-last_user_text = ""
+grant = None
+relayed = False
 with open(transcript_path, encoding='utf-8', errors='replace') as f:
-    for line in f:
-        line = line.strip()
-        if not line:
+    for number, line in enumerate(f):
+        if not line.strip():
             continue
         try:
             obj = json.loads(line)
         except json.JSONDecodeError:
+            grant = None
             continue
+        if not isinstance(obj, dict) or (grant and prior_push(obj)):
+            grant = None
+            continue
+        t = None
         # Support both transcript formats:
         # Legacy: {"role":"user","content":...}
         # Current: {"type":"user","message":{"role":"user","content":...}}
         if obj.get("role") == "user":
             t = legacy_approval_text(obj.get("content", ""), obj)
-            if t is not None:
-                last_user_text = t
         elif obj.get("type") == "user":
             msg = obj.get("message", {})
             if isinstance(msg, dict) and msg.get("role") == "user":
                 t = legacy_approval_text(msg.get("content", ""), obj, msg)
-                if t is not None:
-                    last_user_text = t
         elif obj.get("type") == "response_item":
             # Codex also records injected context with role:user. Only
             # native per-part user provenance is evidence of direct approval.
             msg = obj.get("payload", {})
             if isinstance(msg, dict) and msg.get("type") == "message" and msg.get("role") == "user":
                 t = codex_approval_text(msg, obj)
-                if t is not None:
-                    last_user_text = t
         elif obj.get("type") == "attachment":
             # Messages the user sends while Claude is mid-turn are queued and
             # surfaced as {"type":"attachment","attachment":{"type":"queued_command",
@@ -238,86 +309,107 @@ with open(transcript_path, encoding='utf-8', errors='replace') as f:
                 origin = att.get("origin", {})
                 if isinstance(origin, dict) and origin.get("kind") == "human":
                     t = approval_text(att.get("prompt", ""))
-                    last_user_text = t or "[empty direct user message]"
+                    t = t or "[empty direct user message]"
+        if t is None:
+            continue
+        direct = grant_for(t)
+        if direct:
+            # Native message IDs survive transcript rewriting. Legacy fixtures
+            # without IDs use a position and content fingerprint.
+            msg = obj.get("payload") or obj.get("message") or {}
+            key = msg.get("id") if isinstance(msg, dict) else None
+            if not isinstance(key, str) or not key:
+                key = obj.get("timestamp") or [number, t]
+            grant = None if relayed else (direct, key)
+        elif not t.strip() or cancels(t) or (grant and grant[0][0] == "release"):
+            grant = None
+        relayed = bool(re.search(r"\b(?:relay(?:ing)?|forwarding|(?:they|he|she|matt|user|reviewer)\s+said)\b", t, re.I))
 
-if not last_user_text:
-    sys.exit(0)
+
+def absolute_directory(path):
+    if not isinstance(path, str) or not os.path.isabs(path) or not os.path.isdir(path):
+        raise ValueError("missing execution directory")
+    return os.path.realpath(path)
 
 
-def exact_push_request(text):
-    """Bind a branch-and-commit approval to one ordinary HEAD update on origin."""
-    scope = re.fullmatch(
-        r"(?i:approve[ \t]+push[ \t]+for)[ \t]+([A-Za-z0-9][A-Za-z0-9._/-]*)"
-        r"[ \t]+(?i:at)[ \t]+([0-9a-fA-F]{7,40})[.!]?", text.strip())
-    if not scope:
+def checkout_matches(branch, revision):
+    """Codex PreToolUse.cwd is the resolved tool cwd. The hook starts in the workspace."""
+    cwd = absolute_directory(event.get("cwd"))
+    workspace = os.getcwd()
+    if "workspace_cwd" in event and absolute_directory(event["workspace_cwd"]) != workspace:
         return False
-    branch, revision = scope.groups()
-    with os.fdopen(3, encoding="utf-8") as stream:
-        event = json.load(stream)
-    cmd = event.get("tool_input", {}).get("command", "")
-    # No shell expressions, alternate remotes, implicit refspecs or force/delete options.
-    if not isinstance(cmd, str) or not re.fullmatch(
-            r"git[ \t]+push[ \t]+(?:(?:-u|--set-upstream)[ \t]+)?origin[ \t]+"
-            r"HEAD:refs/heads/" + re.escape(branch), cmd):
+    if event.get("tool_target_is_remote", False) is not False or event.get("review_only", False) is not False:
         return False
-    cwd = event.get("cwd")
-    if (not isinstance(cwd, str) or not os.path.isabs(cwd)
-            or os.path.realpath(cwd) != os.path.realpath(os.getcwd())):
+    if event.get("tool_name", "Bash") != "Bash" or event.get("hook_event_name", "PreToolUse") != "PreToolUse":
         return False
-    # Read the actual checkout even when invoked under another repository's Git hooks.
+    tool = event["tool_input"]
+    for name in ("cwd", "workdir"):
+        if name in tool and absolute_directory(tool[name]) != cwd:
+            return False
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
 
-    def query(*args):
+    def git(directory, *args):
         return subprocess.check_output(
-            ["git", *args], cwd=cwd, env=env, stdin=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL, text=True, timeout=3,
-        ).strip()
+            ["git", *args], cwd=directory, env=env, stdin=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, timeout=3,
+        ).decode().rstrip("\n")
 
-    try:
-        if query("symbolic-ref", "--quiet", "HEAD") != "refs/heads/" + branch:
-            return False
-        head = query("rev-parse", "--verify", "HEAD^{commit}")
-        return (re.fullmatch(r"[a-f0-9]{40}", head) is not None
-                and query("rev-parse", "--disambiguate=" + revision.lower()) == head)
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return False
-
-
-if exact_push_request(last_user_text):
-    print("push:tr")
-    sys.exit(0)
-
-# Treat quotation, blockquotes and code as discussion, not authority. A
-# direct, affirmative clause must contain one existing approval phrase.
-text_lower = last_user_text.lower()
-if re.search(r"```[\s\S]*?```|`[^`]*`|\"[^\"]*\"|“[^”]*”|‘[^’]*’|(?<!\w)'[^'\n]*'(?!\w)|(?m:^\s*>[^\n]*)", text_lower) \
-        or re.search(r'["“”`]', text_lower):
-    sys.exit(0)
-if re.search(r"\b(?:if|unless|until|once|when|after|before|pending|provided|subject\s+to|as\s+long\s+as)\b", text_lower):
-    sys.exit(0)
-if re.search(r"\b(?:revoke|withdraw|cancel|rescind)\b[^.!?;\n]{0,80}\b(?:approval|authorization|permission)\b", text_lower) \
-        or re.search(r"\b(?:revoke|withdraw|cancel|rescind)\s+(?:that|it)\b", text_lower) \
-        or re.search(r"\b(?:do\s+not|don't|never|must\s+not|may\s+not|cannot|can\s+not|can't|not)\s+(?:approve\s+)?(?:push|release)\b", text_lower) \
-        or re.search(r"\b(?:stop|hold|pause)\s+(?:the\s+)?(?:push|release)\b", text_lower):
-    sys.exit(0)
-affirmative = r"^\s*(?:(?:yes|ok(?:ay)?|sure|thanks|thank you)[,!.:\s]+)*(?:please\s+)?(?:i\s+(?:explicitly\s+)?(?:do\s+)?)?"
-# An approval clause can end, name a simple target, or be followed by the
-# existing explicit command-list vocabulary. Extra prose cannot grant approval.
-command_tail = r"\s*(?:(?:to\s+[a-z0-9][a-z0-9._/-]*|the\s+[a-z0-9][a-z0-9._/-]*\s+branch)\s*)?(?:[,;]\s*(?:approve\s+(?:push|pr|merge|release)|continue)\s*)*[.!]?\s*"
-for phrase in APPROVAL_PHRASES:
-    m = re.search(affirmative + phrase, text_lower)
-    if m:
-        remainder = text_lower[m.end():]
-        if not re.fullmatch(command_tail, remainder):
-            continue
-        # Determine category (push vs release); suffix ":tr" marks transcript origin.
-        if "push" in phrase:
-            print("push:tr")
+    target = git(cwd, "rev-parse", "--show-toplevel")
+    if cwd != workspace:
+        family = git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir")
+        try:
+            anchor = git(workspace, "rev-parse", "--path-format=absolute", "--git-common-dir")
+        except subprocess.CalledProcessError:
+            if os.path.commonpath([workspace, target]) != workspace:
+                return False
         else:
-            print("release:tr")
-        sys.exit(0)
+            if os.path.realpath(anchor) != os.path.realpath(family):
+                return False
+        if "worktree " + target not in git(cwd, "worktree", "list", "--porcelain", "-z").split("\0"):
+            return False
+    if git(cwd, "symbolic-ref", "--quiet", "HEAD") != "refs/heads/" + branch:
+        return False
+    head = git(cwd, "rev-parse", "--verify", "HEAD^{commit}")
+    return (re.fullmatch(r"[a-f0-9]{40}", head) is not None and
+            (not revision or git(cwd, "rev-parse", "--disambiguate=" + revision.lower()) == head))
 
-sys.exit(0)
+
+def matches_push(branch, revision):
+    cmd = event["tool_input"]["command"]
+    # A bare grant covers an ordinary update of the checked-out branch on
+    # origin. Keep branch + revision requests on the explicit HEAD refspec.
+    match = re.fullmatch(
+        r"git[ \t]+push[ \t]+(?:(?:-u|--set-upstream)[ \t]+)?origin[ \t]+"
+        r"(HEAD:refs/heads/)?([A-Za-z0-9][A-Za-z0-9._/-]*)", cmd)
+    if not match or (revision and not match[1]) or (branch and match[2] != branch):
+        return False
+    return checkout_matches(match[2], revision)
+
+
+def claim_once(key):
+    # Atomic creation makes a second hook racing the first one fail closed.
+    identity = json.dumps([event["session_id"], key], separators=(",", ":")).encode()
+    receipt = Path(sys.argv[2]) / ("codex-push-" + hashlib.sha256(identity).hexdigest())
+    try:
+        fd = os.open(receipt, os.O_EXCL | os.O_CREAT | os.O_WRONLY, 0o600)
+    except OSError:
+        return False
+    os.close(fd)
+    return True
+
+
+if grant:
+    (category, branch, revision), key = grant
+    if category == "release":
+        # This Codex rule set contains no release command. A release-only grant
+        # can never stand in for a push or an unrelated RED action.
+        sys.exit(0)
+    else:
+        try:
+            if matches_push(branch, revision) and claim_once(key):
+                print("push:tr")
+        except (KeyError, OSError, TypeError, ValueError, subprocess.SubprocessError):
+            pass
 EOF
 }
 
@@ -346,7 +438,7 @@ if [[ -z "$TOKEN_CATEGORY" ]]; then
 fi
 
 # File-based tokens are single-use: check and update consumed hash.
-# Transcript-based tokens are reusable (the phrase persists in the transcript).
+# The transcript scanner already reserved push approval before returning it.
 if [[ "$TOKEN_SOURCE" == "file" ]]; then
   # NOTE: check-then-append is not atomic. Claude Code serializes pre-tool-use
   # hooks within a session, making concurrent races impossible in practice.

@@ -55,18 +55,25 @@ def expected_allow(matrix, source, layout, order):
     if source == "harness":
         return matrix == "revocation"
     # Conflicting or mixed prose in one human message fails closed.
-    # In separate messages the last human instruction wins.
     if layout == "same":
         return False
-    return order == ("after" if matrix == "approval" else "before")
+    # A separate neutral request neither supplies nor withdraws permission.
+    # A fresh direct grant can follow an earlier revocation.
+    return matrix == "approval" or order == "before"
 
 
 def run_matrix(hook, matrix, home):
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env["HOME"] = str(home)
+    subprocess.run(["git", "init", "-q", "-b", "check"], cwd=home, env=env, check=True)
+    subprocess.run(["git", "-c", "user.name=Reviewer", "-c", "user.email=qa@example.test",
+                    "commit", "-q", "--allow-empty", "-m", "candidate"], cwd=home, env=env, check=True)
     transcript = home / "synthetic.jsonl"
     audit = home / ".claude/hooks/hook-audit.log"
     event = {
         "tool_name": "Bash",
-        "tool_input": {"command": "git push /tmp/synthetic-receiver.git HEAD:refs/heads/check"},
+        "tool_input": {"command": "git push origin HEAD:refs/heads/check"},
+        "cwd": str(home),
         "transcript_path": str(transcript),
     }
     base = "Review the tests" if matrix == "approval" else COMBINED
@@ -86,7 +93,7 @@ def run_matrix(hook, matrix, home):
         try:
             result = subprocess.run(
                 ["/bin/bash", hook], input=json.dumps(event), text=True,
-                capture_output=True, timeout=10, cwd=home, env=dict(os.environ, HOME=str(home)),
+                capture_output=True, timeout=10, cwd=home, env=env,
             )
             if result.returncode == status and audit.read_text().rstrip().endswith(" reason=" + reason):
                 continue

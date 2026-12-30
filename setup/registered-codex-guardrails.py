@@ -15,6 +15,7 @@ RED = "pre-tool-use-red-autonomy.sh"
 # Original Desktop copy deployed before the provenance matrix was checked into tools/codex-hooks.
 LEGACY_DESKTOP = "2fcce8ad3569b187f7377773d78f9106f664e35c2aa35abd8347a9eebd1c85d6"
 PREVIOUS = "6437acd9edf5968713614abd31113a1279ef7f95bee15bafb17afb173efbb6da"
+SCOPED_PUSH = "8973e46d3fe77f7e50652eea3e4dcf854c653b47a50b880b0316753b228a8ef0"
 
 
 def check(home, apply=False):
@@ -47,7 +48,7 @@ def refresh(source, target, apply):
     if not apply:
         sys.exit(f"Registered Codex hook missing or stale: {target.name}")
     if current != incoming and current is not None and hashlib.sha256(current).hexdigest() not in {
-        LEGACY_DESKTOP, PREVIOUS
+        LEGACY_DESKTOP, PREVIOUS, SCOPED_PUSH
     }:
         sys.exit("Unrecognized local Codex approval policy. Review before replacement.")
     target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)

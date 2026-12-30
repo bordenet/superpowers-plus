@@ -35,20 +35,25 @@ class ScopedPush(unittest.TestCase):
             cwd=self.home, env=self.env, text=True
         ).strip()
 
-    def check(self, note, expected, tokens=TARGET, followup=None, speaker="user", cwd="."):
+    def check(self, note, expected, tokens=TARGET, followup=None, speaker="user", cwd=...,
+              workspace=None, process=None, tool_paths=None, remote=False):
         path = self.home / "synthetic.jsonl"
         rows = [record([(speaker, "user.text", note)])]
         if followup is not None:
             rows.append(record([("user", "user.text", followup)]))
         path.write_text("".join(json.dumps(row) + "\n" for row in rows))
-        payload = {"tool_name": "Bash", "tool_input": {"command": " ".join(tokens)},
+        payload = {"tool_name": "Bash", "tool_input": {"command": " ".join(tokens), **(tool_paths or {})},
                    "session_id": "scope", "transcript_path": str(path), "cwd": str(self.home)}
         if cwd is None:
             payload.pop("cwd")
-        elif cwd != ".":
+        elif cwd is not ...:
             payload["cwd"] = cwd
+        if remote:
+            payload["tool_target_is_remote"] = True
+        if workspace is not None:
+            payload["workspace_cwd"] = str(workspace)
         result = subprocess.run(["bash", str(HOOK.resolve())], input=json.dumps(payload), env=self.env,
-                                capture_output=True, cwd=self.home, text=True, timeout=12)
+                                capture_output=True, cwd=process or self.home, text=True, timeout=12)
         self.assertEqual(result.returncode, expected, result.stderr)
         audit = (self.home / ".claude/hooks/hook-audit.log").read_text().rstrip()
         self.assertTrue(audit.endswith(" reason=" + ("approved-push(transcript)" if expected == 0 else "no-approval")), audit[-95:])
@@ -58,6 +63,66 @@ class ScopedPush(unittest.TestCase):
         self.check("Approve push, approve pr, approve merge; continue", 0)
         self.check(self.scoped, 0)
         self.check("Approve push for " + BRANCH + " at " + self.head, 0)
+
+    def linked_checkout(self, parent=None):
+        linked = (parent or self.home) / "linked checkout"
+        self.git("branch", "-m", "session-root")
+        self.git("worktree", "add", "-q", "-b", BRANCH, str(linked), "HEAD")
+        self.git("-C", str(linked), "commit", "-q", "--allow-empty", "-m", "linked")
+        head = self.git("-C", str(linked), "rev-parse", "HEAD")
+        return str(linked), "approve push for " + BRANCH + " at " + head
+
+    def test_linked_checkout_has_its_own_branch_and_revision(self):
+        linked, note = self.linked_checkout()
+        self.check(note, 0, cwd=linked)
+
+    def test_workspace_parent_of_a_linked_checkout(self):
+        with tempfile.TemporaryDirectory() as workspace:
+            linked, note = self.linked_checkout(Path(workspace))
+            self.check(note, 0, cwd=linked, process=workspace)
+
+    def test_matching_execution_metadata(self):
+        linked, note = self.linked_checkout()
+        self.check(note, 0, cwd=linked, workspace=self.home,
+                   tool_paths={"cwd": linked, "workdir": linked})
+
+    def test_remote_executor_cannot_use_local_checkout_proof(self):
+        self.check(self.scoped, 2, remote=True)
+
+    def test_explicit_session_checkout(self):
+        self.check(self.scoped, 0, cwd=str(self.home), workspace=self.home)
+
+    def test_linked_checkout_must_match_both_the_event_and_approval(self):
+        linked, note = self.linked_checkout()
+        self.check(note, 2)
+        self.check(note, 2, cwd=None, workspace=self.home)
+        self.check(note, 2, cwd=linked, workspace=linked)
+        self.check(self.scoped, 2, cwd=linked, workspace=self.home)
+        self.check(note, 2, cwd=linked, workspace=self.home, followup="Stop. Revoke approval.")
+        self.git("-C", linked, "switch", "-q", "--detach")
+        self.check(note, 2, cwd=linked, workspace=self.home)
+
+    def test_independent_checkout_is_not_a_linked_worktree(self):
+        other = self.home / "independent"
+        self.git("clone", "-q", "--no-local", str(self.home), str(other))
+        self.check(self.scoped, 2, cwd=str(other))
+        self.check(self.scoped, 2, cwd=str(other), workspace=self.home)
+
+    def test_invalid_execution_directory_never_defaults_to_the_session(self):
+        for invalid in (False, [], {}, "", ".", str(self.home / "missing"),
+                        str(self.home / "synthetic.jsonl")):
+            with self.subTest(cwd=invalid):
+                self.check(self.scoped, 2, cwd=invalid, workspace=self.home)
+
+    def test_tool_input_cannot_retarget_the_runtime_checkout(self):
+        linked, note = self.linked_checkout()
+        for key in ("workdir", "cwd"):
+            with self.subTest(key=key):
+                self.check(note, 2, tool_paths={key: linked})
+                self.check(self.scoped, 2, tool_paths={key: None})
+                self.check(self.scoped, 2, tool_paths={key: "."})
+                self.check(note, 2, cwd=linked, workspace=self.home,
+                           tool_paths={key: str(self.home)})
 
     def test_scope_cannot_be_reused(self):
         self.check(self.scoped, 2, cwd=None)
