@@ -30,8 +30,10 @@ setup_file() {
 # Exercise the real checker without rescanning the installed ecosystem for
 # each drift assertion. The separate P2d case retains a real doctor startup.
 _run_guardrails_check() {
-  mkdir -p "$BATS_TEST_TMPDIR/empty-skills"
-  bash -c '
+  # Keep Check 29 independent of the operator's registered Codex hooks.
+  # test/codex-hooks-compat.bats checks registered copies in its own home.
+  mkdir -p "$BATS_TEST_TMPDIR/empty-skills" "$BATS_TEST_TMPDIR/empty-home"
+  HOME="$BATS_TEST_TMPDIR/empty-home" bash -c '
     set -u
     REPO_ROOT="$1" INSTALLED_DIR="$2"
     CRITICAL=0 ERRORS=0 WARNINGS=0

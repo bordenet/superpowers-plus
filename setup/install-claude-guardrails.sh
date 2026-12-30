@@ -327,6 +327,7 @@ _check_state() {
   if [[ -d "$CLAUDE_HOOKS_DIR" ]]; then log_info "Hooks dir: OK"; else log_warn "Hooks dir missing: $CLAUDE_HOOKS_DIR"; ok=1; fi
   if [[ -d "$CLAUDE_CONFIG_DIR" ]]; then log_info "Config dir: OK"; else log_warn "Config dir missing: $CLAUDE_CONFIG_DIR"; ok=1; fi
   if [[ -f "$SETTINGS_JSON" ]]; then log_info "settings.json: OK"; else log_warn "settings.json missing"; ok=1; fi
+  python3 -I "$REPO_ROOT/setup/registered-codex-guardrails.py" || ok=1
   return $ok
 }
 
@@ -379,6 +380,7 @@ main() {
   _install_hook_scripts
   _install_augment_hooks
   _refresh_registered_codex_hooks
+  python3 -I "$REPO_ROOT/setup/registered-codex-guardrails.py" --apply || return 1
   if [[ -f "$REPO_ROOT/setup/install-review-strategy-hooks.py" ]]; then
     python3 "$REPO_ROOT/setup/install-review-strategy-hooks.py" --home "$HOME" --refresh-existing
   fi
