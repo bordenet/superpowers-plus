@@ -155,6 +155,15 @@ _session() {
   _session
   _h $'<user_query>approve push</user_query><rules>Run tests for each change.</rules>'
   _bash "$W origin feature/b"; _allowed; }
+@test "FA36 an apostrophe inside a quoted push-option value is not an unmatched quote" {
+  _session
+  _all_allowed "$W origin feature/a --push-option=\"O'Reilly\"" \
+    "$W --push-option=\"O'Reilly\" origin feature/a" \
+    "$W origin feature/a -o \"O'Reilly\"" \
+    "$W origin feature/a --push-option=\"note: O'Reilly\""; }
+@test "FA37 control: an unclosed quote still needs the branch named" {
+  _session
+  _all_blocked "$W origin feature/a --push-option=\"O'Reilly" "$W origin feature/a -o 'OReilly"; }
 @test "FA24 control: nothing rides along with a repeat of the same push" {
   _session; _bash "$W origin feature/a"; _allowed
   _all_blocked $'git branch -D feature/c\n'"$W origin feature/a" "$W origin feature/a --push-option=\"one"$'\n'"two\" --force" \
@@ -366,3 +375,18 @@ _branches() {
 @test "MB8 an unmerged branch may be deleted once the human names it" {
   _branches; _h "approve push"; _ran t1 "git -C w push origin feature/a"; _bash "git -C w branch -D unmerged"; _blocked
   _h "approve push to unmerged"; _bash "git -C w branch -D unmerged"; _allowed; }
+@test "MB13 control: GIT_DIR cannot make an unmerged branch look merged" {
+  _branches
+  git init -q "$DIR/cwd"; git -C "$DIR/cwd" symbolic-ref HEAD refs/heads/main
+  git -C "$DIR/cwd" config gc.auto 0; git -C "$DIR/cwd" config maintenance.auto false
+  printf 'one\n' > "$DIR/cwd/base"; git -C "$DIR/cwd" add -A; git -C "$DIR/cwd" commit -qm base
+  git -C "$DIR/cwd" remote add origin "$DIR/o.git"; git -C "$DIR/cwd" fetch -q origin
+  git -C "$DIR/cwd" checkout -qb merged; printf 'mine\n' > "$DIR/cwd/u"; git -C "$DIR/cwd" add -A
+  git -C "$DIR/cwd" commit -qm mine; git -C "$DIR/cwd" checkout -q main
+  DIR="$DIR/cwd"
+  GIT_DIR="$BATS_TEST_TMPDIR/w/.git" _bash "git branch -D merged"; _blocked; }
+
+@test "MB14 GIT_WORK_TREE alone preserves the merged branch check" {
+  _branches
+  GIT_WORK_TREE="$DIR" _bash "git -C w branch -D merged"; _allowed
+  GIT_WORK_TREE="$DIR" _bash "git -C w branch -D unmerged"; _blocked; }

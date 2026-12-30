@@ -4,6 +4,12 @@
 # is inherited from the parent script.
 
 _doctor_guardrails_checks() {
+if [[ -f "$HOME/.codex/hooks.json" && -f "$REPO_ROOT/setup/registered-codex-guardrails.py" ]]; then
+  if ! python3 -I "$REPO_ROOT/setup/registered-codex-guardrails.py"; then
+    echo "Review the registered Codex approval hook before refreshing guardrails."
+    ERRORS=$((ERRORS + 1))
+  fi
+fi
 # --- Check 29: Augment-surface SHA256 drift against guardrails baseline ---
 # Compares current SHA256 of Augment-touching files against the baseline
 # captured in tests/fixtures/augment-baseline-pre-claude-guardrails.json.
