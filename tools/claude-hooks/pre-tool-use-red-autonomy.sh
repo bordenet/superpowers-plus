@@ -179,6 +179,11 @@
 # Exit codes: 0 = allow, 2 = block (stderr shown to model as reason).
 set -euo pipefail
 
+# Git treats GIT_DIR as overriding -C and cwd. A leaked value from a hook
+# parent or a previous command would make the merged-branch check inspect
+# the wrong repository and allow deleting unmerged work.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX
+
 LOG="$HOME/.claude/hooks/hook-audit.log"; mkdir -p "$(dirname "$LOG")"
 AUDIT_SID="-"
 AUDIT_TOOL="-"
@@ -1890,13 +1895,36 @@ def _classify_single(cmd):
     if m:
         rest = m.group(1)
         opened = 0
+        quote = None
+        escaped = False
         for char in rest:
+            if escaped:
+                escaped = False
+                continue
+            if quote == "'":
+                if char == "'":
+                    quote = None
+                continue
+            if char == '\\':
+                escaped = True
+                continue
+            if quote:
+                if char == quote:
+                    quote = None
+                continue
+            if char in '"\'`':
+                quote = char
+                continue
             opened = opened + 1 if char == '(' else max(opened - 1, 0) if char == ')' else opened
-        if opened or any(rest.count(quote) % 2 for quote in '"\'`'):
+        if opened or quote or escaped:
             # Split inside a quoted value or a substitution: more flags or
-            # refs may follow it.
+            # refs may follow it. An apostrophe inside a double-quoted
+            # push-option value is data, not a delimiter.
             return (AMBIGUOUS, 3)
-        tokens = [t for t in rest.split() if t and not re.fullmatch(r'\d?>&\d', t)]
+        try:
+            tokens = [t for t in shlex.split(rest) if t and not re.fullmatch(r'\d?>&\d', t)]
+        except ValueError:
+            return (AMBIGUOUS, 3)
         has_plus_refspec = any(t.startswith('+') and len(t) > 1 for t in tokens)
         # git accepts bundled short flags (-uf, -qd) and shortened long ones.
         # -o / --push-option take a value; letters in that value are not flags.
