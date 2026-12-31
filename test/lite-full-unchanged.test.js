@@ -8,9 +8,8 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-// Codex retains unused approvals and checks the execution worktree. Claude isolates Git paths.
-// Keep every other Full installer input pinned to the same reviewed tree.
-const ORACLE = '1e589c1ac68c86902b32657d2ed12b69002f320f';
+// Pin the 5.4.0 installer, push policy, managed uninstall and validation tools.
+const ORACLE = '719582ae511aa8855e648af2d3de2ed51057004a';
 
 // P1 changes metadata/CI only. Freeze both payload and installer/runtime inputs
 // to prove that Full sees no new file, changed byte, destination, or command.

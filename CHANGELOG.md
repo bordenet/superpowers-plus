@@ -8,6 +8,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [5.4.0] - 2026-12-30
+
+This release addresses the [Code Red publication incident](https://github.com/bordenet/superpowers-plus/blob/v5.4.0/docs/incidents/2026-12-30-codex-approval-failures.md). Run the installer to refresh a registered Codex hook and restart active sessions. Check custom policies separately.
+
 ### Added
 
 - **`incident-revert-review` skill:** reviews a proposed incident revert or rollback and produces a short risk note: what protection the revert removes, what failure it may restore, whether state written since the original change is still readable, an adjacent path to check, and the checks to run after. Read-only; it informs the decision and never approves or blocks it.
@@ -22,6 +26,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Native Windows install through Git Bash:** `install.ps1` installs missing prerequisites with winget (Git for Windows, Node.js LTS, Python 3, jq), writes `python3` and `python3.cmd` shims to `~\.local\bin`, sets `CLAUDE_CODE_GIT_BASH_PATH` and `PYTHONUTF8`, and runs `install.sh` under Git Bash. On Windows `install.sh` writes `sp-*` commands as wrapper scripts, because Git Bash's `ln -s` copies. `install.ps1 -Force` bypasses only the ecosystem lock (`SUPERPOWERS_ALLOW_FOREIGN_ECOSYSTEM=1`); it does not pass `install.sh --force`. `install.ps1` refuses to run from an elevated PowerShell unless `SUPERPOWERS_ALLOW_ELEVATED=1`; missing machine-wide prerequisites (Git for Windows, Node.js) are reported with the `winget install` command to run elevated. A new `windows-install` CI job covers the elevated refusal, install, a second run, the `-Force` lock bypass, and uninstall.
 
 ### Changed
+
+- **Codex push authorization** now belongs to the publisher. The hook checks ordinary same-branch pushes to origin without reading chat history, consuming approvals, or depending on Desktop call IDs. Explicit task authorization and repository checks still apply. Claude Code keeps its separate approval hook.
+- **Uninstall** removes recognized Codex hook registrations and scripts in both normal and purge modes. Preview with `./uninstall.sh --dry-run`. Custom scripts are preserved.
 
 - **The hosting CLI skill is now `glab-cli`:** the previous provider-based skill name is retired. Direct callers should load `skills/engineering/glab-cli/`. The command is still `glab`.
 - **`tools/ship.sh --wait-checks` waits on pull request events:** it subscribes with `gh event listen`, ignores duplicate deliveries, and refuses to treat checks as green if the PR head changed or the PR closed. A missing listener or interrupted stream leaves the PR open.
@@ -38,7 +45,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- **Approval hooks** keep an unused Codex push approval through unrelated messages. For branch and revision approvals, Codex checks the checkout where Git runs, including linked worktrees. Claude handles apostrophes in quoted push options and clears inherited Git paths before checking whether a branch has merged.
+- Fast and scoped checks now verify the ShellCheck pin before running tests that invoke the linter. Local validation can use an isolated copy without changing the system version. See the [incident report](docs/incidents/2026-12-30-codex-approval-failures.md).
+
+- **Approval hooks** check the execution checkout for Codex pushes, including linked worktrees. Claude handles apostrophes in quoted push options and clears inherited Git paths before checking whether a branch has merged.
 
 - **The push gate resolves git aliases in the repository git will use:** `git -C <other> <alias>` and `cd <other> && git <alias>` no longer skip approval. The gate also reads Git 2.54 `[alias "name"] command` entries, and treats a non-alias `-c` as able to change which aliases apply. New tests in `tests/hook-alias-repo.bats`.
 - **The push gate stops refusing real approvals and harmless commands:** a message typed while the agent is working now counts when it is stored as a list of text parts, both to approve and to stop a push. A home path in pasted output (`/Users/<name>/...`) or git's own `Fast-forward` no longer makes the next approval read as relayed. A bare "approve push" typed after the last push covers one plain push of another existing, unshared branch to the same repository; anything else still needs the branch named. A local branch whose content is already in the history of `origin`'s `main`, `master` or `dev` can be force-deleted without approval. A script may name a tool or settings file under `~/.claude`, but not a record folder or `~/.claude` itself. A refusal no longer asks for an approval that would not count. **Tighter:** bundled and shortened flags (`-uf`, `--del`) are read as the force-push or delete they are, a command on the line before a push is checked too, and repeating a set-aside approval no longer makes it count. A `-o` / `--push-option` value is not scanned as those flags, and harness text beside `<user_query>` does not make a bare approval look target-specific. New tests in `tests/hook-approval-home-paths.bats`.
@@ -290,4 +299,5 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Trailing newline issues in 67+ files
 - Shell script shebangs standardized
 
+[5.4.0]: https://github.com/bordenet/superpowers-plus/compare/v5.3.0...v5.4.0
 [1.0.0]: https://github.com/bordenet/superpowers-plus/releases/tag/v1.0.0

@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import runpy
 import subprocess
 import sys
 from pathlib import Path
@@ -315,6 +316,19 @@ def execute(root: Path, decision: dict, job: str) -> int:
         print("test-scope: full suite required; caller must run the registered full checks", flush=True)
         return 0
 
+    needs_lint = (job in ("local", "quality", "shell") and run["shellcheck"]
+                  or job in ("local", "shell") and run["bats"])
+    if needs_lint:
+        if not (root / "config/validation-toolchain.json").is_file():
+            print("test-scope: missing config/validation-toolchain.json", file=sys.stderr)
+            return 1
+        try:
+            toolchain = runpy.run_path(str(root / "tools/validation-toolchain.py"))
+            toolchain["preflight"](root, ["shellcheck"], os.environ)
+        except (OSError, ValueError, RuntimeError) as exc:
+            print(f"test-scope: {exc}", file=sys.stderr)
+            return 1
+
     rc = 0
     if run["ip_scan"] and (root / "tools/public-repo-ip-check.sh").is_file():
         rc = run_cmd(root, ["bash", "tools/public-repo-ip-check.sh"]) or rc
@@ -323,8 +337,7 @@ def execute(root: Path, decision: dict, job: str) -> int:
         rc = check_changed_files(root, decision["changed"]) or rc
 
     if job in ("local", "quality", "shell") and run["shellcheck"]:
-        if subprocess.run(["bash", "-lc", "command -v shellcheck"], cwd=root).returncode == 0:
-            rc = run_cmd(root, ["shellcheck", "-x", *run["shellcheck"]]) or rc
+        rc = run_cmd(root, ["shellcheck", "-x", *run["shellcheck"]]) or rc
 
     if job in ("local", "shell"):
         for suite in run["bats"]:

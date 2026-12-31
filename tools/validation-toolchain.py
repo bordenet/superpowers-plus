@@ -35,13 +35,26 @@ def required_tools(checks):
     for check in checks:
         if check in ('full', 'fast', 'exact'):
             names.update(('node', 'bats'))
-        if check in ('full', 'exact', 'shellcheck', 'harsh', 'native:pre-commit-static') or 'fence-scan' in check:
+        if check in ('full', 'fast', 'exact', 'shellcheck', 'harsh', 'native:pre-commit-static') or 'fence-scan' in check or 'bats' in check:
             names.add('shellcheck')
         if check == 'router' or check.startswith(('node:', 'ci:node-')):
             names.add('node')
         if check == 'native:commit-default' or 'bats' in check:
             names.add('bats')
     return sorted(names)
+
+
+def shellcheck_directory(data, env):
+    """Only the isolated, explicitly provisioned directory may precede PATH."""
+    version = data['shellcheck_release']['version']
+    folder = Path(env['HOME']) / '.local/share' / ('superpowers-plus-shellcheck-' + version)
+    binary = folder / 'shellcheck'
+    if (not folder.is_absolute() or folder.is_symlink() or binary.is_symlink()
+            or not binary.is_file() or not os.access(binary, os.X_OK)):
+        return None
+    if set(folder.iterdir()) != {binary}:
+        raise RuntimeError('dedicated ShellCheck directory contains other entries: ' + str(folder))
+    return str(folder)
 
 
 def preflight(root, checks, env=None):
@@ -51,7 +64,17 @@ def preflight(root, checks, env=None):
     if machine not in data['platforms'].get(system, []):
         raise RuntimeError('unsupported validation platform: '+system+'/'+machine+'; use supported POSIX Bash/Python')
     report = []
-    for name in required_tools(checks):
+    required = required_tools(checks)
+    if 'shellcheck' in required:
+        directory = shellcheck_directory(data, env)
+        paths = env.get('PATH', os.defpath).split(os.pathsep)
+        if directory and directory not in paths[:1]:
+            # Keep Git's own execution directory first for native hooks.
+            position = 1 if paths[0] == env.get('GIT_EXEC_PATH') else 0
+            paths = [entry for entry in paths if entry != directory]
+            paths.insert(position, directory)
+            env['PATH'] = os.pathsep.join(paths)
+    for name in required:
         rule = data['tools'][name]
         actual = shutil.which(name, path=env.get('PATH'))
         configured = shutil.which(rule['command'], path=env.get('PATH'))
@@ -112,10 +135,16 @@ def provision_shellcheck(root, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--provision-shellcheck', type=Path, metavar='EMPTY_DIRECTORY')
+    parser.add_argument('--shellcheck-dir', action='store_true')
     parser.add_argument('--check', action='append', default=[])
     args = parser.parse_args()
     root = Path(__file__).resolve().parent.parent
-    if args.provision_shellcheck:
+    if args.shellcheck_dir:
+        directory = shellcheck_directory(contract(root), os.environ)
+        if directory:
+            preflight(root, ['shellcheck'])
+            print(directory)
+    elif args.provision_shellcheck:
         provision_shellcheck(root, args.provision_shellcheck)
     else:
         print(json.dumps(preflight(root, args.check or ['full'])))
