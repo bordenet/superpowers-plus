@@ -2,7 +2,7 @@
   "name": "superpowers-plus",
   "displayName": "Superpowers Plus",
   "description": "126 skills for AI coding assistants: engineering gates, code review, wiki, issue tracking, security audits, AI slop detection. Extends obra/superpowers.",
-  "version": "5.3.0",
+  "version": "5.4.0",
   "author": {
     "name": "Matt Bordenet",
     "email": "bordenet@users.noreply.github.com"

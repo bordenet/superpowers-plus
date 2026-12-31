@@ -86,6 +86,13 @@ try {
   const liveHarness = plan(['--files', '.github/workflows/test.yml']);
   assert.equal(liveHarness.mode, 'full');
 
+  // A missing contract cannot turn scoped lint into an unchecked PATH lookup.
+  const missingPolicy = spawnSync('python3', [planner, '--root', fixture, '--execute',
+    '--job', 'quality', '--files', 'tools/ship.sh'], { cwd: fixture, encoding: 'utf8' });
+  assert.equal(missingPolicy.status, 1);
+  assert.match(missingPolicy.stderr, /validation-toolchain\.json/);
+  assert.doesNotMatch(missingPolicy.stdout, /\+ shellcheck/);
+
   const changelogRun = spawnSync('python3', [planner, '--execute', '--job', 'quality', '--files', 'CHANGELOG.md'], {
     cwd: root,
     encoding: 'utf8',

@@ -678,8 +678,11 @@ with open(os.environ["SCRATCH_PROOF"],"w") as out: json.dump(paths,out)
         fs.writeFileSync(f.entry, fs.readFileSync(f.entry, 'utf8').replace('state=$(mktemp)',
             'if [[ "$(cat input)" == fail ]]; then exit 7; fi\nstate=$(mktemp)'));
         fs.writeFileSync(path.join(f.root, 'input'), 'fail');
-        assert.strictEqual(f.run().status, 7);
+        const first = f.run(); assert.strictEqual(first.status, 7);
+        const evidence = first.stdout.match(/^validation: evidence (.+\.log)$/m);
+        assert(evidence && fs.existsSync(evidence[1]), 'the first failure must identify its saved log');
         const second = f.run(); assert.strictEqual(second.status, 7);
+        assert(second.stdout.includes(evidence[1]));
         assert(second.stdout.includes('reusing FAIL')); assert(second.stdout.includes('validation: evidence'));
         assert.strictEqual(f.count(), 1);
         fs.writeFileSync(path.join(f.root, 'input'), 'recovered');

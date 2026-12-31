@@ -160,6 +160,30 @@ node ~/.codex/superpowers-augment/superpowers-augment.js find-skills | grep skil
 
 ## Submitting Changes
 
+### Running installer and hook tests
+
+Use a full Git checkout. The installer checkpoint compares tracked inputs with
+a pinned commit. The Codex lifecycle tests load earlier shipped scripts from
+commits `90794d4` and `dfab583` to exercise upgrades and removal. In a shallow
+clone, fetch the missing history with `git fetch --unshallow origin` first.
+
+### Selecting ShellCheck
+
+Full, fast and scoped validation use the ShellCheck version in
+`config/validation-toolchain.json`. Check the exact selection with
+`python3 tools/validation-toolchain.py --check fast`. When the system version
+differs, provision the verified release once in a dedicated empty directory.
+
+```bash
+python3 tools/validation-toolchain.py --provision-shellcheck "$HOME/.local/share/superpowers-plus-shellcheck-0.11.0"
+```
+
+The runner selects that directory for validation only. Keep it limited to
+the ShellCheck executable. The direct Bats setup also selects that copy.
+There is no need to unlink Homebrew tools or edit shell startup files.
+See the [December incident report](incidents/2026-12-30-codex-approval-failures.md)
+for the failure and replay evidence.
+
 ### Before Committing
 
 **Install the pre-commit hook** (recommended):

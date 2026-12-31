@@ -104,3 +104,84 @@ JSON
     [ "$status" -eq 0 ]
     [ "$(cat "$CODEX_HOME/hooks/session-start-rules-integrity.sh")" = unmanaged ]
 }
+
+@test "Codex upgrades the released push hook and uninstalls only managed entries" {
+    name=pre-tool-use-red-autonomy.sh
+    target="$CODEX_HOME/hooks/$name"
+    git -C "$ROOT" show "90794d4d5c34be27c151bca1fea18ca62d8c5165:tools/codex-hooks/$name" > "$target"
+    chmod +x "$target"
+    printf '{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"/usr/local/bin/bash %s"},{"type":"command","command":"echo user"}]}]}}\n' "'$target'" > "$CODEX_HOME/hooks.json"
+    python3 -I "$ROOT/setup/registered-codex-guardrails.py" --apply
+    cmp "$target" "$ROOT/tools/codex-hooks/$name"
+    CODEX_RED_HOOK="$target" python3 -B -m unittest discover -s "$ROOT/tests" -p 'codex_push_policy_test.py'
+    bash "$ROOT/uninstall.sh" --dry-run
+    [ -x "$target" ]
+    bash "$ROOT/uninstall.sh" --yes
+    [ ! -e "$target" ]
+    jq -e '.hooks.PreToolUse[0].hooks == [{"type":"command","command":"echo user"}]' "$CODEX_HOME/hooks.json"
+}
+
+@test "Codex purge removes nine registrations and ten shipped scripts without touching user hooks" {
+    python3 - "$ROOT" "$CODEX_HOME" <<'PY'
+import json, pathlib, shlex, shutil, sys
+root, base = map(pathlib.Path,sys.argv[1:])
+hooks = {}
+for name in ("post-tool-use-verify", "pre-compact-context-ferry", "pre-compact-reinject",
+             "pre-tool-use-git-identity", "pre-tool-use-internal-terms", "pre-tool-use-red-autonomy",
+             "session-start-rules-integrity", "subagent-stop-claims-evidence",
+             "user-prompt-submit-context-ferry", "user-prompt-submit-skill-router"):
+    script = base/"hooks"/(name+".sh")
+    shutil.copy(root/"tools/claude-hooks"/script.name, script)
+    if name != "subagent-stop-claims-evidence":
+        event = {"pre-compact":"PreCompact","pre-tool":"PreToolUse","post-tool":"PostToolUse",
+                 "user-prompt":"UserPromptSubmit","session-start":"SessionStart"}["-".join(name.split("-")[:2])]
+        hooks.setdefault(event, []).append({"hooks":[{"type":"command","command":shlex.quote(str(script))}]})
+custom = base/"hooks/pre-tool-use-review-cap.sh"
+custom.write_text("my local policy")
+user = [{"type":"command","command":cmd} for cmd in (
+        "echo note " + shlex.quote(str(script)), shlex.quote(str(custom)), "echo personal")]
+hooks["PreToolUse"][0]["hooks"].extend(user)
+(base/"hooks.json").write_text(json.dumps({"hooks":hooks,"other":12}))
+(base/"expected.json").write_text(json.dumps({"hooks":{"PreToolUse":[{"hooks":user}]},"other":12}))
+PY
+    cp "$CODEX_HOME/hooks.json" "$SANDBOX/before"
+    bash "$ROOT/uninstall.sh" --dry-run --purge
+    cmp "$CODEX_HOME/hooks.json" "$SANDBOX/before"
+    for _ in 1 2; do
+        bash "$ROOT/uninstall.sh" --yes --purge
+        diff <(jq -S . "$CODEX_HOME/expected.json") <(jq -S . "$CODEX_HOME/hooks.json")
+        [ "$(find "$CODEX_HOME/hooks" -name '*.sh' | wc -l | tr -d ' ')" = 1 ]
+        [ "$(cat "$CODEX_HOME/hooks/pre-tool-use-review-cap.sh")" = "my local policy" ]
+    done
+    cmp "$SANDBOX/before" "$CODEX_HOME"/hooks.json.pre-uninstall.*
+}
+
+@test "Codex invalid configuration leaves scripts and registrations intact" {
+    echo 'not json' > "$CODEX_HOME/hooks.json"
+    run bash "$ROOT/uninstall.sh" --yes
+    [ "$status" -ne 0 ]
+    [ "$(cat "$CODEX_HOME/hooks.json")" = 'not json' ]
+    [ -x "$CODEX_HOME/hooks/session-start-rules-integrity.sh" ]
+    [[ "$output" != *"Uninstall Complete"* ]]
+}
+
+@test "Codex unregisters missing and old hooks and recognizes interpreter commands" {
+    stale=user-prompt-submit-skill-router.sh
+    git -C "$ROOT" show "dfab58334ee37b20cc8469f4f0629e976003dd73:tools/claude-hooks/$stale" > "$CODEX_HOME/hooks/$stale"
+    old="$CODEX_HOME/hooks/$stale"
+    cp "$old" "$SANDBOX/old"
+    python3 - "$CODEX_HOME" <<'PY'
+import json, pathlib, shlex, sys
+base=pathlib.Path(sys.argv[1])
+entries = [{"type":"command","command":"/usr/bin/env bash " + shlex.quote(str(base/"hooks"/name))}
+           for name in ("pre-tool-use-red-autonomy.sh","user-prompt-submit-skill-router.sh",
+                        "session-start-rules-integrity.sh")]
+(base/"hooks.json").write_text(json.dumps({"hooks":{"PreToolUse":[{"hooks":entries}]}}))
+PY
+    bash "$ROOT/uninstall.sh" --yes
+    jq -e '.hooks == {}' "$CODEX_HOME/hooks.json"
+    cmp "$old" "$SANDBOX/old"
+    [ ! -e "$CODEX_HOME/hooks/session-start-rules-integrity.sh" ]
+    python3 -I "$ROOT/setup/registered-codex-guardrails.py" --apply
+    [ ! -e "$CODEX_HOME/hooks/pre-tool-use-red-autonomy.sh" ]
+}

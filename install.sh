@@ -14,13 +14,13 @@
 #        --version       Show version number
 # PLATFORM: macOS (Intel/Apple Silicon), Linux (Debian/Ubuntu, RHEL/Fedora, Arch), WSL,
 #           Windows via Git Bash (bootstrapped by install.ps1)
-# VERSION: 5.3.0
+# VERSION: 5.4.0
 # ARCHITECTURE: This file is a thin orchestrator. Implementation lives in
 #               lib/install/*.sh modules, sourced in dependency order below.
 # -----------------------------------------------------------------------------
 set -euo pipefail
 
-VERSION="5.3.0"
+VERSION="5.4.0"
 
 # --- Shell & Bash Version Guard ---
 # Detect if accidentally run under /bin/sh, dash, zsh, etc.

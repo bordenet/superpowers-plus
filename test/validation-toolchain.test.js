@@ -59,7 +59,22 @@ try {
     r = run(['--check', 'shellcheck']); pass(r);
     const native = exec('bash', ['tools/test-all.sh', '--check', 'shellcheck'], { GIT_DIR: path.join(root, '.git') }); pass(native);
     assert(native.stdout.includes('reusing PASS'), native.stdout);
-    fs.unlinkSync(policy); r = run(); assert.notStrictEqual(r.status, 0); assert.strictEqual(count(), 1);
+    // Fast mode still executes Bats fixtures which lint scripts.
+    shellcheck('0.12.0');
+    r = run(['--fast']);
+    assert.notStrictEqual(r.status, 0, 'fast must reject drift before running Bats');
+    assert.match(r.stderr, /0\.11\.0/);
+    assert.strictEqual(count(), 1);
+    const pinned = path.join(home, '.local/share/superpowers-plus-shellcheck-0.11.0');
+    fs.mkdirSync(pinned, { recursive: true });
+    fs.copyFileSync(lint, path.join(pinned, 'shellcheck'));
+    fs.writeFileSync(path.join(pinned, 'shellcheck'), fs.readFileSync(lint, 'utf8').replace('0.12.0', '0.11.0'), { mode: 0o755 });
+    r = run(['--fast']); pass(r);
+    assert(r.stdout.includes(pinned), r.stdout);
+    assert.strictEqual(count(), 2);
+    fs.rmSync(pinned, { recursive: true });
+    shellcheck('0.11.0');
+    fs.unlinkSync(policy); r = run(); assert.notStrictEqual(r.status, 0); assert.strictEqual(count(), 2);
     const contractData = JSON.parse(contract);
     for (const asset of Object.values(contractData.shellcheck_release.assets)) {
         assert(/^[a-f0-9]{64}$/.test(asset.sha256));
