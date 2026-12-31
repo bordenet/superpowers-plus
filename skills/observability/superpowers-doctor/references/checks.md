@@ -30,7 +30,7 @@ The check runner is `tools/doctor-checks.sh`.
 | 14 | 🔵 INFO | Junk files | Non-skill files in repo roots | ✅ | moderate |
 | 15 | 🔵 INFO | Structure quality | Missing "When to Use", examples, failure modes | ❌ | — |
 | 16 | 🔴 CRITICAL | Reference drift | Installed references ≠ source (corruption check) | ✅ | safe |
-| 17 | 🟠 ERROR | CRLF line endings | Windows line endings in skill.md or references | ✅ | safe |
+| 17 | 🟠 ERROR | CRLF line endings | CRLF line endings in skill.md or references | ✅ | safe |
 | 18 | 🟡 WARNING | UTF-8 BOM | Byte order mark breaks YAML parsing | ✅ | safe |
 | 19 | 🟠 ERROR | Stale checkout | Managed `~/.codex/superpowers-plus` behind origin/main | ✅ | safe |
 | 20 | 🟠 ERROR | Dirty checkout | Uncommitted changes in managed checkout | ✅ | moderate |
@@ -40,8 +40,6 @@ The check runner is `tools/doctor-checks.sh`.
 | 24 | 🟡/🔴 | TODO honeypot integrity | Honeypot tampered/wrong perms/missing flag. **Skipped** when real TODO lives at `~/.codex/TODO.md`. Missing honeypot = WARNING (optional). Tampered = CRITICAL. | ✅ | safe |
 | 25 | 🟡 WARNING | TODO path validation | TODO path not configured, missing file, or stale registry | ❌ | — |
 | 26 | 🟡 WARNING | Stale workflow state | Abandoned workflow states older than 24h or corrupt state files | ✅ | moderate |
-
-**Pre-check:** WSL + NTFS mount detection — warns when skills are on `/mnt/c/...` where `chmod` is silently ignored.
 
 ## Graduated Fix Tiers
 
@@ -76,7 +74,6 @@ The check runner is `tools/doctor-checks.sh`.
 | macOS (Homebrew) | All checks work. `timeout` via coreutils; falls back gracefully if absent |
 | macOS (vanilla) | All checks work. Fetch timeout skipped if `timeout`/`gtimeout` unavailable |
 | Linux (Ubuntu/Debian) | All checks work. `git stash push` requires git 2.13+; fallback to `git stash save` |
-| WSL (Ubuntu) | All checks work. Same as Linux; also detects NTFS mount issues (pre-check) |
 
 **Optional dependencies for checks 21–22, 25:**
 - `python3` — required for Check 21 (TODO archive smoke test). Skipped with INFO if absent.

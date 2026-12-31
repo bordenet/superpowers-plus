@@ -2,7 +2,7 @@
 # tools/compat.sh — Cross-platform compatibility shims
 #
 # SOURCE this file; do not execute directly.
-# Provides portable wrappers for commands that differ between macOS and Linux/WSL.
+# Provides portable wrappers for commands that differ between macOS and Linux.
 #
 # Usage:
 #   source "$(dirname "${BASH_SOURCE[0]}")/compat.sh"
@@ -19,7 +19,7 @@
 #   clear_immutable  — Portable chflags nouchg / chattr -i
 #   check_immutable  — Returns 0=immutable, 1=not, 2=unknown
 #
-# Supported platforms: macOS, Linux, WSL
+# Supported platforms: macOS, Linux
 # shellcheck disable=SC2034  # Variables may be used by sourcing scripts
 
 # --- Bash Version Guard ---
@@ -116,14 +116,11 @@ sha256_hash_stdin() {
 # --- Portable Immutable Flag ---
 # macOS: chflags uchg/nouchg
 # Linux ext4: chattr +i/-i (requires root or CAP_LINUX_IMMUTABLE)
-# WSL+NTFS: chattr silently fails; detect and warn
 
 set_immutable() {
   local file="$1"
   if [[ "$OSTYPE" == "darwin"* ]]; then
     chflags uchg "$file" 2>/dev/null
-  elif _is_wsl_ntfs "$file"; then
-    return 1  # Can't set immutable on NTFS
   else
     chattr +i "$file" 2>/dev/null || return 1
   fi
@@ -133,8 +130,6 @@ clear_immutable() {
   local file="$1"
   if [[ "$OSTYPE" == "darwin"* ]]; then
     chflags nouchg "$file" 2>/dev/null
-  elif _is_wsl_ntfs "$file"; then
-    return 0  # Nothing to clear on NTFS
   else
     chattr -i "$file" 2>/dev/null || return 0
   fi
@@ -148,8 +143,6 @@ check_immutable() {
     flags=$(stat -f "%Sf" "$file" 2>/dev/null || echo "")
     [[ "$flags" == *"uchg"* ]] && return 0
     return 1
-  elif _is_wsl_ntfs "$file"; then
-    return 2  # Can't determine on NTFS
   elif command -v lsattr &>/dev/null; then
     # lsattr output varies across implementations:
     #   GNU coreutils: "----i---------e---- filename"  (20-char fixed field)
@@ -171,30 +164,6 @@ check_immutable() {
   else
     return 2  # lsattr not available
   fi
-}
-
-# Internal: detect WSL + NTFS/drvfs mount
-_is_wsl_ntfs() {
-  local file="$1"
-  # Not WSL at all — check /proc/version for Microsoft kernel signature
-  if [[ ! -f /proc/version ]]; then
-    return 1
-  fi
-  if ! grep -Eqi 'microsoft|wsl' /proc/version 2>/dev/null; then
-    return 1
-  fi
-  # Resolve to absolute path
-  local abs_path
-  abs_path=$(realpath "$file" 2>/dev/null || readlink -f "$file" 2>/dev/null || echo "$file")
-  # Standard Windows drive mounts: /mnt/c, /mnt/d, etc.
-  [[ "$abs_path" == /mnt/[a-z]/* ]] && return 0
-  # Check if the mount is drvfs (Windows filesystem) via findmnt
-  if command -v findmnt &>/dev/null; then
-    local fstype
-    fstype=$(findmnt -n -o FSTYPE --target "$abs_path" 2>/dev/null || echo "")
-    [[ "$fstype" == "drvfs" || "$fstype" == "9p" ]] && return 0
-  fi
-  return 1
 }
 
 # --- Help (only when executed directly, not sourced) ---

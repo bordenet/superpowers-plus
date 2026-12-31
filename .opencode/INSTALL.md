@@ -22,9 +22,7 @@ The installer automatically:
 - Includes the 14 bundled obra/superpowers skills (no separate install)
 - Deploys skills to `~/.codex/skills/` and `~/.claude/skills/`
 - Sets up the bootstrap script and agent configuration
-- Auto-fixes CRLF line endings on Windows/WSL
-
-> **Windows/WSL:** Run from within WSL-Ubuntu, not Windows cmd/PowerShell.
+- Auto-fixes CRLF line endings
 
 ### Restart OpenCode
 

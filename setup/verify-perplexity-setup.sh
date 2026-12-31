@@ -5,7 +5,7 @@
 #          Tests superpowers framework, skill installation, stats file, MCP
 #          configuration, and API key presence (without revealing it).
 # USAGE: ./setup/verify-perplexity-setup.sh
-# PLATFORM: macOS, Linux, WSL
+# PLATFORM: macOS, Linux
 # VERSION: 1.0.0
 # TESTS:
 #   1. Superpowers framework installed

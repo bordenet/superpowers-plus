@@ -6,7 +6,7 @@
 #          `install.sh`, and the Perplexity MCP server is configured by
 #          `setup/mcp-perplexity.sh`. This script just runs both in order.
 # USAGE: ./setup/install-perplexity-skill.sh [--verify-only]
-# PLATFORM: macOS, Linux, WSL
+# PLATFORM: macOS, Linux
 # VERSION: 2.0.0
 # -----------------------------------------------------------------------------
 set -euo pipefail

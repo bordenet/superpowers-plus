@@ -25,7 +25,7 @@ setup_suite() {
     # A direct bats run must see the same local pin as the validation runner.
     local selector pin
     selector="$(dirname "${BASH_SOURCE[0]}")/../tools/validation-toolchain.py"
-    if [[ -f "$selector" && -d "$HOME/.local/share" && "$OSTYPE" != msys* ]]; then
+    if [[ -f "$selector" && -d "$HOME/.local/share" ]]; then
         pin="$(python3 "$selector" --shellcheck-dir)" || return 1
         if [[ -n "$pin" ]]; then export PATH="$pin:$PATH"; fi
     fi

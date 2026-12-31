@@ -169,7 +169,7 @@ for dir in "${SOURCE_DIRS[@]}"; do
       echo "  ✅ FIXED: removed $(basename "$junk")"; ((FIXED++))
     fi
   done < <(find "$root" -maxdepth 1 -type f \
-    ! -name "*.md" ! -name "*.sh" ! -name "*.ps1" ! -name "*.js" ! -name "*.json" \
+    ! -name "*.md" ! -name "*.sh" ! -name "*.js" ! -name "*.json" \
     ! -name "*.yaml" ! -name "*.yml" ! -name "*.txt" \
     ! -name "CODEOWNERS" ! -name ".gitignore" ! -name ".gitattributes" \
     ! -name ".editorconfig" ! -name ".env*" ! -name "LICENSE" \

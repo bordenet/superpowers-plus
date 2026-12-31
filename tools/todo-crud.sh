@@ -16,7 +16,7 @@
 #   todo-crud.sh reap
 #   todo-crud.sh --json <subcommand> [args]   # JSON output mode
 #
-# PLATFORM: macOS, Linux, WSL (requires Python 3.6+)
+# PLATFORM: macOS, Linux (requires Python 3.6+)
 # VERSION: 1.0.0
 # -----------------------------------------------------------------------------
 set -euo pipefail

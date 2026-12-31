@@ -4,7 +4,7 @@
 # PURPOSE: Configure the Perplexity MCP server across all detected AI clients:
 #          Claude Desktop (macOS) and Claude Code CLI.
 # USAGE: ./setup/mcp-perplexity.sh [--yes] [--dry-run] [--verbose]
-# PLATFORM: macOS, Linux, WSL
+# PLATFORM: macOS, Linux
 # VERSION: 2.0.0
 # REQUIRES: jq, PERPLEXITY_API_KEY (env var, ~/.codex/.env, or prompt)
 # API KEY: https://www.perplexity.ai/settings/api

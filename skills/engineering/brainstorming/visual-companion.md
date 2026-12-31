@@ -65,8 +65,6 @@ without repeating it.
 bash scripts/start-server.sh --project-dir /path/to/project --open
 ```
 
-On Windows, the script auto-detects and switches to foreground mode (which blocks the tool call). Use `run_in_background: true` on the Bash tool call so the server survives across conversation turns, then read `$STATE_DIR/server-info` on the next turn to get the URL and port.
-
 **Codex:**
 ```bash
 # Codex reaps background processes. The script auto-detects CODEX_CI and
@@ -85,8 +83,7 @@ bash scripts/start-server.sh --project-dir /path/to/project --open --foreground
 ```bash
 # Start it with Copilot CLI's non-blocking/background shell mechanism so the
 # server survives across turns. Keep --foreground so the harness, not the
-# script, owns backgrounding. The launcher is a .sh, so invoke it via bash
-# (on Windows, call Git Bash's bash.exe from the PowerShell tool).
+# script, owns backgrounding. The launcher is a .sh, so invoke it via bash.
 bash scripts/start-server.sh --project-dir /path/to/project --open --foreground
 ```
 

@@ -28,11 +28,6 @@ indent_size = 2
 [*.{yml,yaml}]
 indent_size = 2
 
-# PowerShell
-[*.ps1]
-indent_size = 4
-
 # JavaScript/TypeScript
 [*.{js,ts}]
 indent_size = 2
-

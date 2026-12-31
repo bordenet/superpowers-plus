@@ -288,20 +288,6 @@ echo ""
 # MODULE DISPATCH
 # ═══════════════════════════════════════════════════════════════════════════════
 
-# Pre-check: WSL + NTFS mount detection
-# --- Pre-check: WSL + NTFS mount detection ---
-if [[ -f /proc/version ]] && grep -Eqi 'microsoft|wsl' /proc/version 2>/dev/null; then
-  case "$INSTALLED_DIR" in
-    /mnt/[a-z]/*)
-      echo "🟡 WARNING: Skills installed on NTFS mount ($INSTALLED_DIR)"
-      echo "   chmod is silently ignored on NTFS. Move skills to a native Linux path."
-      echo "   Recommended: ~/.codex/skills/ on ext4 (e.g., ~/)"
-      WARNINGS=$((WARNINGS + 1))
-      ;;
-  esac
-fi
-
-
 # Source and run all doctor module checks.
 # shellcheck source=tools/doctor-modules/yaml-checks.sh
 source "${SCRIPT_DIR}/doctor-modules/yaml-checks.sh"

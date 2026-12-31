@@ -8,6 +8,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [7.0.0] - 2026-12-30
+
+### Removed
+
+- The supported operating systems are macOS and Linux. Removed the Windows installer, its CI job, Windows command wrappers and WSL-specific behavior. Use the previous release's uninstaller to remove an existing native Windows installation before moving to a supported host.
+
 ## [6.0.1] - 2026-12-30
 
 ### Fixed

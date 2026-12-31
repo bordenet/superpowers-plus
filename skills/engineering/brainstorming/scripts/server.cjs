@@ -289,15 +289,12 @@ function companionUrl() {
 
 function browserLauncherForPlatform(url, {
   platform = process.platform,
-  osRelease = require('os').release(),
   env = process.env
 } = {}) {
-  const isWSL = platform === 'linux' && /microsoft/i.test(osRelease);
   if (platform === 'darwin') return { bin: 'open', args: [url] };
-  if (platform === 'win32' || isWSL) {
-    return { bin: 'rundll32.exe', args: ['url.dll,FileProtocolHandler', url] };
+  if (platform === 'linux' && (env.DISPLAY || env.WAYLAND_DISPLAY)) {
+    return { bin: 'xdg-open', args: [url] };
   }
-  if (env.DISPLAY || env.WAYLAND_DISPLAY) return { bin: 'xdg-open', args: [url] };
   return null;
 }
 
@@ -644,7 +641,7 @@ function startServer() {
   lifecycleCheck.unref();
 
   // Validate owner PID at startup. If it's already dead, the PID resolution
-  // was wrong (common on WSL, Tailscale SSH, and cross-user scenarios).
+  // was wrong (common on Tailscale SSH and cross-user scenarios).
   // Disable monitoring and rely on the idle timeout instead.
   if (ownerPid) {
     try { process.kill(ownerPid, 0); }
