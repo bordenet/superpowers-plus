@@ -39,27 +39,6 @@ Update later: `brew upgrade glab`
 
 **Apple Silicon vs Intel:** Homebrew and release binaries handle both; use the arch that matches the machine if downloading manually.
 
-### Windows
-
-Pick **one** shell context and stick to it (PowerShell, Git Bash, or WSL). Install `glab` into that environment's `PATH`.
-
-**Option A — winget (PowerShell, native Windows):**
-
-```powershell
-winget install -e --id GLab.GLab
-```
-
-Open a **new** terminal, then `glab version`. If `glab` is not recognized, the installer may not have updated `PATH` — add the install directory to the user Path (or use Scoop/binary). Do not use bare `winget install glab` (wrong package).
-
-**Option B — Scoop (PowerShell):**
-
-```powershell
-scoop install glab
-glab version
-```
-
-**Git Bash:** install via winget/scoop on the Windows side; Git Bash inherits `PATH` if the installer updated it (restart Git Bash after install).
-
 ---
 
 ## Authenticate
@@ -111,10 +90,6 @@ logs and shell history.
 glab auth login --hostname forge.example.org --stdin < /path/to/token.txt
 ```
 
-```powershell
-Get-Content token.txt | glab auth login --hostname forge.example.org --stdin
-```
-
 Run `glab auth login --help` to check the keyring options for your version.
 Prefer the operating system's secure credential store.
 
@@ -145,7 +120,7 @@ glab auth login
 
 | Symptom | What to try |
 |---------|-------------|
-| `glab: command not found` | Reinstall; open new terminal; confirm `PATH` (Windows winget: often need new terminal or manual Path entry) |
+| `glab: command not found` | Reinstall; open new terminal; confirm `PATH` |
 | `401` / `403` / invalid token | New PAT with correct scopes; `glab auth login` again |
 | `403` after valid `glab auth status` (SAML instances) | Authorize the PAT for SAML at `https://<host>/-/user_settings/personal_access_tokens` then retry — this is separate from auth login |
 | SSL/TLS errors on self-hosted instance | The instance may use an internal CA. Options: (a) add the CA cert to your system trust store (recommended); (b) ask the administrator to fix the certificate chain. |

@@ -32,7 +32,7 @@ _THIS_SUPERPOWERS_ECOSYSTEM="superpowers-plus"
 # Reads the lock file and aborts if a different ecosystem is deployed here.
 # Pass --force to bypass (with a warning).  Globals read: FORCE (default false)
 # SUPERPOWERS_ALLOW_FOREIGN_ECOSYSTEM=1 bypasses this check ONLY; unlike --force
-# it does not reset or clean the managed checkout (install.ps1 -Force uses it).
+# it does not reset or clean the managed checkout.
 check_foreign_ecosystem() {
     [[ ! -f "$_SUPERPOWERS_ECOSYSTEM_LOCK" ]] && return 0
 
@@ -528,7 +528,7 @@ install_tools() {
             fi
             # Always ensure execute bits (repairs broken perms even if content unchanged)
             if [[ "$basename" == *.sh ]] || [[ "$basename" == "pre-commit" ]] || [[ "$basename" == "pre-push" ]]; then
-                chmod +x "$dest" 2>/dev/null || log_verbose "chmod +x skipped for $basename (NTFS mount?)"
+                chmod +x "$dest" 2>/dev/null || log_verbose "chmod +x skipped for $basename"
             fi
             count=$((count + 1))
         elif [[ -d "$tool" ]]; then
@@ -547,7 +547,7 @@ install_tools() {
                     log_verbose "Installed tool: $basename/$fname"
                 fi
                 if [[ "$fname" == *.sh ]]; then
-                    chmod +x "$fdest" 2>/dev/null || log_verbose "chmod +x skipped for $basename/$fname (NTFS mount?)"
+                    chmod +x "$fdest" 2>/dev/null || log_verbose "chmod +x skipped for $basename/$fname"
                 fi
                 count=$((count + 1))
             done
@@ -844,9 +844,7 @@ install_cli_commands() {
     # Scanning profiles (not $PATH) catches cross-shell gaps — e.g., installing
     # from zsh when an AI agent runs bash with no ~/.bash_profile.
     # Fish/nushell configs are not checked (different PATH syntax).
-    # Git Bash on Windows takes PATH from the Windows environment, which
-    # install.ps1 manages, so profiles are not consulted there.
-    if [[ "${PLATFORM:-}" != "windows" ]] && ! _cli_bin_dir_in_profiles "$bin_dir"; then
+    if ! _cli_bin_dir_in_profiles "$bin_dir"; then
         log_warn "sp-* commands installed to $bin_dir but that path was not found"
         log_warn "in any POSIX shell profile (~/.bash_profile, ~/.bashrc, ~/.zshrc, etc.)."
         log_warn "Commands may be invisible in some shells. Add to each relevant profile:"
@@ -860,32 +858,6 @@ install_cli_commands() {
         # sp-update.sh → sp-update, sp-doctor.sh → sp-doctor
         local cmd_name="${basename%.sh}"
         local link="$bin_dir/$cmd_name"
-
-        # Git Bash's ln -s copies the file unless MSYS=winsymlinks is set, and a
-        # copy breaks scripts that locate siblings via BASH_SOURCE. Use a
-        # wrapper that execs the installed script instead.
-        if [[ "${PLATFORM:-}" == "windows" ]]; then
-            local wrapper_marker="# superpowers-plus sp-* wrapper"
-            # A plain copy of $script is what an earlier ln -s left behind; replace it.
-            if [[ -e "$link" ]] && ! grep -qF "$wrapper_marker" "$link" 2>/dev/null \
-                && ! cmp -s "$link" "$script"; then
-                log_warn "$cmd_name exists at $link but is not a superpowers-plus wrapper — skipping (if it is an outdated copy from an earlier install, delete it and re-run)"
-                continue
-            fi
-            # Single-quote the path in the wrapper ('\'' escapes an embedded
-            # quote) so $, backticks and " in a Windows profile path stay literal.
-            local sq="'"
-            local quoted_script="${script//$sq/$sq\\$sq$sq}"
-            # rm first: writing through a real symlink would overwrite $script.
-            if rm -f "$link" \
-                && printf '#!/usr/bin/env bash\n%s\nexec bash %s%s%s "$@"\n' "$wrapper_marker" "$sq" "$quoted_script" "$sq" > "$link" \
-                && chmod +x "$link" 2>/dev/null; then
-                installed=$((installed + 1))
-            else
-                log_warn "Failed to write $cmd_name wrapper to $bin_dir"
-            fi
-            continue
-        fi
 
         # Create or update symlink
         if [[ -L "$link" ]]; then

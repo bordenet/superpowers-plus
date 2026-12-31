@@ -31,7 +31,7 @@ Include in your report:
 
 ## Scope
 
-superpowers-plus is a collection of skill files and shell scripts installed into AI coding assistant runtimes. The primary security surface is the install scripts (`install.sh`, `install.ps1`) and any hooks that execute shell commands.
+superpowers-plus is a collection of skill files and shell scripts installed into AI coding assistant runtimes. The primary security surface is the installer (`install.sh`) and any hooks that execute shell commands.
 
 ## Disclosure Policy
 

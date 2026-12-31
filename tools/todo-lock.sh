@@ -10,7 +10,7 @@
 # DESIGN:  Uses mkdir (POSIX-atomic on local FS) + metadata file.
 #          Cross-machine safety via TTL + hostname/PID validation.
 #          NOT a hard mutex — advisory lock with backup as safety net.
-# PLATFORM: macOS, Linux, WSL
+# PLATFORM: macOS, Linux
 # VERSION: 1.0.0
 # -----------------------------------------------------------------------------
 set -euo pipefail

@@ -10,8 +10,7 @@ metadata are retained as mode-0600 evidence, including failures and interruption
 A single common-dir flock serializes runs across worktrees. Never unlink its inode:
 a live child inherits it, including when the parent is killed, so PID/time guesses
 cannot steal a live run. The kernel releases stale locks automatically.
-Supported runtime: POSIX Bash on macOS/Linux, including WSL. Native Windows
-Python lacks the required flock/process-group semantics and fails explicitly.
+Supported runtime: POSIX Bash and Python with flock on macOS or Linux.
 """
 import hashlib
 import json
@@ -32,7 +31,7 @@ import re
 try:
     import fcntl
 except ImportError:
-    print('validation: POSIX Bash/Python with flock is required; use Linux, macOS or WSL',
+    print('validation: POSIX Bash/Python with flock is required; use Linux or macOS',
           file=sys.stderr)
     sys.exit(1)
 

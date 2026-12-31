@@ -67,7 +67,7 @@ if os.path.lexists(path) and (os.path.islink(path) or not os.path.isfile(path)):
     raise SystemExit(0)
 too_long = len(prompt) > 20000
 # Classify a bounded, normalized copy: CRLF to LF, so line-anchored rules
-# see Windows and Outlook pastes, and at most 20,000 characters, so no rule
+# see pasted text with CRLF, and at most 20,000 characters, so no rule
 # below can stall UserPromptSubmit on a huge prompt.
 text = prompt[:20000].replace("\r\n", "\n").replace("\r", "\n")
 collapsed = " ".join(text.split()).lower()

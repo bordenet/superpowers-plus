@@ -8,7 +8,7 @@
 # USAGE: ./todo-preflight.sh [--json] [--create-if-missing]
 #        --json               Output machine-readable JSON (default: human-readable)
 #        --create-if-missing  Create TODO.md from template if file doesn't exist
-# PLATFORM: macOS, Linux, WSL (POSIX-compatible)
+# PLATFORM: macOS, Linux (POSIX-compatible)
 # VERSION: 1.0.0
 # -----------------------------------------------------------------------------
 set -euo pipefail

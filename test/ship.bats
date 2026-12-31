@@ -332,7 +332,7 @@ MOCK
   ! grep -q '^pr checks ' "$WORK/calls"
 }
 
-@test "check wait: standalone --all includes Windows and cannot publish" {
+@test "check wait: standalone --all includes optional checks and cannot publish" {
   _event_fixture
   printf 'build\tpass\n' > "$WORK/state-1"
   run env SHIP_TESTMODE=0 /bin/bash "$TOOL" --wait-checks "$url" --all

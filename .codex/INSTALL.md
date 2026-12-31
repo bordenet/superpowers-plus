@@ -24,9 +24,7 @@ The installer automatically:
 - Includes the 14 bundled obra/superpowers skills (no separate install)
 - Deploys skills to `~/.codex/skills/` and `~/.claude/skills/`
 - Sets up the bootstrap script and agent configuration
-- Auto-fixes CRLF line endings on Windows/WSL
-
-> **Windows (no WSL):** In PowerShell run `git clone https://github.com/bordenet/superpowers-plus.git $HOME\.codex\superpowers-plus`, `cd $HOME\.codex\superpowers-plus`, then `powershell -ExecutionPolicy Bypass -File .\install.ps1`. Run it from a normal (not elevated) PowerShell; it refuses to run elevated. It installs missing Python and jq with winget and runs `install.sh` under Git Bash. If Git for Windows or Node.js is missing, it stops and prints the `winget install` command to run from an elevated PowerShell first.
+- Auto-fixes CRLF line endings
 
 ## Verify Installation
 
@@ -42,15 +40,11 @@ cd ~/.codex/superpowers-plus
 bash install.sh --upgrade
 ```
 
-Windows (PowerShell): run `git pull` in `$HOME\.codex\superpowers-plus`, then `powershell -ExecutionPolicy Bypass -File .\install.ps1`.
-
 ## Uninstalling
 
 ```bash
 bash install.sh --uninstall
 ```
-
-Windows (PowerShell): `powershell -ExecutionPolicy Bypass -File .\install.ps1 -Uninstall`
 
 ## What You Get
 

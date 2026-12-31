@@ -261,7 +261,7 @@ _doctor_todo_honeypot() {
       fi
     fi
   elif [[ "$immutable_status" -eq 2 ]]; then
-    # WSL+NTFS or lsattr unavailable — downgrade to info
+    # File attributes unavailable — downgrade to info
     echo "🔵 INFO: TODO honeypot — cannot verify immutable flag on this platform/filesystem"
   fi
 }

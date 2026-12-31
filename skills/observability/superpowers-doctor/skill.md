@@ -38,7 +38,7 @@ Checks installed skills and reports findings by severity.
 - Periodic deep-clean audit
 - After install.sh to verify deployment integrity
 - When skills behave unexpectedly (wrong triggers, missing content)
-- After cloning on Windows/WSL to detect CRLF or BOM issues
+- After cloning to detect CRLF or BOM issues
 
 ## Modes
 
@@ -82,11 +82,9 @@ The script auto-discovers source repos via `SPP_SOURCE_DIR` / `SP_OVERLAY_SOURCE
 | 🟡 WARNING | Quality/hygiene issue | Fix when convenient |
 | 🔵 INFO | Recommendation | Consider improving |
 
-## Cross-Platform Notes
+## Text encoding
 
-- **WSL/Windows:** Doctor detects CRLF line endings (Check 17) and UTF-8 BOM (Check 18). Both are auto-fixable.
-- **NTFS mounts:** Doctor warns when skills are installed on `/mnt/c/...` where `chmod` is silently ignored.
-- **Prevention:** The repo includes `.gitattributes` enforcing LF line endings. Configure `git config --global core.autocrlf input` on Windows.
+Doctor can fix CRLF line endings (Check 17) and UTF-8 byte order marks (Check 18). The repository enforces LF line endings with .gitattributes.
 
 ## Failure Modes
 
@@ -96,7 +94,6 @@ The script auto-discovers source repos via `SPP_SOURCE_DIR` / `SP_OVERLAY_SOURCE
 | YAML parsing fails | The parse failure IS the finding (Check 1) |
 | Network unavailable | Checks 13, 19 skipped — re-run when online |
 | Backup fails | Fix is skipped automatically — resolve disk space or permissions |
-| Skills on NTFS mount | Move to native Linux path (WSL only) |
 | python3 not found | Check 21 (TODO smoke test) skipped |
 | node not found | Check 22 (reviewer-dispatch) skipped |
 | git < 2.13 | Check 20 stash fallback uses `git stash save` |

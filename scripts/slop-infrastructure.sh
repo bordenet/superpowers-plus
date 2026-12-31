@@ -10,7 +10,7 @@
 #        status     Show current dictionary and metrics summary
 #        reset      Reset metrics (keeps dictionary)
 #        gitignore  Add slop files to .gitignore
-# PLATFORM: macOS, Linux, WSL (POSIX-compatible)
+# PLATFORM: macOS, Linux (POSIX-compatible)
 # VERSION: 1.0.0
 # -----------------------------------------------------------------------------
 

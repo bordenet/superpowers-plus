@@ -156,7 +156,7 @@ check_section() {
     #   `## Symptom`                  (bare)
     #   `## Symptom (one sentence)`   (parenthesized clarifier; common)
     #   `## Symptom:`                 (colon; common)
-    # Trailing-edge anchor accepts: space, tab, EOL, CR (Windows CRLF), or colon
+    # Trailing-edge anchor accepts: space, tab, EOL, CR (CRLF), or colon
     if ! grep -qE "^## ${name}([ 	]|\$|"$'\r'"|:)" "$CHARTER_PATH"; then
         MISSING_SECTIONS+=("$name")
     fi

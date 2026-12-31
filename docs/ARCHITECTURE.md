@@ -42,7 +42,7 @@ As of v2.6.0 there is no separate `~/.codex/superpowers/` clone; obra/superpower
 ```markdown
 lib/install/
 ├── logging.sh       # Colors, log_*, error_exit, create_dir
-├── platform.sh      # detect_platform, detect_linux_distro, WSL checks
+├── platform.sh      # detect_platform, detect_linux_distro
 ├── deps.sh          # Package manager detection, dependency install, Node.js version check
 ├── deploy.sh        # Skills and CLI deployment across ~/.codex/skills/, ~/.claude/skills/, ~/.agents/skills/
 ├── migrate.sh       # Post-install migrations (orphaned TODO.md detection, legacy clone removal)
