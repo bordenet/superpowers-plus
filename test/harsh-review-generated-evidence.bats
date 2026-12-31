@@ -41,3 +41,15 @@ teardown() { rm -rf "$WORK" "$PROFILE"; }
     [ "$status" -ne 0 ]
     [[ "$output" == *"data.json: missing final newline"* ]]
 }
+
+@test "harsh-review ignores an in-progress ignored validation report but checks tracked files there" {
+    mkdir -p "$WORK/.cache/validation"
+    printf '.cache/\n' > "$WORK/.gitignore"
+    printf '{' > "$WORK/.cache/validation/report.json"
+    run bash "$WORK/tools/harsh-review.sh"
+    [ "$status" -eq 0 ]
+    git -C "$WORK" add -f .cache/validation/report.json
+    run bash "$WORK/tools/harsh-review.sh"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"report.json: invalid JSON"* ]]
+}

@@ -108,6 +108,12 @@ At 21:04 the older repair worker recorded three failed Doctor assertions out of 
 
 The subsequent client migration removes the obsolete reviewer translation. The [CLI regression](../../test/use-skill-cli.test.js) renders both skills from the checkout in an empty home. This preserves coverage of skill loading when the package has been uninstalled. The [installed-client test](../../test/lite-full-installed.test.js) separately checks the shared startup guide, its references, all core destinations and every exported name. A tool that verifies recovery must work before installation as well as after it.
 
+### Validation reports and source checks
+
+A review preflight wrote a report at the same time as repository validation. The source scanner read the empty file before the writer finished and reported two errors, a missing final newline and invalid JSON. The completed report was 60,723 bytes. An earlier disposable installation under the same ignored directory produced three unrelated source errors. Neither file was part of the release.
+
+The scanner now checks Git ignore status for files in `.cache/validation/`. It still scans tracked and staged inputs there. A [two-step regression](../../test/harsh-review-generated-evidence.bats) writes an incomplete report and then stages the identical bytes to verify both outcomes. Keep temporary worktrees and private reports outside the scanned source files.
+
 ## If publication stalls again
 
 1. Identify one publisher, the actual loaded host policy, checked-out branch, reviewed commit and remote state. Stop duplicate publishers.
