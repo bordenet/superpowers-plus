@@ -41,7 +41,7 @@ def executable(rule):
         return None
     if words[:1] in (["/usr/bin/env"], ["env"]):
         words = words[1:]
-    if len(words) == 2 and words[0] in ("bash", "/bin/bash", "/usr/bin/bash", "/opt/homebrew/bin/bash"):
+    if len(words) == 2 and words[0] in ("bash", "/bin/bash", "/usr/bin/bash", "/usr/local/bin/bash", "/opt/homebrew/bin/bash"):
         words = words[1:]
     if len(words) == 1:
         return Path(os.path.expandvars(os.path.expanduser(words[0])))

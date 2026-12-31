@@ -110,7 +110,7 @@ JSON
     target="$CODEX_HOME/hooks/$name"
     git -C "$ROOT" show "90794d4d5c34be27c151bca1fea18ca62d8c5165:tools/codex-hooks/$name" > "$target"
     chmod +x "$target"
-    printf '{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"%s"},{"type":"command","command":"echo user"}]}]}}\n' "'$target'" > "$CODEX_HOME/hooks.json"
+    printf '{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"/usr/local/bin/bash %s"},{"type":"command","command":"echo user"}]}]}}\n' "'$target'" > "$CODEX_HOME/hooks.json"
     python3 -I "$ROOT/setup/registered-codex-guardrails.py" --apply
     cmp "$target" "$ROOT/tools/codex-hooks/$name"
     CODEX_RED_HOOK="$target" python3 -B -m unittest discover -s "$ROOT/tests" -p 'codex_push_policy_test.py'

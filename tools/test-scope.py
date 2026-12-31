@@ -318,11 +318,14 @@ def execute(root: Path, decision: dict, job: str) -> int:
 
     needs_lint = (job in ("local", "quality", "shell") and run["shellcheck"]
                   or job in ("local", "shell") and run["bats"])
-    if needs_lint and (root / "config/validation-toolchain.json").is_file():
-        toolchain = runpy.run_path(str(root / "tools/validation-toolchain.py"))
+    if needs_lint:
+        if not (root / "config/validation-toolchain.json").is_file():
+            print("test-scope: missing config/validation-toolchain.json", file=sys.stderr)
+            return 1
         try:
+            toolchain = runpy.run_path(str(root / "tools/validation-toolchain.py"))
             toolchain["preflight"](root, ["shellcheck"], os.environ)
-        except RuntimeError as exc:
+        except (OSError, ValueError, RuntimeError) as exc:
             print(f"test-scope: {exc}", file=sys.stderr)
             return 1
 

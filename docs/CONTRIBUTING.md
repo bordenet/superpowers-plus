@@ -160,6 +160,13 @@ node ~/.codex/superpowers-augment/superpowers-augment.js find-skills | grep skil
 
 ## Submitting Changes
 
+### Running installer and hook tests
+
+Use a full Git checkout. The installer checkpoint compares tracked inputs with
+a pinned commit. The Codex lifecycle tests load earlier shipped scripts from
+commits `90794d4` and `dfab583` to exercise upgrades and removal. In a shallow
+clone, fetch the missing history with `git fetch --unshallow origin` first.
+
 ### Selecting ShellCheck
 
 Full, fast and scoped validation use the ShellCheck version in
