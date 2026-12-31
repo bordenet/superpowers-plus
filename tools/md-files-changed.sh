@@ -22,7 +22,7 @@
 # Within that set, files owned EXCLUSIVELY by llm-skill-review (content
 # expressly written FOR an LLM to execute, not human-facing docs/design --
 # see skills/engineering/llm-skill-review/skill.md's own "When to Use"):
-#   - skills/**/*.md
+#   - skills/**/*.md, guidance/**/*.md and rules/**/*.md
 #   - .ai-guidance/**/*.md (AGENTS.md overflow -- AGENTS.md's own
 #     self-management protocol moves content here purely on a line-count
 #     limit, not because the audience changes)
@@ -137,12 +137,12 @@ resolve_base() {
 # boundary -- consumed both here (to narrow/exclude) and nowhere else; every
 # other gate/script asks THIS script via --llm-owned / --exclude-llm-owned
 # rather than re-deriving the pattern.
-LLM_OWNED_REGEX='(^skills/|^\.ai-guidance/).*\.md$|(^|/)(AGENTS|CLAUDE|GEMINI|CODEX|COPILOT|AGENT)\.md$'
+LLM_OWNED_REGEX='(^skills/|^guidance/|^rules/|^\.ai-guidance/).*\.md$|(^|/)(AGENTS|CLAUDE|GEMINI|CODEX|COPILOT|AGENT)\.md$'
 
 # Apply the AI-guidance-relevance filter to a newline-separated file list on
 # stdin. Superset of the llm-skill-review-owned files above.
 filter() {
-    grep -E '(^skills/|^docs/|^\.ai-guidance/).*\.md$|^[A-Z][A-Za-z_-]*\.md$|(^|/)(AGENTS|CLAUDE|GEMINI|CODEX|COPILOT|AGENT)\.md$' \
+    grep -E '(^skills/|^docs/|^guidance/|^rules/|^exercises/|^\.ai-guidance/).*\.md$|^\.(codex|opencode)/INSTALL\.md$|^[A-Z][A-Za-z_-]*\.md$|(^|/)(AGENTS|CLAUDE|GEMINI|CODEX|COPILOT|AGENT)\.md$' \
         | grep -vE '^(README|CHANGELOG)\.md$' || true
 }
 

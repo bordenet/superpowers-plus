@@ -121,3 +121,12 @@ SCRIPT="$REPO_ROOT/tools/review.sh"
     chmod 755 "$local_copy/tools/which-gate.sh"
     rm -rf "$local_copy"
 }
+
+@test "client installation guides, shared rules, and generated instructions have review owners" {
+    run bash "$SCRIPT" route .codex/INSTALL.md .opencode/INSTALL.md exercises/code-review-battery/README.md \
+        guidance/TEMPLATE-minimal.md guidance/TEMPLATE-full.md rules/core.always.md tools/honeypot-content.txt
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"SKILL: progressive-harsh-review"* ]]
+    [[ "$output" == *"SKILL: llm-skill-review"* ]]
+    [[ "$output" == *"SKILL: code-review-battery"* ]]
+}

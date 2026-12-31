@@ -114,6 +114,10 @@ A review preflight wrote a report at the same time as repository validation. The
 
 The scanner now checks Git ignore status for files in `.cache/validation/`. It still scans tracked and staged inputs there. A [two-step regression](../../test/harsh-review-generated-evidence.bats) writes an incomplete report and then stages the identical bytes to verify both outcomes. Keep temporary worktrees and private reports outside the scanned source files.
 
+### Missing review ownership
+
+Release readiness stopped on seven previously unclassified paths even after the individual reviews passed. Three client and exercise guides now get documentation review. Two guidance templates and the shared rule get skill review. The installed TODO notice gets code review alongside its generator. The [routing regression](../../test/review.bats) checks the combined change. Unknown files still stop the readiness check.
+
 ## If publication stalls again
 
 1. Identify one publisher, the actual loaded host policy, checked-out branch, reviewed commit and remote state. Stop duplicate publishers.
