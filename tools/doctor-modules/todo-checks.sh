@@ -180,11 +180,11 @@ _doctor_todo_honeypot() {
 #   COMPLETE: ~/.codex/superpowers-plus/tools/todo-crud.sh complete --id YYYYMMDD-NN
 #   PATH:     ~/.codex/superpowers-plus/tools/todo-crud.sh path
 #
-# NEVER use cat >, echo >, save-file, or str-replace-editor on ANY TODO.md.
+# NEVER use cat >, echo >, or direct file edits on ANY TODO.md.
 # NEVER guess the TODO path — ALWAYS use todo-crud.sh path.
 #
 # Load the skill first:
-#   node ~/.codex/superpowers-augment/superpowers-augment.js use-skill todo-management
+#   node ~/.codex/superpowers-cli/superpowers-cli.js use-skill todo-management
 '
 
   # 23a. File exists (WARNING, not CRITICAL — honeypot is optional)
@@ -379,7 +379,7 @@ _doctor_todo_path() {
     [[ "$sf" == *"/templates/"* ]] && continue
     # Skip superpowers repos (contain skill docs referencing TODO)
     [[ "$sf" == *"/superpowers-plus/"* ]] && continue
-    [[ "$sf" == *"/superpowers-augment/"* ]] && continue
+    [[ "$sf" == *"/superpowers-cli/"* ]] && continue
     stray_files+=("$sf")
     stray_count=$((stray_count + 1))
   done < <(find "$HOME/.codex" -maxdepth 2 -type f -name "*TODO*.md" -print0 2>/dev/null)

@@ -14,13 +14,13 @@
 #        --version       Show version number
 # PLATFORM: macOS (Intel/Apple Silicon), Linux (Debian/Ubuntu, RHEL/Fedora, Arch), WSL,
 #           Windows via Git Bash (bootstrapped by install.ps1)
-# VERSION: 5.4.0
+# VERSION: 6.0.0
 # ARCHITECTURE: This file is a thin orchestrator. Implementation lives in
 #               lib/install/*.sh modules, sourced in dependency order below.
 # -----------------------------------------------------------------------------
 set -euo pipefail
 
-VERSION="5.4.0"
+VERSION="6.0.0"
 
 # --- Shell & Bash Version Guard ---
 # Detect if accidentally run under /bin/sh, dash, zsh, etc.
@@ -139,10 +139,8 @@ CLAUDE_HOOKS_DIR="${HOME}/.claude/hooks"
 # Set by check_hook_parity when HOOK_PARITY_STRICT=1 and drift is found;
 # main() exits with it so CI can branch on install.sh's own status.
 HOOK_PARITY_EXIT_CODE=0
-# Augment Agent: superpowers-augment.js reads from ~/.codex/skills/ (SKILLS_DIR above)
-# Augment IDE slash menu: user-level ~/.agents/skills/ (curated subset only — SKILL.md format)
-# Augment discovers skills here regardless of which workspace is open.
-AUGMENT_MENU_DIR="${HOME}/.agents/skills"
+# Shared Agent Skills for Grok Build, Antigravity, and other compatible clients.
+AGENT_SKILLS_DIR="${HOME}/.agents/skills"
 # Claude Desktop Chat/Cowork: upload-ready ZIPs (claude.ai has no upload API)
 CLAUDE_DESKTOP_ZIP_DIR="${HOME}/superpowers-plus-claude-desktop"
 CLAUDE_DESKTOP_ZIPS="not built"   # set by package_claude_desktop_skills
@@ -158,12 +156,6 @@ YES=false
 # and clears any persisted selection from a prior --categories run.
 CATEGORIES=""
 CATEGORIES_STATE_FILE="${HOME}/.codex/superpowers-install-categories"
-# Skip all Augment-specific deployment steps. Off by default.
-# Honors SKIP_AUGMENT env var so chain installers propagate without arg parsing.
-# Track inheritance so we can warn if it came from the ambient env (CI leakage).
-_SKIP_AUGMENT_FROM_ENV=false
-[[ -n "${SKIP_AUGMENT:-}" ]] && _SKIP_AUGMENT_FROM_ENV=true
-SKIP_AUGMENT="${SKIP_AUGMENT:-false}"
 
 # Auto-detect non-interactive context (piped input, curl | bash, etc.)
 if ! [[ -t 0 ]]; then
@@ -191,7 +183,7 @@ source "${INSTALL_LIB_DIR}/platform.sh"      # detect_platform, detect_linux_dis
 source "${INSTALL_LIB_DIR}/deps.sh"          # check_dependencies, check_node_version
 # superpowers.sh removed — obra/superpowers folded into skills tree in v2.6.0
 # shellcheck source=lib/install/deploy.sh
-source "${INSTALL_LIB_DIR}/deploy.sh"        # install_skill(s), install_adapter/rules/templates/tools
+source "${INSTALL_LIB_DIR}/deploy.sh"        # install_skill(s), install_skill_cli/templates/tools
 # shellcheck source=lib/install/migrate.sh
 source "${INSTALL_LIB_DIR}/migrate.sh"       # post_install_migrations
 # shellcheck source=lib/install/hook-parity.sh
@@ -230,8 +222,8 @@ DESCRIPTION
     skills (Jesse Vincent, MIT) are bundled directly in the skills/ tree as of
     v2.6.0 — no separate clone required.
 
-    Deploys all skills to ~/.codex/skills/ and ~/.claude/skills/. Safe to run
-    multiple times.
+    Deploys all skills to ~/.codex/skills/ and ~/.claude/skills/.
+    Also exports selected skills to ~/.agents/skills/ for Grok Build and Antigravity.
 
 OPTIONS
     -h, --help
@@ -259,17 +251,6 @@ OPTIONS
         asking for confirmation. Also enabled automatically when stdin is
         not a TTY (e.g., when called from another script or via pipe).
 
-    --skip-augment
-        Skip all Augment-specific deployment steps. Claude Code still receives
-        skills (~/.claude/skills/), but the following are skipped:
-          - Augment skills directory   (~/.codex/skills/)
-          - Augment slash menu         (~/.agents/skills/)
-          - Augment adapter bridge     (~/.codex/superpowers-augment/)
-          - Augment auto-loaded rules  (~/.augment/rules/)
-        Off by default. Existing Augment artifacts are NOT cleaned up — remove
-        them manually if you want a fully clean state. Honors the SKIP_AUGMENT
-        environment variable, which chain installers use to propagate the flag.
-
     --categories <list>
         Install only the given comma-separated skills/ top-level categories
         (e.g. "engineering,writing") instead of everything. Run with no
@@ -292,7 +273,10 @@ OPTIONS
         Display version information and exit
 
 WHAT GETS INSTALLED
-    ~/.codex/skills/        Personal skills for Augment (via superpowers-augment.js)
+    ~/.codex/skills/        Personal skills for Codex
+    ~/.codex/superpowers-cli/superpowers-cli.js
+                            Skill discovery and bootstrap CLI
+    ~/.agents/skills/       Selected Agent Skills for Grok Build and Antigravity
     ~/.claude/skills/       Personal skills for Claude Code (native Skill tool)
 EXAMPLES
     # Install with default settings (or update if already present)
@@ -310,22 +294,10 @@ EXAMPLES
     # Force upgrade, discarding any local changes
     ./install.sh --upgrade --force
 
-INSTALLATION METHODS
-    This script is ONE of several installation options:
-
-    1. DIRECT CLONE (this script)
-       For: Power users who want full control
-       Steps:
-           git clone https://github.com/bordenet/superpowers-plus.git
-           cd superpowers-plus
-           ./install.sh
-       Updates: Run ./install.sh --upgrade
-
-    2. CURL PIPE (one-liner for Augment users)
-       For: Quick Augment setup without cloning
-       Command:
-           curl -fsSL https://raw.githubusercontent.com/bordenet/superpowers-plus/main/install-augment-superpowers.sh | bash
-       Updates: Re-run the curl command
+INSTALLATION
+    git clone https://github.com/bordenet/superpowers-plus.git
+    cd superpowers-plus
+    ./install.sh
 
 VERSION INFO
     Current: Run ./install.sh --version
@@ -351,7 +323,6 @@ while [[ $# -gt 0 ]]; do
         --check) CHECK=true; shift ;;
         --force) FORCE=true; shift ;;
         --upgrade|--update) UPGRADE=true; shift ;;
-        --skip-augment) SKIP_AUGMENT=true; _SKIP_AUGMENT_FROM_ENV=false; shift ;;
         --categories)
             [[ $# -ge 2 ]] || { printf '%b\n' "${RED}Error: --categories requires a value${NC}" >&2; exit 1; }
             CATEGORIES="$2"; shift 2 ;;
@@ -368,17 +339,7 @@ done
 # Lib modules (deploy.sh, etc.) read these via the environment so we
 # don't have to thread them through every function signature.
 # VERBOSE is read by logging.sh (log_verbose). YES is read by deps.sh.
-export SKIP_AUGMENT VERBOSE YES
-
-# Visibility for env-var inheritance: if the caller's environment had
-# SKIP_AUGMENT=true and the user did NOT pass --skip-augment on the command line,
-# emit a one-liner so the silent skip is observable (CI matrices, leaked direnv,
-# etc.). Logging functions are already sourced.
-if [[ "${SKIP_AUGMENT:-false}" == "true" ]] && [[ "$_SKIP_AUGMENT_FROM_ENV" == "true" ]]; then
-    log_warn "SKIP_AUGMENT=true inherited from environment (no --skip-augment flag passed)"
-    log_warn "  Augment-specific install steps will be skipped. Unset SKIP_AUGMENT to opt back in."
-fi
-unset _SKIP_AUGMENT_FROM_ENV
+export VERBOSE YES
 
 # --- Resolve --categories (explicit flag > remembered selection > everything) ---
 # List valid category names once: any skills/*/ directory not starting with
@@ -461,14 +422,11 @@ validate_installation() {
 
     local errors=0
 
-    # Check Augment skills directory (~/.codex/skills) — skipped when --skip-augment
-    if [[ "${SKIP_AUGMENT:-false}" == "true" ]]; then
-        log_verbose "Augment skills directory: skipped (--skip-augment)"
-    elif [[ ! -d "$SKILLS_DIR" ]]; then
-        log_error "Augment skills directory not found: $SKILLS_DIR"
+    if [[ ! -d "$SKILLS_DIR" ]]; then
+        log_error "Codex skills directory not found: $SKILLS_DIR"
         errors=$((errors + 1))
     else
-        log_verbose "Augment skills directory: OK"
+        log_verbose "Codex skills directory: OK"
     fi
 
     # Check Claude Code skills directory (~/.claude/skills)
@@ -480,19 +438,17 @@ validate_installation() {
     fi
 
     # Count installed personal skills (check both SKILL.md and skill.md)
-    if [[ "${SKIP_AUGMENT:-false}" != "true" ]]; then
-        local skill_count=0
-        for skill_dir in "$SKILLS_DIR/"*/; do
-            if [[ -d "$skill_dir" ]] && { [[ -f "$skill_dir/SKILL.md" ]] || [[ -f "$skill_dir/skill.md" ]]; }; then
-                skill_count=$((skill_count + 1))
-            fi
-        done
-
-        if [[ $skill_count -eq 0 ]]; then
-            log_warn "No personal skills installed in $SKILLS_DIR"
-        else
-            log_verbose "Found $skill_count personal skill(s) in Augment location"
+    local skill_count=0
+    for skill_dir in "$SKILLS_DIR/"*/; do
+        if [[ -d "$skill_dir" ]] && { [[ -f "$skill_dir/SKILL.md" ]] || [[ -f "$skill_dir/skill.md" ]]; }; then
+            skill_count=$((skill_count + 1))
         fi
+    done
+
+    if [[ $skill_count -eq 0 ]]; then
+        log_warn "No personal skills installed in $SKILLS_DIR"
+    else
+        log_verbose "Found $skill_count personal skill(s) in Codex location"
     fi
 
     # Count Claude Code skills
@@ -523,17 +479,9 @@ print_summary() {
     echo "  Claude Code:       $CLAUDE_SKILLS_DIR"
     echo "                     (native Skill tool)"
     echo ""
-    if [[ "${SKIP_AUGMENT:-false}" == "true" ]]; then
-        echo "  Augment:           skipped (--skip-augment)"
-        echo ""
-    else
-        echo "  Augment Agent:     $SKILLS_DIR"
-        echo "                     (superpowers-augment.js)"
-        echo ""
-        echo "  Augment slash menu: $AUGMENT_MENU_DIR"
-        echo "                      (curated /sp-* commands)"
-        echo ""
-    fi
+    echo "  Codex:             $SKILLS_DIR"
+    echo "  Grok Build and Antigravity (selected skills): $AGENT_SKILLS_DIR"
+    echo ""
     echo "  Claude Desktop:    Code tab uses the Claude Code install above"
     if [[ "$CLAUDE_DESKTOP_ZIPS" == "built" ]]; then
         echo "                     Chat/Cowork: upload ZIPs from $CLAUDE_DESKTOP_ZIP_DIR"
@@ -544,10 +492,7 @@ print_summary() {
     fi
     echo ""
     echo "Personal skills:"
-    # Source of truth for "what this installer just deployed" is the manifest
-    # written by install_skills() — using $SKILLS_DIR directly mis-attributes
-    # obra/superpowers core skills under --skip-augment (CLAUDE_SKILLS_DIR also
-    # holds non-personal entries).
+    # Both skill directories can also contain third-party entries.
     local manifest="${HOME}/.codex/superpowers-plus/install-state/skills.manifest"
     if [[ -s "$manifest" ]]; then
         while IFS= read -r _name; do
@@ -580,9 +525,7 @@ print_summary() {
     fi
     echo "Verify with:"
     echo "  Claude Code:   /explain-code (or other skill slash commands)"
-    if [[ "${SKIP_AUGMENT:-false}" != "true" ]]; then
-        echo "  Augment Agent: node ~/.codex/superpowers-augment/superpowers-augment.js find-skills"
-    fi
+    echo "  Skill CLI:     node ~/.codex/superpowers-cli/superpowers-cli.js find-skills"
     echo ""
 }
 
@@ -684,7 +627,7 @@ install_claude_guardrails() {
 # load skills from the user's claude.ai account, not ~/.claude/skills/, and
 # claude.ai has no upload API, so the best the installer can do is keep the
 # ZIPs current and say which ones changed. Never fatal: a Desktop packaging
-# problem must not fail a Claude Code or Augment install.
+# problem must not fail a Claude Code or Codex install.
 package_claude_desktop_skills() {
     local packager="$SCRIPT_DIR/tools/package-for-claude.sh"
     [[ -f "$packager" ]] || return 0
@@ -751,10 +694,7 @@ check_prerequisites() {
     log_success "skills available: $skill_count"
 
     # Deployment targets
-    local _targets=("$CLAUDE_SKILLS_DIR")
-    if [[ "${SKIP_AUGMENT:-false}" != "true" ]]; then
-        _targets=("$SKILLS_DIR" "${_targets[@]}")
-    fi
+    local _targets=("$SKILLS_DIR" "$CLAUDE_SKILLS_DIR" "$AGENT_SKILLS_DIR")
     for target in "${_targets[@]}"; do
         if [[ -d "$target" ]]; then
             log_success "target: $target (exists)"
@@ -799,17 +739,12 @@ main() {
 
     # Handle --upgrade mode (explicit upgrade of existing installation)
     if [[ "$UPGRADE" == "true" ]]; then
-        # Reinstall personal skills, rules, templates after upgrade
+        # Reinstall personal skills, CLI, templates after upgrade
         install_skills
         create_dir "$HOME/.codex/superpowers-review/active"
         create_dir "$HOME/.codex/superpowers-review/archive"
         post_install_migrations
-        if [[ "${SKIP_AUGMENT:-false}" != "true" ]]; then
-            install_rules
-            install_adapter
-        else
-            log_info "Skipping Augment rules + adapter (--skip-augment)"
-        fi
+        install_skill_cli
         install_templates
         install_tools
         # ships runtime lib/*.js that tools/ require via ../lib/
@@ -837,31 +772,11 @@ main() {
     # Run migrations (clean stale overrides, detect orphaned TODO.md)
     post_install_migrations
 
-    # Install rules (Augment-only target — ~/.augment/rules/)
-    if [[ "${SKIP_AUGMENT:-false}" != "true" ]]; then
-        install_rules
-    else
-        log_info "Skipping Augment rules install (--skip-augment)"
-    fi
-
-    # NOT Augment-specific — runs in both modes (templates ship for all targets)
     install_templates
-
-    # NOT Augment-specific — runs in both modes (todo-preflight, todo-lock, etc.)
     install_tools
-
-    # NOT Augment-specific — ships runtime lib/*.js that tools/ require via ../lib/
     install_libs
-
-    # NOT Augment-specific — runs in both modes (sp-update symlink for shell PATH)
     install_cli_commands
-
-    # Install adapter (Augment-only — ~/.codex/superpowers-augment/)
-    if [[ "${SKIP_AUGMENT:-false}" != "true" ]]; then
-        install_adapter
-    else
-        log_info "Skipping Augment adapter install (--skip-augment)"
-    fi
+    install_skill_cli
 
     # Sync managed checkout (~/.codex/superpowers-plus) if it exists
     sync_managed_checkout

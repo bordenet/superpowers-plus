@@ -1,7 +1,7 @@
 ---
 name: durable-correction
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 triggers:
   - "this keeps happening"
   - "why does this keep happening"

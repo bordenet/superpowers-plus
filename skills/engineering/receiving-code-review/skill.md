@@ -2,7 +2,7 @@
 name: receiving-code-review
 disable-model-invocation: true
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 # Override rationale: Adds Systemic Verification gate (search for OTHER instances
 # of same pattern beyond reviewer's checklist), adds triggers array for auto-fire,
 # and refines implementation order with systemic check step. obra's version lacks

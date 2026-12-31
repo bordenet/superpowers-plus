@@ -48,7 +48,7 @@ composition:
 # Example: Pattern detection from failure log
 echo "=== Recurring Patterns ==="
 echo "| Pattern        | Count | Affected Skill | Action          |"
-echo "| File not found | 3     | save-file      | Add path verify |"
+echo "| File not found | 3     | Write      | Add path verify |"
 echo "| Wrong branch   | 2     | pre-commit     | Add branch gate |"
 echo "Actions: 2 skill updates queued"
 ```

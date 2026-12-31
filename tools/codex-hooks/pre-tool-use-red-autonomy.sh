@@ -57,6 +57,18 @@ def ordinary_push(event):
     # Single-quoted literal diagnostics have no executable command operands.
     if re.fullmatch(r"(?:printf|echo)(?:[ \t]+'[^']*')+", tool["command"]):
         return "literal-diagnostic"
+    # A literal search or one quoted fixture body is data. Require the
+    # first delimiter to end the entire command. Never evaluate the text.
+    command = tool["command"]
+    if re.fullmatch(r"""(?:rg|grep) -n (?:'[^'\n]+'|"[A-Za-z0-9 _./:-]+") [a-zA-Z0-9_./-]+""", command):
+        return "literal-diagnostic"
+    header, _, body = command.partition("\n")
+    fixture = re.fullmatch(r"cat > (?:test|tests)/[A-Za-z0-9_/-]+\.(?:py|js|bats|sh) <<'([A-Za-z_][A-Za-z_0-9]*)'", header)
+    if fixture:
+        lines = (body[:-1] if body.endswith("\n") else body).split("\n")
+        marker = fixture.group(1)
+        if lines[-1] == marker and marker not in lines[:-1]:
+            return "literal-diagnostic"
     match = re.fullmatch(
         r"(?:PRE_PUSH_TEST_TIMEOUT=[1-9][0-9]*[ \t]+)?git[ \t]+push[ \t]+"
         r"(?:(?:-u|--set-upstream)[ \t]+)?origin[ \t]+"

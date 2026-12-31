@@ -2,7 +2,7 @@
 name: wiki-prune-audit
 disable-model-invocation: true
 source: superpowers-plus
-augment_menu: false
+agent_skill: false
 triggers: ["/sp-wiki-prune-audit", "prune the wiki", "audit wiki for pruning", "audit the wiki for dead weight", "find the worst wiki pages", "worst wiki pages", "find dead wiki pages", "wiki decay scan", "rank wiki pages by quality", "wiki:prune-audit", "which wiki pages should we delete"]
 anti_triggers: ["refactor wiki", "restructure wiki", "wiki overhaul", "reorganize wiki pages", "edit single wiki page", "write wiki page", "update wiki content", "verify wiki page", "fact-check wiki", "publish to wiki", "bulk wiki update", "create wiki page"]
 description: "Read-mostly triage scanner: point it at one or more wiki subtree roots and it ranks the least-useful pages (duplication, obsolescence, low signal-to-noise, orphans, structural defects, link-rot), PHR-verifies the worst, publishes a severity-ranked worklist, and applies only safe mechanical fixes. Never deletes/merges/archives."

@@ -2,7 +2,7 @@
 name: scope-tripwire
 disable-model-invocation: true
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 auto_invoke: true
 triggers:
   - "scope tripwire"

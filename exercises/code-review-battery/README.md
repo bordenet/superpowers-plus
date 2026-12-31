@@ -60,7 +60,7 @@ A **false negative** is an Expected Finding not matched by any battery output.
 ### Manual (agent-driven)
 
 1. Read the exercise file
-2. Feed the diff to the battery (use `sub-agent-code-reviewer` per skill.md)
+2. Feed the diff to the battery (use the host reviewer per skill.md)
 3. Collect battery output
 4. Score against Expected Findings using the matching rules above
 5. Record results in the scoring table below

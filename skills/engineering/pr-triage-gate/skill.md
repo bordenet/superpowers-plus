@@ -2,7 +2,7 @@
 name: pr-triage-gate
 disable-model-invocation: true
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 auto_invoke: false
 description: "Semantic redundancy gate -- before debugging CI or fixing any pull request, verify the PR's stated goals are not already on the target branch. Close obsolete PRs immediately rather than waste tokens on CI triage."
 summary: "MANDATORY before any CI debug work on an existing PR. Diff stated goals vs target branch first."

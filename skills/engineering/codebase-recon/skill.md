@@ -2,7 +2,7 @@
 name: codebase-recon
 disable-model-invocation: true
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 triggers: ["/sp-codebase-recon", "investigate this feature area", "how does this work across repos", "find all the places that", "do an RCA", "RCA investigation", "RCA on", "wide-band investigation", "codebase reconnaissance", "what's the blast radius", "find all ungated paths", "audit this area"]
 description: Use when investigating a feature area, doing an RCA, or auditing code across multiple repos and perspectives. Runs structured searches through 8 lenses (security, auth, data flow, error handling, config/secrets, test coverage, API surface, cross-repo consistency) and produces a findings table with evidence.
 summary: "Use when: investigating across repos/perspectives — RCA, security audit, feature area exploration."

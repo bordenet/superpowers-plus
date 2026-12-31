@@ -22,7 +22,7 @@ Preserve the historical evidence, compatibility oracles and unfinished P2b
 worktree. Use a bounded comparison on the host relevant to the problem.
 Freeze the cases and observation method, and obtain approval for the exact
 calls and spend before running paid requests. Broader Light acceptance would
-still require separate evidence on Codex and Claude. Augment remains optional.
+still require separate evidence on Codex and Claude.
 
 ## Historical material and tracking
 

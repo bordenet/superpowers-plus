@@ -5,11 +5,8 @@
 
 _doctor_integration_checks() {
 # --- Check 26: Stale Workflow State ---
-# IMPORTANT: This must run BEFORE check 23 (reviewer-dispatch) because check 23
-# loads the adapter which triggers readState() auto-expiry on stale states.
 # Detects abandoned workflow states older than 24 hours.
 # Auto-fix: archives stale state to ~/.codex/.workflow-state-archive/
-_doctor_workflow_state() {
   local state_file="$HOME/.codex/.workflow-state.json"
   [[ -f "$state_file" ]] || return 0
 
@@ -71,59 +68,4 @@ _doctor_workflow_state() {
       fi
     fi
   fi
-}
-_doctor_workflow_state
-
-# --- Check 23: Reviewer-Dispatch Rendering Verification ---
-# Verifies that installed skill rendering correctly translates code-reviewer
-# dispatch patterns to the expected sub-agent-code-reviewer output.
-# Detects stale renderings that would cause incorrect reviewer dispatch.
-ADAPTER="$REPO_ROOT/superpowers-augment.js"
-if [[ -f "$ADAPTER" ]] && command -v node &>/dev/null; then
-  _doctor_reviewer_dispatch() {
-    local output stale_patterns stale_found=0
-    # Render the requesting-code-review skill through the adapter
-    output=$(node "$ADAPTER" use-skill requesting-code-review 2>/dev/null || true)
-    if [[ -z "$output" ]]; then
-      echo "🟡 WARNING: reviewer-dispatch — could not render requesting-code-review skill"
-      ((WARNINGS++))
-      return
-    fi
-    # Check for expected output
-    if [[ "$output" != *"sub-agent-code-reviewer"* ]]; then
-      echo "🟡 WARNING: reviewer-dispatch — output missing 'sub-agent-code-reviewer'"
-      ((WARNINGS++))
-    fi
-    # Detect stale/untranslated patterns
-    stale_patterns=(
-      "code-reviewer subagent"
-      "code reviewer subagent"
-      "Dispatch final code-reviewer"
-      "Task tool with superpowers:code-reviewer type"
-    )
-    for pattern in "${stale_patterns[@]}"; do
-      if [[ "$output" == *"$pattern"* ]]; then
-        echo "🟡 WARNING: reviewer-dispatch — stale pattern found: '$pattern'"
-        ((stale_found++))
-      fi
-    done
-    if [[ "$stale_found" -gt 0 ]]; then
-      ((WARNINGS += stale_found))
-    fi
-    # Also check subagent-driven-development skill
-    local sdd_output sdd_lower
-    sdd_output=$(node "$ADAPTER" use-skill subagent-driven-development 2>/dev/null || true)
-    if [[ -n "$sdd_output" ]]; then
-      sdd_lower=$(echo "$sdd_output" | tr '[:upper:]' '[:lower:]')
-      # Detect any variant of "dispatch final code[-]reviewer" that wasn't translated
-      if echo "$sdd_lower" | grep -q "dispatch final code.reviewer" && \
-         ! echo "$sdd_lower" | grep -q "dispatch final sub-agent-code-reviewer"; then
-        echo "🟡 WARNING: reviewer-dispatch — stale final-reviewer pattern in subagent-driven-development"
-        ((WARNINGS++))
-      fi
-    fi
-  }
-  _doctor_reviewer_dispatch
-fi
-
 }

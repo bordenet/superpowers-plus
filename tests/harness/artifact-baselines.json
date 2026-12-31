@@ -86,15 +86,6 @@
       "sha256": "1be00341082e25c4e251ca6713e767f7131a2823b0052caf9c9b006ec512f6cb"
     },
     {
-      "id": "augment-core-rule",
-      "kind": "file",
-      "path": "~/.augment/rules/core.always.md",
-      "size_bytes": 4887,
-      "tolerance": 0.05,
-      "host_only": true,
-      "sha256": "39d6dd67e1ed290bebd0b96df32c667436ffb452cead974d9d0945c1170315ea"
-    },
-    {
       "id": "resident-host-listing-bytes",
       "kind": "metric",
       "command": "python3 tools/resident-cost-report.py --host --json",
@@ -135,7 +126,7 @@
       "reason": "MCP servers do not expose --list-tools --json. Prerequisite: add that flag to each server's stdio entry point."
     },
     {
-      "id": "augment-bootstrap-payload",
+      "id": "cli-bootstrap-payload",
       "reason": "The installed bootstrap command writes host session and skill-index state. Prerequisite: expose a side-effect-free --print-only command before measuring its output."
     }
   ],

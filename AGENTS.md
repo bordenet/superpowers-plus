@@ -68,12 +68,12 @@ Two parallel, mutually exclusive skill ecosystems exist. At the **START of every
 
 - **superpowers-plus**: Run the js bootstrap:
   ```bash
-  node ~/.codex/superpowers-augment/superpowers-augment.js bootstrap
+  node ~/.codex/superpowers-cli/superpowers-cli.js bootstrap
   ```
 
 This loads available skills into the environment. To load a specific skill manually (plus only):
 ```bash
-node ~/.codex/superpowers-augment/superpowers-augment.js use-skill SKILL_NAME
+node ~/.codex/superpowers-cli/superpowers-cli.js use-skill SKILL_NAME
 ```
 ---
 
@@ -149,11 +149,3 @@ Claude Code lifecycle hooks (red-autonomy, skill router, context ferry, git iden
 |----------|---------|---------|
 | `SUPERPOWERS_CLAUDE_GUARDRAILS` | `1` | Kill switch — installs the guardrail hooks; set `0` to opt out |
 | `CLAUDE_HOOKS_BYPASS` | `0` | Per-hook bypass for ops escape hatch (PR-1+) |
-| `AUGMENT_PARITY_OFF` | `0` | Parity-mode toggle for cross-tool validation (PR-2+) |
-
-**Baseline capture** (non-regression check):
-```bash
-bash scripts/capture-augment-baseline.sh           # overwrite baseline
-bash scripts/capture-augment-baseline.sh --check   # detect drift since baseline
-```
-Baseline file: `tests/fixtures/augment-baseline-pre-claude-guardrails.json`

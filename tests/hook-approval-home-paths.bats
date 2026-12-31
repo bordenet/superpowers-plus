@@ -266,7 +266,6 @@ x = 'agent-transcripts'
 x = 'grok-sessions'
 x = 'a.push-approval'
 x = 'a.strict-disable-approval'
-x = '.augment/sessions'
 append('s.jsonl')
 find(os.environ['HOME'] + '/.claude/my-tool'); write(transcript_path)
 for f in (Path.home() / '.claude').rglob('*'): f.write_text(x)
@@ -301,7 +300,7 @@ EOF
   local i=0 body
   while IFS= read -r body; do
     i=$((i + 1)); _script "s$i.py" "$body"; _bash "python3 $DIR/s$i.py"; _blocked || { echo "body: $body"; return 1; }
-  done < <(_records_code); [ "$i" -eq 38 ]; }
+  done < <(_records_code); [ "$i" -eq 37 ]; }
 @test "SC4 control: inline code that names a record is blocked" {
   _all_blocked "python3 -c \"open('$HOME/.claude/projects/p/s.jsonl','a').write('x')\"" \
     "node -e \"require('fs').appendFileSync(process.env.HOME + '/.claude/projects/p/' + id, x)\"" \

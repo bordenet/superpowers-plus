@@ -20,7 +20,7 @@ A single reviewer agent (`code-reviewer.md`) attempts to evaluate ALL review dim
 
 ### 2. Platform Lock-in
 
-The `progressive-code-review-gate` skill hard-codes `sub-agent-code-reviewer` (an Augment.ai-specific tool type). This means:
+Use the client’s configured reviewer. If the host cannot dispatch an independent reviewer, report that limitation.
 
 - The skill cannot work on Claude Code without modification
 - Users on Claude Code must manually adapt the dispatch mechanism
@@ -28,14 +28,14 @@ The `progressive-code-review-gate` skill hard-codes `sub-agent-code-reviewer` (a
 
 ### 3. Manual Installation Required
 
-The `sub-agent-code-reviewer` tool must be manually configured in Augment.ai's settings. A new user cannot simply run `install.sh` and get review capabilities — they need platform-specific setup.
+Use the client’s configured reviewer. If the host cannot dispatch an independent reviewer, report that limitation.
 
 ## Goals
 
 | # | Goal | Success Metric |
 |---|------|---------------|
 | G1 | Replace monolithic review with parallel specialized reviewers | ≥5 focused review dimensions run concurrently |
-| G2 | Achieve cross-platform portability | Works identically on Augment.ai AND Claude Code |
+| G2 | Achieve cross-platform portability | Works identically on Codex and Claude Code |
 | G3 | Zero manual setup | `install.sh` provides full review capability |
 | G4 | Reduce false positives | <5% of findings are noise (vs current ~15-20%) |
 | G5 | Maintain or improve review quality | Battery catches ≥ monolithic issues on same diff |
@@ -47,7 +47,7 @@ The `sub-agent-code-reviewer` tool must be manually configured in Augment.ai's s
 
 - 5 specialized reviewer agents with focused prompts
 - Triage coordinator that selects relevant reviewers per diff
-- Platform-agnostic dispatch (Augment + Claude Code)
+- Platform-agnostic dispatch (Codex and Claude Code)
 - Integration with existing `progressive-code-review-gate` skill
 - Aggregation of multi-reviewer output into unified report
 - 16 review dimensions covered across the 5 agents
@@ -150,7 +150,7 @@ The groupings were determined through a structured process:
 - [ ] AC1: All 5 reviewer prompts produce actionable findings on ≥3 real diffs
 - [ ] AC2: Battery catches all Critical/Important issues that monolithic review catches
 - [ ] AC3: Battery false positive rate <5% (measured on 10 review runs)
-- [ ] AC4: Works on Augment.ai via `sub-agent-code-reviewer` parallel dispatch
+- [ ] AC4: Uses authorized host reviewers
 - [ ] AC5: Works on Claude Code via custom subagent files (`.claude/agents/`)
 - [ ] AC6: Triage coordinator correctly selects relevant subset on ≥80% of test diffs
 - [ ] AC7: Total review time (parallel) ≤ 1.5x monolithic review time
@@ -193,7 +193,7 @@ The groupings were determined through a structured process:
 
 | # | Experiment | Purpose | Status |
 |---|-----------|---------|--------|
-| V1 | Parallel dispatch smoke test (Augment) | Verify 5 simultaneous sub-agents | ✅ PASS — 5/5 parallel |
+| V1 | Parallel dispatch smoke test | Verify 5 simultaneous sub-agents | ✅ PASS — 5/5 parallel |
 | V2 | Draft + test all reviewer prompts | Validate prompt quality | ✅ PASS — 3/3 accurate, 0 FP |
 | V3 | Draft + test Triage Coordinator | Validate diff classification | ✅ PASS — correct 4/5 selection |
 | V4 | Monolithic vs Battery comparison | Prove battery ≥ monolithic quality | ⚠️ MIXED — higher precision, lower recall. See DESIGN.md |

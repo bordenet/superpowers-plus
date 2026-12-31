@@ -53,7 +53,7 @@ DEFAULT_CLAIM_TTL = 30  # minutes
 PRIORITY_MARKERS = {"P1": RE_P1, "P2": RE_P2, "P3": RE_P3}
 
 # File protection mode — read-only for owner, group, others.
-# This prevents save-file, str-replace-editor, and shell redirects from
+# This prevents direct edits and shell redirects from
 # overwriting TODO.md without going through todo-engine.py.
 FILE_MODE_PROTECTED = 0o444   # r--r--r--
 
@@ -404,7 +404,7 @@ def _normalize_whitespace(content: str) -> str:
 # ---------------------------------------------------------------------------
 # Structural Validation — last-resort safety gate
 # ---------------------------------------------------------------------------
-# Incident 2026-03-23: an agent used save-file to overwrite TODO.md with a raw
+# Incident 2026-03-23: an agent directly overwrote TODO.md with a raw
 # task list, destroying dozens of unstarted tasks permanently.  This gate
 # refuses to write content that does not match the canonical TODO.md structure.
 
@@ -449,7 +449,7 @@ def validate_structure(content: str) -> None:
     scaffold directly via heredoc, intentionally bypassing this gate — the system
     is authoring the template, not an agent overwriting existing content.
     OS-level immutability (chflags uchg / chattr +i) guards against direct writes
-    by agent tools (save-file, str-replace-editor, shell redirects) that never reach
+    by agent tools (direct edits, shell redirects) that never reach
     this function. See the 7-layer enforcement table in core.always.md.
     """
     lines = content.split("\n")
@@ -696,7 +696,7 @@ def _set_immutable(path: str) -> None:
     Linux: chattr +i → same effect (may require elevated privileges)
     Other: no-op (rely on chmod 444 alone)
 
-    Agents' save-file and str-replace-editor CANNOT clear these flags.
+    Direct file edits cannot clear these flags.
     Only todo-engine.py knows how to temporarily lift immutability.
     """
     try:

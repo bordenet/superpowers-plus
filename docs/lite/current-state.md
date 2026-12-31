@@ -21,8 +21,7 @@ against released source; no duplicate install was performed during reconciliatio
 These improvements reuse validation/review evidence and reduce repeated work.
 They do not implement Light or prove smaller native startup listings. The old
 staged strategy draft has a hardened released successor; it is preserved as WIP.
-If Light evaluation reopens, Codex and Claude remain required and Augment
-remains optional. The existing acceptance criteria still apply.
+If Light evaluation reopens, Codex and Claude remain required and other clients need separate measurements. The existing acceptance criteria still apply.
 
 ## Progress
 

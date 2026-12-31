@@ -187,7 +187,7 @@ For formal acceptance criteria documents with adversarial review, use [docforge-
 ```bash
 # Create a well-structured issue in your configured tracker
 # Required: title, description with acceptance criteria, team assignment
-node ~/.codex/superpowers-augment/superpowers-augment.js use-skill issue-authoring
+node ~/.codex/superpowers-cli/superpowers-cli.js use-skill issue-authoring
 ```
 
 ## Failure Modes

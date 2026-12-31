@@ -11,9 +11,6 @@
 #       once the migration period has elapsed.
 #       TODO(remove-after=v2.8.0): remove this entire module when the migration
 #       period elapses and all users have been on v2.5.0+ long enough.
-# NOTE: install-augment-superpowers.sh contains an inline copy of
-#       _migrate_remove_obra_clone() (search "Remove legacy obra"). Any behavioral
-#       change to the function below must be mirrored there manually.
 # -----------------------------------------------------------------------------
 
 # Guard: this module must be sourced by install.sh, not run directly.
@@ -55,7 +52,7 @@ post_install_migrations() {
 # Problem: Agents hardcode ~/.codex/TODO.md as the TODO path instead of using
 # todo-crud.sh to resolve it. When the real TODO lives at a custom path (set via
 # TODO_FILE_PATH in ~/.codex/.env or ~/.codex/.todo-registry), agents create a
-# stray file at ~/.codex/TODO.md with raw writes (cat >, save-file, echo >),
+# stray file at ~/.codex/TODO.md with raw writes (cat >, echo >),
 # bypassing locking, backup, and structural validation.
 #
 # Fix: When the resolved TODO path is something OTHER than ~/.codex/TODO.md,
@@ -97,8 +94,19 @@ deploy_todo_honeypot() {
         return 0
     fi
 
-    # If ~/.codex/TODO.md already exists, check what it is
-    if [[ -f "$honeypot_path" ]]; then
+    # Refresh only the exact old generated template. A marker alone is
+    # insufficient evidence of ownership when replacing a protected file.
+    local refresh=false
+    if [[ -L "$honeypot_path" ]]; then
+        log_warn "Leaving symlink at $honeypot_path untouched"
+        return 0
+    elif [[ -f "$honeypot_path" ]] && python3 -I -c '
+import hashlib, pathlib, sys
+digest = hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest()
+sys.exit(digest != "2161313083fd7e15c041004c700c2c9ec055a0216239e239366baef3bee50d38")
+' "$honeypot_path"; then
+        refresh=true
+    elif [[ -f "$honeypot_path" ]]; then
         # Already our honeypot? Done.
         if grep -q "$marker" "$honeypot_path" 2>/dev/null; then
             log_verbose "TODO honeypot already deployed at $honeypot_path"
@@ -114,7 +122,7 @@ deploy_todo_honeypot() {
         return 0
     fi
 
-    # Deploy honeypot — file does not exist yet
+    # Deploy a new honeypot or replace the legacy template.
     log_info "Deploying TODO honeypot at $honeypot_path (real TODO: $resolved_path)"
 
     # Write to a temp file, set perms, then move atomically
@@ -139,16 +147,30 @@ deploy_todo_honeypot() {
 #   COMPLETE: ~/.codex/superpowers-plus/tools/todo-crud.sh complete --id YYYYMMDD-NN
 #   PATH:     ~/.codex/superpowers-plus/tools/todo-crud.sh path
 #
-# NEVER use cat >, echo >, save-file, or str-replace-editor on ANY TODO.md.
+# NEVER use cat >, echo >, or direct file edits on ANY TODO.md.
 # NEVER guess the TODO path — ALWAYS use todo-crud.sh path.
 #
 # Load the skill first:
-#   node ~/.codex/superpowers-augment/superpowers-augment.js use-skill todo-management
+#   node ~/.codex/superpowers-cli/superpowers-cli.js use-skill todo-management
 HONEYPOT_CONTENT
 
     # Set permissions on temp file before moving
     chmod 444 "$tmp_honeypot"
+    if [[ "$refresh" == true ]]; then
+        if [[ "$OSTYPE" == "darwin"* ]]; then
+            chflags nouchg "$honeypot_path" 2>/dev/null || true
+        else
+            chattr -i "$honeypot_path" 2>/dev/null || true
+        fi
+    fi
     mv -f "$tmp_honeypot" "$honeypot_path" || {
+        if [[ "$refresh" == true ]]; then
+            if [[ "$OSTYPE" == "darwin"* ]]; then
+                chflags uchg "$honeypot_path" 2>/dev/null || true
+            else
+                chattr +i "$honeypot_path" 2>/dev/null || true
+            fi
+        fi
         log_warn "Failed to move honeypot into place"
         rm -f "$tmp_honeypot"
         return 0

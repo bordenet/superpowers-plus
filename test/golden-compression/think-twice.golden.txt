@@ -87,7 +87,7 @@ All three files exist in the skill directory. Use the Read tool to load each one
 
 ```bash
 # Example: invoke think-twice when stuck
-node ~/.codex/superpowers-augment/superpowers-augment.js use-skill think-twice
+node ~/.codex/superpowers-cli/superpowers-cli.js use-skill think-twice
 ```
 ## Acceptance Criteria
 These scenarios define correct behavior for this skill:

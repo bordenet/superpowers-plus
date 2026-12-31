@@ -13,7 +13,7 @@
 # approval. A typed approval is reusable within the session (the phrase
 # persists in the transcript), bound to the first pushed target. There is no
 # file-based approval any more (shipit issue 567): the session-env push and
-# strict-disable token files and the Augment day file are not read, because
+# strict-disable token files are not read, because
 # any process running as the user can create a file. Only the human's own
 # typed approval in this session counts.
 # Transcript scan checks the last 10 messages the HUMAN typed (most recent
@@ -30,8 +30,8 @@
 # {"type":"attachment","attachment":{"type":"queued_command",...}} -- the last
 # covers approval phrases typed while Claude is still working, which the other
 # shapes never see. When transcript_path is absent, the session jsonl is
-# searched under ~/.claude/projects/, then ~/.grok, then ~/.cursor/projects/,
-# then ~/.augment/sessions. A runtime ~/.grok transcript is preferred over the
+# searched under ~/.claude/projects/, then ~/.grok, then ~/.cursor/projects/.
+# A runtime ~/.grok transcript is preferred over the
 # prompt-only file recorded under ~/.cursor/projects/grok-sessions.
 # TARGET-BINDING (R6): for git push / git branch -D commands, a transcript-
 # sourced approval additionally requires that this session's most recent,
@@ -270,17 +270,6 @@ fi
 # Sanitize SESSION_ID immediately at intake — it is used in a file path below.
 # Characters outside [a-zA-Z0-9_-] are stripped; result capped at 128 chars.
 SESSION_ID="$(jq -r '.session_id // empty' <<<"$INPUT" | tr -cd 'a-zA-Z0-9_-' | cut -c1-128)"
-# Augment Code cross-agent fallback: Augment CLI does not emit `session_id`
-# in PreToolUse; it emits `conversation_id` at the same JSON location. If
-# both are absent this stays empty and the fail-CLOSED branch below blocks
-# the push -- which is the correct outcome. (Portable fallback: sanitizer
-# identical to the Claude Code path so file names stay safe.)
-if [[ -z "$SESSION_ID" ]]; then
-  SESSION_ID="$(jq -r '.conversation_id // empty' <<<"$INPUT" | tr -cd 'a-zA-Z0-9_-' | cut -c1-128)"
-  if [[ -n "$SESSION_ID" ]]; then
-    log 0 "session-id-from-augment-conversation-id"
-  fi
-fi
 # Fallback: transcript_path removed from Claude Code hook payload in newer versions.
 # If absent, locate the transcript by session_id under ~/.claude/projects/ (Claude Code)
 # or ~/.cursor/projects/ (Cursor Agent — often .../agent-transcripts/<id>/<id>.jsonl),
@@ -305,10 +294,6 @@ if [[ -z "$TRANSCRIPT" && -n "$SESSION_ID" ]]; then
   fi
   if [[ -z "$TRANSCRIPT" ]]; then
     TRANSCRIPT="$(find "$HOME/.cursor/projects/" -maxdepth 5 -name "${SESSION_ID}.jsonl" 2>/dev/null | head -1)" || true
-  fi
-  # Augment Agent stores transcripts as ~/.augment/sessions/<session_id>.json (JSON, not JSONL).
-  if [[ -z "$TRANSCRIPT" ]]; then
-    TRANSCRIPT="$(find "$HOME/.augment/sessions/" -maxdepth 1 -name "${SESSION_ID}.json" 2>/dev/null | head -1)" || true
   fi
 fi
 
@@ -350,7 +335,7 @@ PYEOF
 # toolUseResult.answers (never from the rendered text, whose question side
 # Claude writes and could shape to look like an answer). A transcript with no
 # origin anywhere predates the field or comes from another client (Cursor,
-# legacy JSONL, Augment); there the older shape rules apply. Anything unread
+# legacy JSONL); there the older shape rules apply. Anything unread
 # simply cannot approve, so unknown shapes fail closed.
 #
 # Grok stores machine status pings as role:user with no origin, inside
@@ -555,26 +540,6 @@ def _ask_answer_only(content, ask_ids, obj):
             return _structured_answers(obj)
     return ""
 
-def _augment_messages(path):
-    # Augment Agent sessions are one JSON document with chatHistory turns.
-    try:
-        with open(path, encoding="utf-8", errors="replace") as f:
-            if f.read(1) != "{":
-                return None
-            f.seek(0)
-            doc = json.load(f)
-    except Exception:
-        return None
-    if not isinstance(doc, dict) or "chatHistory" not in doc:
-        return None
-    msgs = []
-    for turn in doc.get("chatHistory", []):
-        if isinstance(turn, dict) and turn.get("type") == "human":
-            t = _text(turn.get("content", ""), set(), {})
-            if t.strip():
-                msgs.append(t)
-    return msgs
-
 def _records(path):
     out = []
     with open(path, encoding="utf-8", errors="replace") as f:
@@ -592,10 +557,7 @@ def _records(path):
 
 def human_messages(path, marks=None):
     """Texts the human typed, oldest first. marks, when given, receives each
-    text's position in _records(path); it stays empty for an Augment session."""
-    aug = _augment_messages(path)
-    if aug is not None:
-        return aug
+    text's position in _records(path)."""
     records = _records(path)
     modern = any("origin" in o for o in records
                  if o.get("type") == "user" or o.get("role") == "user")
@@ -964,7 +926,7 @@ try:
 except OSError:
     T_STAT = None
 
-_TRUSTED_DIRS = [".claude/session-env", ".claude/consumed", ".grok", ".augment/sessions"]
+_TRUSTED_DIRS = [".claude/session-env", ".claude/consumed", ".grok"]
 _TRUSTED_ANY = ["grok-sessions", "agent-transcripts", "push-approval", "strict-disable-approval"]
 
 def resolve(p, cwd):
@@ -1147,7 +1109,7 @@ WRAPPERS = {"env", "sudo", "command", "exec", "nice", "nohup", "time", "timeout"
 
 def via_eval(words, ci):
     return any(os.path.basename(w) == "eval" for w in words[:ci])
-TRUST_HINT = re.compile(r"\.claude|\.grok|grok-sessions|agent-transcripts|\.augment|record-transcript|push-approval",
+TRUST_HINT = re.compile(r"\.claude|\.grok|grok-sessions|agent-transcripts|record-transcript|push-approval",
                         re.I)
 # ~/.claude also holds settings and tools, which are not the human's record.
 # Interpreter code may name it only as the parent of one named child that is
@@ -1155,7 +1117,7 @@ TRUST_HINT = re.compile(r"\.claude|\.grok|grok-sessions|agent-transcripts|\.augm
 # A bare ~/.claude could be walked, copied over or deleted, records included,
 # so it is blocked, except to create the folder or to cd into it and remove
 # one named child.
-_RECORD_NAME = re.compile(r"\.grok|grok-sessions|agent-transcripts|\.augment|record-transcript"
+_RECORD_NAME = re.compile(r"\.grok|grok-sessions|agent-transcripts|record-transcript"
                           r"|push-approval|strict-disable-approval", re.I)
 _CLAUDE_RECORD = re.compile(r"projects|session-env|consumed|transcript", re.I)
 _CLAUDE_DIR = re.compile(r"\.claude(?![\w-]|\.json\b)", re.I)
@@ -1524,7 +1486,7 @@ _analyze() {  # mode text -> line 1 block reason, line 2 "push", line 3 "done"
   TRANSCRIPT="$TRANSCRIPT" python3 -I -S -c "$TRUST_ANALYZER_PY" "$1" "$2" "${_cwd:-$PWD}" 2>/dev/null
 }
 TOOL_NAME="$(jq -r '.tool_name // empty' <<<"$INPUT")"
-_TRUST_PATH_RE='(\.claude/(session-env|consumed)(/|[[:space:]]|$)|\.claude/projects/[^[:space:]]*\.jsonl|(^|[^A-Za-z0-9_])\.grok(/|[[:space:]]|$)|grok-sessions|agent-transcripts|\.augment/sessions|push-approval|strict-disable-approval)'
+_TRUST_PATH_RE='(\.claude/(session-env|consumed)(/|[[:space:]]|$)|\.claude/projects/[^[:space:]]*\.jsonl|(^|[^A-Za-z0-9_])\.grok(/|[[:space:]]|$)|grok-sessions|agent-transcripts|push-approval|strict-disable-approval)'
 _TRUST_WRITE_PROG_RE='(^|[^A-Za-z0-9_.-])(tee|cp|mv|ln|install|dd|truncate|chmod|chown|rsync|mkdir|touch|rm|unlink|shred|python|python3|node|ruby|perl|sed|awk|tar|unzip|ditto|osascript)([[:space:]]|$)'
 _trust_block() {
   {
@@ -1651,8 +1613,8 @@ fi
 RELAY_ADVICE="  Approvals do not count right now: an earlier message reads as relayed text.
   The human runs the command directly, or approves it in a fresh session."
 
-# Fail CLOSED when session_id (and Augment conversation_id fallback) are both
-# absent. The previous fail-open silently disabled the approval gate whenever
+# Fail CLOSED when session_id is absent.
+# The previous fail-open silently disabled the approval gate whenever
 # an agent stripped the session_id -- exactly the bypass this hook is supposed
 # to prevent. If no scoping key can be established, block the RED action and
 # make the operator produce one (or set CLAUDE_HOOKS_BYPASS=1 explicitly with
@@ -1661,8 +1623,8 @@ RELAY_ADVICE="  Approvals do not count right now: an earlier message reads as re
 if [[ -z "$SESSION_ID" ]]; then
   log 2 "no-session-id-fail-closed" fired
   cat >&2 <<'MSG'
-BLOCKED: no session_id (Claude Code) or conversation_id (Augment Code) in
-hook input, so this RED action has no scoping key to bind approval to.
+BLOCKED: no session_id in hook input. This RED action has no session to
+which the approval can be bound.
 This is a defensive fail-CLOSED path: an unscoped approval would either
 apply globally (dangerous) or be consumed forever (breaks all future
 pushes). Either invoke the tool through a session-emitting agent, or set
@@ -2356,9 +2318,6 @@ EOF2
 }
 
 TOKEN_CATEGORY_RAW="$(extract_approval_token)"
-
-# The Augment day-scoped approval file is no longer read (shipit issue 567):
-# an agent could create it, as the earlier comment here already noted.
 
 # Constrain to known literals only. ":tr" marks a transcript-sourced
 # approval, the only source left; anything else fails closed.

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # -----------------------------------------------------------------------------
 # lib/install/deploy.sh
-# PURPOSE: Skill, adapter, rule, and template deployment to platform-specific
+# PURPOSE: Skill, CLI, and template deployment to platform-specific
 #          directories (~/.codex/skills/, ~/.claude/skills/, ~/.agents/skills/).
 # SOURCED BY: install.sh — do not run directly.
-# GLOBALS READ: SCRIPT_DIR, SKILLS_DIR, CLAUDE_SKILLS_DIR, AUGMENT_MENU_DIR,
+# GLOBALS READ: SCRIPT_DIR, SKILLS_DIR, CLAUDE_SKILLS_DIR, AGENT_SKILLS_DIR,
 #               CODEX_DIR, VERBOSE
 # NOTE: As of v2.6.0 the superpowers) case in _resolve_upstream_dir() emits a
 #       deprecation warning instead of resolving a path. No bundled skills use
@@ -165,21 +165,22 @@ install_skill() {
         fi
     fi
 
+    local installed_any=false target_dir
     for target_dir in "$SKILLS_DIR" "$CLAUDE_SKILLS_DIR"; do
-        # Skip the Augment target (~/.codex/skills/) when --skip-augment is set.
-        # Claude Code (~/.claude/skills/) still receives the skill.
-        if [[ "${SKIP_AUGMENT:-false}" == "true" ]] && [[ "$target_dir" == "$SKILLS_DIR" ]]; then
-            continue
-        fi
         mkdir -p "$target_dir"
         local dest="$target_dir/$dest_name"
 
-        # Always start with a clean destination
-        if [[ -d "$dest" ]]; then
+        # A shared manifest name does not prove either client owns this copy.
+        if [[ -e "$dest" || -L "$dest" ]]; then
+            if ! _agent_skill_owned_by "$dest" superpowers-plus; then
+                log_warn "Preserving existing third-party skill at $dest"
+                continue
+            fi
             rm -rf "${dest:?}" || \
                 error_exit "Failed to remove existing skill: $dest_name"
         fi
-        mkdir -p "$dest"
+        mkdir -p "$dest" || error_exit "Failed to create skill directory: $dest"
+        installed_any=true
 
         # Stage 1: If override, copy upstream companion files first
         if [[ -n "$upstream_dir" ]]; then
@@ -215,55 +216,29 @@ install_skill() {
         done < <(find "$skill_dir" -maxdepth 1 -type d -not -path "$skill_dir" -print0 2>/dev/null)
     done
 
+    [[ "$installed_any" == true ]] || return 1
     log_success "Installed: $dest_name"
     return 0
 }
 
-# Install the superpowers-augment adapter
-install_adapter() {
-    if [[ "${SKIP_AUGMENT:-false}" == "true" ]]; then
-        log_verbose "Skipping superpowers-augment adapter (--skip-augment)"
-        return 0
-    fi
-
-    log_info "Installing superpowers-augment adapter..."
-
-    local adapter_src="$SCRIPT_DIR/superpowers-augment.js"
-    local adapter_dest_dir="${CODEX_DIR}/superpowers-augment"
-    local adapter_dest="${adapter_dest_dir}/superpowers-augment.js"
-    local lib_src="$SCRIPT_DIR/lib"
-    local lib_dest="${adapter_dest_dir}/lib"
-
-    if [[ ! -f "$adapter_src" ]]; then
-        log_warn "Adapter source not found: $adapter_src"
-        return 1
-    fi
-
-    create_dir "$adapter_dest_dir"
-
-    if [[ -f "$adapter_dest" ]] && cmp -s "$adapter_src" "$adapter_dest"; then
-        log_verbose "Adapter already up to date"
-    else
-        cp "$adapter_src" "$adapter_dest" || error_exit "Failed to copy adapter to $adapter_dest"
-        log_success "Adapter installed: $adapter_dest"
-    fi
-
-    if [[ -d "$lib_src" ]]; then
-        # rm -rf's exit code alone isn't a reliable signal on the fragile
-        # mounts this file's own comments already flag (WSL/NTFS). `cp -r src
-        # dest` behaves completely differently depending on whether dest
-        # still exists -- it copies INTO an existing dest instead of
-        # replacing it, silently nesting new content one level too deep
-        # alongside whatever old content the failed rm left behind. Check the
-        # actual filesystem state, not just rm's reported exit code. Use -e
-        # OR -L: -e alone follows symlinks and reports false for a dangling
-        # symlink left behind by a failed rm, letting a stale filesystem
-        # entry slip past this guard undetected.
-        rm -rf "${lib_dest:?}" 2>/dev/null
-        { [[ -e "$lib_dest" ]] || [[ -L "$lib_dest" ]]; } && error_exit "Failed to remove existing $lib_dest before reinstalling lib/"
-        cp -r "$lib_src" "$lib_dest" || error_exit "Failed to copy lib/ to $lib_dest"
-        log_verbose "Installed lib/ directory"
-    fi
+# Deploy the skill CLI and its runtime dependencies. Keep installer modules
+# out of the runtime, and leave unrelated files in this directory alone.
+install_skill_cli() {
+    local cli="$SCRIPT_DIR/superpowers-cli.js"
+    local dest="${CODEX_DIR}/superpowers-cli"
+    local src target
+    node --check "$cli" || error_exit "Invalid skill CLI: $cli"
+    [[ ! -L "$dest" && ! -L "$dest/lib" ]] || error_exit "Refusing to install CLI through a symlink: $dest"
+    create_dir "$dest/lib"
+    for src in "$SCRIPT_DIR"/lib/*.js "$cli"; do
+        target="$dest/${src#"$SCRIPT_DIR/"}"
+        [[ ! -L "$target" && ! -d "$target" ]] || error_exit "Unsafe CLI destination: $target"
+        if ! cmp -s "$src" "$target"; then
+            cp "$src" "$target" || error_exit "Failed to install $target"
+        fi
+    done
+    log_success "Installed skill CLI: $dest/superpowers-cli.js"
+    python3 -I "$SCRIPT_DIR/lib/install/retire-legacy.py" "$HOME"
 }
 
 sync_managed_checkout() {
@@ -410,10 +385,13 @@ skill_manifest_path() {
 # managed_skill_source_matches <skill_dir>
 # Returns 0 when the skill was installed by any managed superpowers overlay.
 # Matches "source: superpowers-*" so every overlay in the superpowers family
-# is covered by a single prefix check.  Used as a fallback guard when no
-# manifest exists; without this the pruner cannot identify which installed
-# skills it owns and leaves orphaned overlay skills permanently in place.
+# is covered by a single prefix check. For destructive actions callers
+# must supply the specific owning source as the second argument.
 managed_skill_source_matches() {
+    if [[ -n "${2:-}" ]]; then
+        _agent_skill_owned_by "$1" "$2"
+        return
+    fi
     local skill_dir="$1"
     local skill_file=""
 
@@ -466,7 +444,8 @@ prune_stale_managed_skills() {
                 log_warn "Skipping unsafe manifest entry: '$stale_skill'"
                 continue
             fi
-            if [[ -z "${current_skill_map[$stale_skill]:-}" ]] && [[ -d "$target_dir/$stale_skill" ]]; then
+            if [[ -z "${current_skill_map[$stale_skill]:-}" ]] &&
+                managed_skill_source_matches "$target_dir/$stale_skill" superpowers-plus; then
                 remove_stale_managed_dir "$target_dir/$stale_skill" || log_warn "Failed to remove stale skill: $stale_skill"
                 log_verbose "Removed stale skill: $stale_skill"
             fi
@@ -477,7 +456,7 @@ prune_stale_managed_skills() {
     for installed_dir in "$target_dir"/*/; do
         [[ -d "$installed_dir" ]] || continue
         skill_name=$(basename "$installed_dir")
-        if [[ -z "${current_skill_map[$skill_name]:-}" ]] && managed_skill_source_matches "$installed_dir"; then
+        if [[ -z "${current_skill_map[$skill_name]:-}" ]] && managed_skill_source_matches "$installed_dir" superpowers-plus; then
             remove_stale_managed_dir "$installed_dir" || log_warn "Failed to remove stale managed skill: $skill_name"
             log_verbose "Removed stale managed skill (source fallback): $skill_name"
         fi
@@ -643,7 +622,7 @@ install_libs() {
         if [[ -f "$dest" ]] && cmp -s "$lib" "$dest"; then
             log_verbose "Lib already up to date: $basename"
         else
-            # Fatal on failure (matches install_rules): a missing lib re-introduces
+            # Fatal on failure: a missing lib re-introduces
             # the "Cannot find module" crash this function exists to prevent, so a
             # partial install must abort loudly rather than be recorded as success.
             cp "$lib" "$dest" || error_exit "Failed to install lib: $basename"
@@ -946,14 +925,6 @@ install_cli_commands() {
     fi
 }
 
-# Dynamic Augment menu discovery: skills opt in to the Augment IDE slash menu
-# via `augment_menu: true` in their frontmatter. No hardcoded list anywhere.
-# The slash-command name is the first /sp* trigger in the skill's triggers list
-# (covers /sp-*, /spr-*, /spc-*, etc.), falling back to the skill directory name.
-# Stale-prune is scoped to the calling installer's own source: value so installers
-# from different overlay repos never
-# clobber each other's slash menu entries.
-
 # Extract the first /sp* trigger from a skill.md file (covers /sp-, /spr-, /spc-).
 # Handles inline YAML array (double/single-quoted) and block list formats.
 _extract_sp_trigger() {
@@ -989,67 +960,65 @@ _skill_dest_name() {
     basename "$skill_dir"
 }
 
-# Remove stale skills from the legacy ~/.augment/skills/ directory.
-# This directory was the Augment IDE skill path before the migration to
-# ~/.agents/skills/ (removed in #106). Augment IDE reads both paths natively,
-# so stale entries here surface outdated trigger phrases and descriptions.
-# Prune: only removes entries whose source: matches $1 so other installers'
-#        skills (e.g. from overlay repos) are never touched by this installer.
-# Skipped when --skip-augment is set or when the directory does not exist.
-prune_legacy_augment_skills() {
-    local prune_source="${1:-}"
-    [[ -z "$prune_source" ]] && return 0
-    [[ "${SKIP_AUGMENT:-false}" == "true" ]] && return 0
-
-    local legacy_dir="${HOME}/.augment/skills"
-    [[ -d "$legacy_dir" ]] || return 0
-
-    local pruned=0
-    local skill_dir skill_file
-    for skill_dir in "$legacy_dir"/*/; do
-        [[ -d "$skill_dir" ]] || continue
-        skill_file=""
-        [[ -f "$skill_dir/skill.md" ]] && skill_file="$skill_dir/skill.md"
-        [[ -f "$skill_dir/SKILL.md" ]] && skill_file="$skill_dir/SKILL.md"
-        [[ -z "$skill_file" ]] && continue
-        if grep -Eq "^source: ${prune_source}$" "$skill_file" 2>/dev/null; then
-            remove_stale_managed_dir "$skill_dir" || { log_warn "Failed to prune legacy skill: $(basename "$skill_dir")"; continue; }
-            log_verbose "  Pruned legacy ~/.augment/skills/$(basename "$skill_dir") (source: $prune_source)"
-            pruned=$((pruned + 1))
-        fi
-    done
-
-    if [[ $pruned -gt 0 ]]; then
-        log_success "Pruned $pruned legacy skill(s) from ~/.augment/skills/ (migrated to ~/.agents/skills/)"
-    fi
+# Read only exact fields in the opening frontmatter. Examples in a skill's
+# body must neither opt it in nor mark a third-party skill as ours.
+_agent_skill_field() {
+    awk -v key="$2:" -v value="$3" '
+        { sub(/\r$/, "") }
+        NR == 1 { if ($0 != "---") exit 1; next }
+        $0 == "---" { exit !found }
+        index($0, key) == 1 && $1 == key {
+            if (seen++) exit 1
+            found = ($2 == value && NF == 2)
+        }
+        END { if (!found || $0 != "---") exit 1 }
+    ' "$1"
 }
 
-# Export opted-in skills to ~/.agents/skills/ for Augment IDE slash menu discovery.
-# Gate: skill must declare `augment_menu: true` in frontmatter.
-# Name: derived from first /sp* trigger; falls back to skill directory name.
-# Prune: only removes entries whose source: matches $1 (the calling installer's
-#        source value), so other repos' slash-menu skills are never touched.
-# Called from install_skills() after main deployment completes.
-export_augment_menu_skills() {
-    local prune_source="${1:-}"   # e.g. "superpowers-plus" or "superpowers-myoverlay"
-    [[ -z "${AUGMENT_MENU_DIR:-}" ]] && return 0
-    if [[ "${SKIP_AUGMENT:-false}" == "true" ]]; then
-        log_verbose "Skipping Augment slash menu export (--skip-augment)"
-        return 0
-    fi
+_agent_skill_owned_by() {
+    local dir="${1%/}" file
+    [[ -n "$2" && -d "$dir" && ! -L "$dir" ]] || return 1
+    local matched=""
+    for file in "$dir/SKILL.md" "$dir/skill.md"; do
+        [[ ! -L "$file" ]] || return 1
+        [[ -f "$file" ]] || continue
+        [[ -z "$matched" || ! "$matched" -ef "$file" ]] || continue
+        _agent_skill_field "$file" source "$2" || return 1
+        matched="$file"
+    done
+    [[ -n "$matched" ]]
+}
 
-    log_info "Exporting augment_menu skills to Augment slash menu..."
-    mkdir -p "$AUGMENT_MENU_DIR"
+# Export opted-in skills to ~/.agents/skills/. Scope updates and pruning
+# to the caller's source so overlays can safely share this directory.
+export_agent_skills() {
+    local prune_source="${1:-}"   # e.g. "superpowers-plus" or "superpowers-myoverlay"
+    [[ -z "${AGENT_SKILLS_DIR:-}" ]] && return 0
+    local skill_dir skill_name skill_file sp_trigger dest_name dest
+    log_info "Exporting shared Agent Skills..."
+    mkdir -p "$AGENT_SKILLS_DIR"
 
     local exported=0
     declare -A exported_names=()
 
-    # Discovery loop: handles both flat and domain-grouped sources.
-    # Recursion matches install_skills() logic: domain/skill/skill.md.
     local skill_dirs=()
-    while IFS= read -r d; do
-        [[ -n "$d" ]] && skill_dirs+=("$d")
-    done < <(find "$SKILLS_DIR" -maxdepth 3 -type f \( -name "skill.md" -o -name "SKILL.md" \) -exec dirname {} \; | sort -u)
+    if [[ $# -gt 1 ]]; then
+        # Prefer the installed Codex copy, falling back to Claude when an
+        # unrelated Codex skill already occupies this name.
+        local installed_name
+        for installed_name in "${@:2}"; do
+            if _agent_skill_owned_by "$SKILLS_DIR/$installed_name" "$prune_source"; then
+                skill_dirs+=("$SKILLS_DIR/$installed_name")
+            elif _agent_skill_owned_by "$CLAUDE_SKILLS_DIR/$installed_name" "$prune_source"; then
+                skill_dirs+=("$CLAUDE_SKILLS_DIR/$installed_name")
+            fi
+        done
+    else
+        # Standalone exports may have flat or domain-grouped sources.
+        while IFS= read -r d; do
+            [[ -n "$d" ]] && skill_dirs+=("$d")
+        done < <(find "$SKILLS_DIR" -maxdepth 3 -type f \( -name "skill.md" -o -name "SKILL.md" \) -exec dirname {} \; | sort -u)
+    fi
 
     for skill_dir in "${skill_dirs[@]+"${skill_dirs[@]}"}"; do
         [[ -d "$skill_dir" ]] || continue
@@ -1062,7 +1031,10 @@ export_augment_menu_skills() {
         [[ -z "$skill_file" ]] && continue
 
         # Gate: only export skills that explicitly opt in
-        grep -q '^augment_menu: *true' "$skill_file" 2>/dev/null || continue
+        _agent_skill_field "$skill_file" agent_skill true || continue
+        if [[ -n "$prune_source" ]]; then
+            _agent_skill_field "$skill_file" source "$prune_source" || continue
+        fi
 
         # Command name: first /sp* trigger, else skill directory name
         sp_trigger=$(_extract_sp_trigger "$skill_file")
@@ -1072,9 +1044,17 @@ export_augment_menu_skills() {
             dest_name="$skill_name"
             log_warn "No /sp-* trigger found for $skill_name; exporting as /$dest_name"
         fi
+        if [[ ! "$dest_name" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]]; then
+            log_warn "Skipping skill with unsafe trigger: $dest_name"
+            continue
+        fi
         exported_names["$dest_name"]=1
 
-        dest="$AUGMENT_MENU_DIR/$dest_name"
+        dest="$AGENT_SKILLS_DIR/$dest_name"
+        if [[ -e "$dest" || -L "$dest" ]] && ! _agent_skill_owned_by "$dest" "$prune_source"; then
+            log_warn "Preserving existing third-party skill at $dest"
+            continue
+        fi
         # On a failed rm, `mkdir -p` on an already-existing dest is a silent
         # no-op -- the per-file copy loop below only adds/overwrites files
         # present in the new skill_dir, so any stale file from a PRIOR export
@@ -1098,16 +1078,16 @@ export_augment_menu_skills() {
             cp -R "$d" "$dest/" || log_warn "Failed to copy dir $(basename "$d") for $skill_name"
         done < <(find "$skill_dir" -maxdepth 1 -type d -not -path "$skill_dir" -print0 2>/dev/null)
 
-        # Augment convention: SKILL.md (uppercase). Two-step rename needed on
+        # Agent Skills use uppercase SKILL.md. Two-step rename needed on
         # case-insensitive filesystems (macOS APFS) where mv skill.md SKILL.md is a no-op.
         if [[ -f "$dest/skill.md" ]]; then
             mv "$dest/skill.md" "$dest/_skill_tmp.md"
             mv "$dest/_skill_tmp.md" "$dest/SKILL.md"
         fi
 
-        # Update name: field so Augment shows the slash-command label.
-        # Use python3 for portable in-place edit (sed -i '' fails on Linux GNU sed).
-        if [[ "$dest_name" != "$skill_name" ]]; then
+        # Shared Agent Skills require the name to match the directory. The
+        # native copies retain their canonical name for the Claude mirror.
+        if ! _agent_skill_field "$dest/SKILL.md" name "$dest_name"; then
             python3 -c "
 import sys, re
 path = sys.argv[1]; new_name = sys.argv[2]
@@ -1121,31 +1101,23 @@ with open(path, 'w', encoding='utf-8', newline='') as f: f.write(content)
         log_verbose "  Exported: $skill_name → /$dest_name"
     done
 
-    # Warn about skills explicitly listed in AUGMENT_MENU_SKILLS that weren't found.
-    # Use "${arr[@]+${arr[@]}}" to safely expand an array that may be unset under set -u.
-    local _s
-    for _s in "${AUGMENT_MENU_SKILLS[@]+"${AUGMENT_MENU_SKILLS[@]}"}"; do
-        [[ -d "$SKILLS_DIR/$_s" ]] || log_warn "Augment menu skill not found: $_s"
-    done
-
     # Prune stale entries from THIS installer's source only.
     # Skills installed by other overlay repos are never pruned here.
     if [[ -n "$prune_source" ]]; then
         local installed_dir dir_name
-        for installed_dir in "$AUGMENT_MENU_DIR"/*/; do
+        for installed_dir in "$AGENT_SKILLS_DIR"/*/; do
             [[ -d "$installed_dir" ]] || continue
             dir_name=$(basename "$installed_dir")
             if [[ -z "${exported_names[$dir_name]:-}" ]]; then
-                if grep -q "^source: ${prune_source}$" "$installed_dir/SKILL.md" 2>/dev/null || \
-                   grep -q "^source: ${prune_source}$" "$installed_dir/skill.md" 2>/dev/null; then
+                if _agent_skill_owned_by "$installed_dir" "$prune_source"; then
                     remove_stale_managed_dir "$installed_dir"
-                    log_verbose "  Pruned stale Augment menu skill: $dir_name"
+                    log_verbose "  Pruned stale shared skill: $dir_name"
                 fi
             fi
         done
     fi
 
-    log_success "Exported $exported skill(s) to Augment slash menu ($AUGMENT_MENU_DIR)"
+    log_success "Exported $exported skill(s) to shared Agent Skills directory ($AGENT_SKILLS_DIR)"
 }
 
 
@@ -1169,8 +1141,7 @@ install_skills() {
     local current_skill_names=()
 
     # Single-pass: compute dest name once per skill, record for pruner, then install.
-    # Pruning runs after install; both are safe because old and new names never collide
-    # (different folder names), and install_skill already rm -rf's any existing dest.
+    # Each target verifies current ownership independently before cleanup.
     for domain_or_skill in "$SCRIPT_DIR/skills/"*/; do
         [[ ! -d "$domain_or_skill" ]] && continue
         local dir_name
@@ -1228,12 +1199,7 @@ install_skills() {
     if [[ ${#current_skill_names[@]} -eq 0 ]]; then
         log_warn "No skills were installed — skipping prune to prevent mass deletion"
     else
-        # When --skip-augment is set we did not write to $SKILLS_DIR this run.
-        # Don't prune that location — leave any pre-existing Augment artifacts
-        # untouched (per --skip-augment contract: skip, don't clean up).
-        if [[ "${SKIP_AUGMENT:-false}" != "true" ]]; then
-            prune_stale_managed_skills "$SKILLS_DIR" "$manifest" "${current_skill_names[@]}"
-        fi
+        prune_stale_managed_skills "$SKILLS_DIR" "$manifest" "${current_skill_names[@]}"
         prune_stale_managed_skills "$CLAUDE_SKILLS_DIR" "$manifest" "${current_skill_names[@]}"
     fi
 
@@ -1241,13 +1207,9 @@ install_skills() {
     if [[ -d "$SCRIPT_DIR/skills/_shared" ]]; then
         for target_dir in "$SKILLS_DIR" "$CLAUDE_SKILLS_DIR"; do
             [[ -z "$target_dir" || ! -d "$target_dir" ]] && continue
-            # Skip Augment skills target when --skip-augment is set
-            if [[ "${SKIP_AUGMENT:-false}" == "true" ]] && [[ "$target_dir" == "$SKILLS_DIR" ]]; then
-                continue
-            fi
             local shared_dest="$target_dir/_shared"
             # rm's exit code alone doesn't guarantee shared_dest is actually
-            # gone (see lib_dest above) -- and `cp -R src dest` copies INTO
+            # gone -- and `cp -R src dest` copies INTO
             # an existing dest instead of replacing it, producing a
             # one-level-too-deep nested copy (dest/_shared/...) alongside
             # whatever stale content survived. Use -e OR -L: -e alone follows
@@ -1278,73 +1240,9 @@ install_skills() {
         : > "$manifest"
     fi
 
-    # Remove stale entries from legacy ~/.augment/skills/ (migrated to ~/.agents/skills/)
-    prune_legacy_augment_skills "superpowers-plus"
-
-    # Export opted-in skills to Augment IDE slash menu; prune stale sp+ entries only
-    export_augment_menu_skills "superpowers-plus"
-}
-
-
-# Install rules from rules/ directory
-install_rules() {
-    if [[ "${SKIP_AUGMENT:-false}" == "true" ]]; then
-        log_verbose "Skipping rules install (--skip-augment) — target is ~/.augment/rules/"
-        return 0
-    fi
-
-    log_info "Installing rules from superpowers-plus..."
-
-    local rules_src="$SCRIPT_DIR/rules"
-    if [[ ! -d "$rules_src" ]]; then
-        log_verbose "No rules directory found, skipping"
-        return
-    fi
-
-    local augment_rules_dir="${HOME}/.augment/rules"
-    local state_dir
-    state_dir=$(get_install_state_dir)
-    local manifest="${state_dir}/rules.manifest"
-    create_dir "$augment_rules_dir"
-
-    local installed=0
-    declare -A current_rules=()
-
-    for rule_file in "$rules_src"/*.md; do
-        [[ ! -f "$rule_file" ]] && continue
-        local rule_name
-        rule_name=$(basename "$rule_file")
-        current_rules["$rule_name"]=1
-    done
-
-    if [[ -f "$manifest" ]]; then
-        while IFS= read -r stale_rule; do
-            [[ -z "$stale_rule" ]] && continue
-            if [[ -z "${current_rules[$stale_rule]:-}" ]] && [[ -e "$augment_rules_dir/$stale_rule" ]]; then
-                rm -f "$augment_rules_dir/$stale_rule" || log_warn "Failed to remove stale rule: $stale_rule"
-                log_verbose "Removed stale rule: $stale_rule"
-            fi
-        done < "$manifest"
-    fi
-
-    for rule_file in "$rules_src"/*.md; do
-        [[ ! -f "$rule_file" ]] && continue
-        local rule_name
-        rule_name=$(basename "$rule_file")
-
-        cp "$rule_file" "$augment_rules_dir/$rule_name" || error_exit "Failed to install rule: $rule_name"
-        log_verbose "Installed rule: $rule_name"
-        installed=$((installed + 1))
-    done
-
-    if [[ ${#current_rules[@]} -gt 0 ]]; then
-        printf '%s\n' "${!current_rules[@]}" | sort > "$manifest"
-    else
-        : > "$manifest"
-    fi
-
-    if [[ $installed -gt 0 ]]; then
-        log_success "Installed $installed rule(s) to $augment_rules_dir"
+    # Export the selected Agent Skills, pruning only our own stale entries.
+    if [[ ${#current_skill_names[@]} -gt 0 ]]; then
+        export_agent_skills "superpowers-plus" "${current_skill_names[@]}"
     fi
 }
 
@@ -1405,23 +1303,22 @@ install_templates() {
     fi
 }
 
-# Mirror Augment slash-menu skills to Claude Code custom commands (item 5).
-# Reads SKILL.md files from AUGMENT_MENU_DIR and writes ~/.claude/commands/<name>.md.
-# Skipped when AUGMENT_MENU_DIR is empty or missing (i.e. --skip-augment context).
+# Mirror shared Agent Skills to Claude Code custom commands.
+# Reads SKILL.md files from AGENT_SKILLS_DIR and writes ~/.claude/commands/<name>.md.
 install_claude_commands_mirror() {
     local mirror_script="${SCRIPT_DIR}/tools/claude-commands-mirror.sh"
     if [[ ! -f "$mirror_script" ]]; then
         log_verbose "claude-commands-mirror.sh not found — skipping"
         return 0
     fi
-    if [[ ! -d "${AUGMENT_MENU_DIR:-}" ]]; then
-        log_verbose "Augment slash menu not populated — skipping Claude commands mirror"
+    if [[ ! -d "${AGENT_SKILLS_DIR:-}" ]]; then
+        log_verbose "shared Agent Skills directory not populated — skipping Claude commands mirror"
         return 0
     fi
     local verbose_flag=""
     [[ "${VERBOSE:-false}" == "true" ]] && verbose_flag="--verbose"
     # shellcheck disable=SC2086
-    if AUGMENT_MENU_DIR="$AUGMENT_MENU_DIR" bash "$mirror_script" $verbose_flag >/dev/null; then
+    if AGENT_SKILLS_DIR="$AGENT_SKILLS_DIR" bash "$mirror_script" $verbose_flag >/dev/null; then
         log_info "Claude commands mirror: OK"
     else
         log_warn "Claude commands mirror exited non-zero — run manually: bash tools/claude-commands-mirror.sh"

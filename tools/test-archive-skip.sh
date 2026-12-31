@@ -111,9 +111,9 @@ EOF
     fi
   fi
 
-  if [ $RAN -eq 0 ] && [ -f "$REPO/superpowers-augment.js" ]; then
+  if [ $RAN -eq 0 ] && [ -f "$REPO/superpowers-cli.js" ]; then
     RAN=1
-    if (cd "$REPO" && SPP_SOURCE_DIR="$REPO" PERSONAL_SKILLS_DIR="$SKILLS_ROOT" node superpowers-augment.js find-skills 2>/dev/null | grep -q "sentinel-skill-$$"); then
+    if (cd "$REPO" && SPP_SOURCE_DIR="$REPO" PERSONAL_SKILLS_DIR="$SKILLS_ROOT" node superpowers-cli.js find-skills 2>/dev/null | grep -F "sentinel-skill-$$" >/dev/null); then
       bad "live-discovery: sentinel WAS discovered via find-skills"
     else
       ok "live-discovery: sentinel not discovered via find-skills"

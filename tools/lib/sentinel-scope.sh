@@ -42,6 +42,7 @@ sentinel_scope_code_files() {
         /^\s*$/                             { next }
         /^skills\/.*\.md$/                  { next }
         /^skills\//                         { print; next }
+        /^tools\/honeypot-content\.txt$/     { print; next }
         /^tests\/ci-bats-policy\.txt$/       { print; next }
         /^test\/golden-compression\/.*\.golden\.txt$/ { print; next }
         /\.(md|txt|rst)$/                   { next }

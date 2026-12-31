@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# doctor-checks.sh — Run all 31 superpowers-doctor diagnostic checks
+# doctor-checks.sh — Run superpowers-doctor diagnostic checks
 #
 # Usage:
 #   ./doctor-checks.sh                # Run all checks (report only)
@@ -136,7 +136,7 @@ BACKUP_DIR="$HOME/.codex/doctor-backups/$(date +%Y-%m-%d_%H-%M-%S)-$$"
 FIXED=0; CRITICAL=0; ERRORS=0; WARNINGS=0
 
 # Helper: should we fix this check?
-# Safe checks: 3 (name), 9 (drift), 16 (ref drift), 17 (CRLF), 18 (BOM), 19 (stale checkout), 21 (hook integrity), 27 (agent drift)
+# Safe checks: 3 (name), 9 (drift), 16 (ref drift), 17 (CRLF), 18 (BOM), 19 (stale checkout), 21 (hook integrity)
 # Moderate checks: 8 (orphan), 12 (deprecated), 14 (junk), 20 (dirty checkout), 26 (workflow state)
 can_fix() {
   [[ "$FIX_MODE" != "true" ]] && return 1
@@ -280,7 +280,7 @@ if [[ "$SUMMARY_ONLY" == "true" ]]; then
   exec 3>&1 1>/dev/null  # Save stdout to fd 3, redirect stdout to /dev/null
 fi
 
-echo "🩺 Superpowers Doctor — $TOTAL_SKILLS skills scanned (30 checks)"
+echo "🩺 Superpowers Doctor — $TOTAL_SKILLS skills scanned"
 echo ""
 
 
@@ -303,9 +303,6 @@ fi
 
 
 # Source and run all doctor module checks.
-# NOTE: Check 26 (workflow state) MUST run before Check 23 (reviewer dispatch).
-#       This ordering is preserved in integration-checks.sh.
-
 # shellcheck source=tools/doctor-modules/yaml-checks.sh
 source "${SCRIPT_DIR}/doctor-modules/yaml-checks.sh"
 # shellcheck source=tools/doctor-modules/reference-checks.sh
@@ -322,8 +319,6 @@ source "${SCRIPT_DIR}/doctor-modules/checkout-checks.sh"
 source "${SCRIPT_DIR}/doctor-modules/todo-checks.sh"
 # shellcheck source=tools/doctor-modules/integration-checks.sh
 source "${SCRIPT_DIR}/doctor-modules/integration-checks.sh"
-# shellcheck source=tools/doctor-modules/agent-checks.sh
-source "${SCRIPT_DIR}/doctor-modules/agent-checks.sh"
 # shellcheck source=tools/doctor-modules/mcp-checks.sh
 source "${SCRIPT_DIR}/doctor-modules/mcp-checks.sh"
 # shellcheck source=tools/doctor-modules/guardrails-checks.sh
@@ -348,9 +343,8 @@ _doctor_encoding_checks
 _doctor_checkout_checks
 _doctor_trigger_checks
 _doctor_todo_checks
-_doctor_integration_checks  # Check 26 runs before Check 23 (inside module)
-_doctor_agent_checks        # Check 27: agent content drift (~/.augment/agents/ vs source)
-_doctor_guardrails_checks   # Checks 29-30: guardrails baseline drift + bare-env advisory
+_doctor_integration_checks  # Check 26: stale workflow state
+_doctor_guardrails_checks   # Registered Codex hooks and bare-env advisory
 
 # Collect mcp-checks (Check 28) — join background job, merge output + counters
 wait "$_mcp_pid"; _mcp_exit=$?
@@ -378,12 +372,12 @@ echo "━━━━━━━━━━━━━━━━━━━━━━━━�
 TOTAL=$((CRITICAL + ERRORS + WARNINGS))
 if [[ "$SUMMARY_ONLY" == "true" ]]; then
   if [[ "$TOTAL" -eq 0 ]]; then
-    echo "✅ Doctor: all 30 checks passed"
+    echo "✅ Doctor: all checks passed"
   else
     echo "⚠️  Doctor: $CRITICAL critical · $ERRORS errors · $WARNINGS warnings"
   fi
 elif [[ "$TOTAL" -eq 0 ]]; then
-  echo "✅ All 30 checks passed. Your superpowers are in perfect health."
+  echo "✅ All checks passed. Your superpowers are in perfect health."
 else
   echo "  $CRITICAL critical · $ERRORS errors · $WARNINGS warnings"
   echo "  Your superpowers need $TOTAL fixes."

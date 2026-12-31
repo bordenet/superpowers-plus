@@ -555,7 +555,7 @@ if MD_HITS=$("$SCRIPT_DIR/md-files-changed.sh" 2>/dev/null); then
         echo "     Dispatch progressive-harsh-review BEFORE pushing:"
         echo "       /sp-phr"
         echo "     or, programmatically:"
-        echo "       node ~/.codex/superpowers-augment/superpowers-augment.js use-skill progressive-harsh-review"
+        echo "       node ~/.codex/superpowers-cli/superpowers-cli.js use-skill progressive-harsh-review"
         echo ""
         echo "     Battery linting != progressive harsh review."
         echo ""

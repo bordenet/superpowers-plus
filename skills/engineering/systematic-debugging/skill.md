@@ -1,7 +1,7 @@
 ---
 name: systematic-debugging
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 # Override rationale: Condensed from upstream ~296 lines. Focuses on root-cause-first
 # discipline with explicit "NO FIXES WITHOUT INVESTIGATION" gate. Removes
 # verbose examples; adds structured hypothesis/evidence tracking format.

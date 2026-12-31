@@ -5,7 +5,7 @@ source: superpowers-plus
 aliases: [PCRG, code-gate]
 triggers: ["code review before commit", "review my code changes", "harsh code review", "adversarial review", "review my diff"]
 anti_triggers: ["lint before commit", "run tests before commit", "pre-commit check"]
-description: "Use when: committing or pushing code changes. Mandatory progressive review loop via sub-agent-code-reviewer. Skip only when the user explicitly says to skip review."
+description: "Use when: committing or pushing code changes. Mandatory progressive review loop via the host reviewer. Skip only when the user explicitly says to skip review."
 summary: "Use when: committing or pushing code. Skip only when user explicitly says to skip."
 coordination:
   group: commit-gates
@@ -89,8 +89,7 @@ On **PASS_WITH_NITS** re-review: use targeted Step 3a below (scoped files + scop
 does not support firing multiple sub-agents simultaneously):
 
 Invoke a **single** reviewer with the monolithic prompt below. Use whatever
-sub-agent mechanism is available (e.g., `sub-agent-code-reviewer` on Augment,
-`Task()` on Claude Code). Give it a unique name per round (e.g., `review-round-1`).
+authorized sub-agent mechanism the host provides. Give it a unique name per round (e.g., `review-round-1`).
 
 The monolithic reviewer MUST receive:
 

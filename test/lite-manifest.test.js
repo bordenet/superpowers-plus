@@ -14,7 +14,7 @@ const CORE = [
     'unified-commit-gate', 'branch-sync-gate', 'superpowers-doctor',
     'systematic-debugging', 'verification-before-completion',
 ];
-const HOSTS = ['claude-code', 'augment', 'codex'];
+const HOSTS = ['claude-code', 'grok-build', 'antigravity', 'codex'];
 
 function fixture(run) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lite-manifest-'));
@@ -47,7 +47,7 @@ test('repository manifest validates against the full source inventory', () => {
     assert.ok(report.skill_count > report.core_count);
     assert.equal(report.manifest_entry_count, CORE.length);
     assert.equal(report.default_tier, 'on-demand');
-    assert.equal(report.core_metadata_bytes, 2187);
+    assert.equal(report.core_metadata_bytes, 1833);
 });
 
 test('valid manifest includes references without listing them as core', () => fixture(f => {
@@ -95,18 +95,19 @@ test('duplicate destinations are checked within each host', () => fixture(f => {
 
 test('the same destination on different hosts is allowed', () => fixture(f => {
     f.manifest.skills[0].hosts['claude-code'] = 'cross-root-name';
-    f.manifest.skills[1].hosts.augment = 'cross-root-name';
+    f.manifest.skills[1].hosts['grok-build'] = 'cross-root-name';
+    f.manifest.skills[1].hosts.antigravity = 'cross-root-name';
     f.manifest.skills[1].hosts.codex = 'cross-root-name';
     assert.doesNotThrow(() => verify(f));
 }));
 
-test('Augment and Codex destinations agree for their shared listing root', () => fixture(f => {
-    f.manifest.skills[0].hosts.augment = 'different-shared-name';
+test('Grok Build, Antigravity and Codex destinations agree for their shared listing root', () => fixture(f => {
+    f.manifest.skills[0].hosts['grok-build'] = 'different-shared-name';
     assert.throws(() => verify(f), /shared.*destination/);
 }));
 
 test('destinations cannot collide across hosts sharing the same root', () => fixture(f => {
-    f.manifest.skills.at(-1).hosts = { augment: 'shared-collision' };
+    f.manifest.skills.at(-1).hosts = { 'grok-build': 'shared-collision' };
     const relative = 'skills/example/another-reference/skill.md';
     fs.mkdirSync(path.dirname(path.join(f.root, relative)), { recursive: true });
     fs.writeFileSync(path.join(f.root, relative),

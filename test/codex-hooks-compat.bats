@@ -7,11 +7,10 @@ setup() {
     CODEX_HOME="$HOME/.codex"
     export CODEX_SKILLS_DIR="$CODEX_HOME/skills"
     PROJECT="$SANDBOX/project with spaces"
-    mkdir -p "$PROJECT/.ai-guidance" "$HOME/.augment/rules" \
+    mkdir -p "$PROJECT/.ai-guidance" \
         "$HOME/.claude/hooks" "$CODEX_HOME/hooks" "$CODEX_SKILLS_DIR/fixture-handler"
     git init -q "$PROJECT"
     printf 'Fixture invariants.\n' > "$PROJECT/.ai-guidance/invariants.md"
-    printf 'Fixture rules.\n' > "$HOME/.augment/rules/core.md"
     cat > "$CODEX_SKILLS_DIR/fixture-handler/skill.md" <<'SKILL'
 ---
 name: fixture-handler

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # -----------------------------------------------------------------------------
 # Script: uninstall.sh
-# PURPOSE: Remove superpowers-plus skills, tools, rules, templates, adapter,
+# PURPOSE: Remove superpowers-plus skills, tools, templates, CLI,
 #          and source registration. Leaves runtime data intact unless --purge.
 # USAGE:   ./uninstall.sh [--dry-run] [--yes] [--purge] [--verbose]
 # VERSION: 1.0.0
@@ -43,13 +43,12 @@ CODEX_DIR="${HOME}/.codex"
 ENV_FILE="${CODEX_DIR}/.env"
 SKILLS_DIR="${CODEX_DIR}/skills"
 CLAUDE_SKILLS_DIR="${HOME}/.claude/skills"
-AUGMENT_MENU_DIR="${HOME}/.agents/skills"
+AGENT_SKILLS_DIR="${HOME}/.agents/skills"
 CLAUDE_DESKTOP_ZIP_DIR="${HOME}/superpowers-plus-claude-desktop"
 INSTALL_STATE_DIR="${CODEX_DIR}/superpowers-plus/install-state"
 MANAGED_DIR="${CODEX_DIR}/superpowers-plus"
-ADAPTER_DIR="${CODEX_DIR}/superpowers-augment"
+CLI_DIR="${CODEX_DIR}/superpowers-cli"
 OBRA_DIR="${CODEX_DIR}/superpowers"
-AUGMENT_RULES_DIR="${HOME}/.augment/rules"
 TEMPLATES_DIR="${CODEX_DIR}/templates"
 SOURCE_VAR="SPP_SOURCE_DIR"
 
@@ -344,20 +343,20 @@ check_overlays() {
 show_help() {
     cat << 'EOF'
 NAME
-    uninstall.sh - Remove superpowers-plus skills, tools, rules, and adapter
+    uninstall.sh - Remove superpowers-plus skills, tools, templates, and CLI
 
 SYNOPSIS
     uninstall.sh [OPTIONS]
 
 DESCRIPTION
-    Removes all artifacts installed by superpowers-plus. Shared artifacts
-    (rules) are preserved if another overlay still provides them.
+    Removes all artifacts installed by superpowers-plus. Shared support files
+    are preserved if another overlay still provides them.
     Runtime data is NOT removed unless --purge is specified.
 
 OPTIONS
     --dry-run       Show what would be removed without removing anything
     --yes, -y       Skip confirmation prompt
-    --purge         Also remove managed checkout, adapter, legacy obra clone (if present),
+    --purge         Also remove managed checkout, legacy obra clone (if present),
                     and runtime data (doctor-backups, review dirs, session)
     --verbose, -v   Show detailed progress
     --version       Show version
@@ -417,7 +416,7 @@ main() {
     echo ""
 
     # Pre-flight: check if anything is installed
-    if [[ ! -d "$INSTALL_STATE_DIR" && ! -d "$MANAGED_DIR" && ! -d "$ADAPTER_DIR" ]]; then
+    if [[ ! -d "$INSTALL_STATE_DIR" && ! -d "$MANAGED_DIR" && ! -d "$CLI_DIR" ]]; then
         if [[ ! -d "$SCRIPT_DIR/skills" ]]; then
             log_info "superpowers-plus does not appear to be installed. Nothing to do."
             exit 0
@@ -427,11 +426,9 @@ main() {
     check_overlays
 
     # Collect what to remove
-    local -a skills=() rules=() tools=() templates=()
+    local -a skills=() tools=() templates=()
     while IFS= read -r s; do [[ -n "$s" ]] && skills+=("$s"); done < <(
         read_manifest "${INSTALL_STATE_DIR}/skills.manifest" "$SCRIPT_DIR/skills")
-    while IFS= read -r r; do [[ -n "$r" ]] && rules+=("$r"); done < <(
-        read_manifest "${INSTALL_STATE_DIR}/rules.manifest" "$SCRIPT_DIR/rules" "*.md")
     while IFS= read -r t; do [[ -n "$t" ]] && tools+=("$t"); done < <(
         read_manifest "${INSTALL_STATE_DIR}/tools.manifest" "$SCRIPT_DIR/tools" "*")
     while IFS= read -r t; do [[ -n "$t" ]] && templates+=("$t"); done < <(
@@ -440,10 +437,9 @@ main() {
     # Summary
     echo "Will remove:"
     echo "  ${#skills[@]} skill(s) from ~/.codex/skills/, ~/.claude/skills/, and ~/.agents/skills/"
-    echo "  ${#rules[@]} rule(s) from ~/.augment/rules/ (if not shared)"
     echo "  ${#tools[@]} tool(s) from ~/.codex/superpowers-plus/tools/"
     echo "  ${#templates[@]} template(s) from ~/.codex/templates/"
-    echo "  Adapter: ~/.codex/superpowers-augment/"
+    echo "  Skill CLI: ~/.codex/superpowers-cli/"
     if [[ "$PURGE" == "true" ]]; then
         echo "  [PURGE] Managed checkout: ~/.codex/superpowers-plus/"
         [[ -d "$HOME/.codex/superpowers" ]] && echo "  [PURGE] Legacy obra clone (if present): ~/.codex/superpowers/"
@@ -486,14 +482,26 @@ main() {
         python3 -I "$registrar" "${remove_args[@]}" || error_exit "Codex hook cleanup failed."
     fi
 
+    # Use the installer's exact, CRLF-aware frontmatter ownership check.
+    # A standalone copy without the helper cannot prove skill ownership.
+    if [[ -f "$SCRIPT_DIR/lib/install/deploy.sh" ]]; then
+        # shellcheck source=lib/install/deploy.sh
+        source "$SCRIPT_DIR/lib/install/deploy.sh"
+    else
+        log_warn "Skill ownership helper unavailable. Leaving skills untouched."
+        _agent_skill_owned_by() { return 1; }
+    fi
+
     # Step 1: Remove skills
     log_info "Removing skills..."
     local skill_count=0
     for skill_name in "${skills[@]}"; do
         for target_dir in "$SKILLS_DIR" "$CLAUDE_SKILLS_DIR"; do
-            [[ -d "${target_dir}/${skill_name}" ]] && run_rm "${target_dir}/${skill_name}"
+            if _agent_skill_owned_by "$target_dir/$skill_name" superpowers-plus; then
+                run_rm "$target_dir/$skill_name"
+                skill_count=$((skill_count + 1))
+            fi
         done
-        skill_count=$((skill_count + 1))
     done
     # _shared/ is deployed separately by install_skills (a support directory
     # skills reference, not a skill), so it is not in the skills list above.
@@ -506,37 +514,31 @@ main() {
     fi
     log_success "Removed $skill_count skill(s)"
 
-    # Step 1b: Remove Augment slash menu skills (~/.agents/skills/)
+    # Step 1b: Remove shared Agent Skills (~/.agents/skills/)
     # Only removes skills tagged 'source: superpowers-plus' to avoid touching
     # skills installed by overlays or the user directly.
-    log_info "Removing Augment slash menu skills..."
-    local augment_count=0
-    if [[ -d "$AUGMENT_MENU_DIR" ]]; then
-        for skill_dir in "$AUGMENT_MENU_DIR"/*/; do
+    log_info "Removing shared Agent Skills..."
+    local agent_count=0
+    if [[ -d "$AGENT_SKILLS_DIR" ]]; then
+        for skill_dir in "$AGENT_SKILLS_DIR"/*/; do
             [[ -d "$skill_dir" ]] || continue
             local skill_dir_name
             skill_dir_name="$(basename "$skill_dir")"
             is_safe_name "$skill_dir_name" || continue
-            if grep -q 'source: superpowers-plus' "${skill_dir}SKILL.md" 2>/dev/null; then
-                run_rm "$skill_dir"
-                augment_count=$((augment_count + 1))
+            if _agent_skill_owned_by "$skill_dir" superpowers-plus; then
+                run_rm "${skill_dir%/}"
+                agent_count=$((agent_count + 1))
             fi
         done
     fi
-    log_success "Removed $augment_count Augment slash menu skill(s)"
+    log_success "Removed $agent_count shared Agent Skills"
 
-    # Step 2: Remove rules (only if not shared with another overlay)
-    log_info "Removing rules..."
-    local rule_count=0
-    for rule_name in "${rules[@]}"; do
-        if other_repo_provides "rules" "$rule_name"; then
-            log_verbose "Keeping $rule_name — still provided by another overlay"
-            continue
-        fi
-        [[ -f "${AUGMENT_RULES_DIR}/${rule_name}" ]] && run_rm "${AUGMENT_RULES_DIR}/${rule_name}"
-        rule_count=$((rule_count + 1))
-    done
-    log_success "Removed $rule_count rule(s)"
+    # Older installs may still have a retired CLI and hook registration.
+    if [[ -f "$SCRIPT_DIR/lib/install/retire-legacy.py" ]] && command -v python3 >/dev/null; then
+        local -a legacy_args=("$HOME")
+        if [[ "$DRY_RUN" == "true" ]]; then legacy_args+=(--dry-run); fi
+        python3 -I "$SCRIPT_DIR/lib/install/retire-legacy.py" "${legacy_args[@]}"
+    fi
 
     # Step 3: Skip tool removal — tools live in-tree inside the git checkout.
     # They are only removed if --purge is used (which removes the entire checkout).
@@ -553,10 +555,22 @@ main() {
     done
     log_success "Removed $tmpl_count template(s)"
 
-    # Step 5: Remove adapter
-    log_info "Removing adapter..."
-    [[ -d "$ADAPTER_DIR" ]] && run_rm "$ADAPTER_DIR"
-    log_success "Adapter removed"
+    # Step 5: Remove only CLI files shipped by this checkout. Keep unrelated files.
+    if [[ -d "$CLI_DIR" && ! -L "$CLI_DIR" ]]; then
+        local src installed
+        for src in "$SCRIPT_DIR"/lib/*.js "$SCRIPT_DIR/superpowers-cli.js"; do
+            installed="$CLI_DIR/${src#"$SCRIPT_DIR/"}"
+            [[ ! -L "$CLI_DIR/lib" && ! -L "$installed" && -f "$installed" ]] || continue
+            if cmp -s "$src" "$installed"; then
+                run_rm "$installed"
+            else
+                log_warn "Kept modified file: $installed"
+            fi
+        done
+        if [[ "$DRY_RUN" != "true" ]]; then
+            rmdir "$CLI_DIR/lib" "$CLI_DIR" 2>/dev/null || true
+        fi
+    fi
 
     # Step 5b: Claude Code integration
     remove_claude_integration
@@ -606,7 +620,7 @@ main() {
     if [[ "$DRY_RUN" == "true" ]]; then
         echo "This was a dry run. No files were removed."
     else
-        echo "Skills (including Augment slash menu), tools, rules, templates, and adapter have been removed."
+        echo "Removed managed skills, templates, and the skill CLI."
         if [[ "$PURGE" != "true" ]]; then
             echo ""
             echo "To also remove managed checkout and runtime data:"

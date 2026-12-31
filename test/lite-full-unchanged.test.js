@@ -8,15 +8,15 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-// Pin the 5.4.0 installer, push policy, managed uninstall and validation tools.
-const ORACLE = '719582ae511aa8855e648af2d3de2ed51057004a';
+// Pin the native clients, shared skill CLI, installer and validation tools.
+const ORACLE = 'fe07c381df77e716ca67de3c29fed1048917b2c2';
 
 // P1 changes metadata/CI only. Freeze both payload and installer/runtime inputs
 // to prove that Full sees no new file, changed byte, destination, or command.
 // Installer phases must supply deployed-output parity before changing inputs.
 function fullInput(file) {
     return /^(skills|rules|lib|tools)\//.test(file) ||
-        ['superpowers-augment.js', 'install.sh', 'uninstall.sh'].includes(file);
+        ['superpowers-cli.js', 'install.sh', 'uninstall.sh'].includes(file);
 }
 
 function git(root, args) {

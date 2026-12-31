@@ -2,7 +2,7 @@
 name: we-done-yet
 disable-model-invocation: true
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 description: "Explicit session closeout. Finish and verify pending work owned by this session, preserve state that would be lost on archive, and re-ask blocking questions one at a time."
 summary: "Use /we-done-yet before ending a session. Finish what can be finished, save what must survive, and ask for the next decision only if needed."
 triggers: ["/we-done-yet"]

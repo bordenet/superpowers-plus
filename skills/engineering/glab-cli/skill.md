@@ -2,7 +2,7 @@
 name: glab-cli
 disable-model-invocation: true
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 auto_invoke: false
 description: Install and authenticate glab or use it to manage merge requests, CI pipelines, variables and issues or call the project API. Includes installation and authentication for hosted and self-managed instances.
 summary: "Use when: installing glab, signing in, or working with merge requests, pipelines, variables, issues or API endpoints via glab."

@@ -31,7 +31,7 @@ The installer automatically:
 ## Verify Installation
 
 ```bash
-node ~/.codex/superpowers-augment/superpowers-augment.js find-skills
+node ~/.codex/superpowers-cli/superpowers-cli.js find-skills
 # Expected: the 126 superpowers-plus skills (14 bundled from obra/superpowers), plus any others installed
 ```
 

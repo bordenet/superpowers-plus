@@ -2,7 +2,7 @@
 name: explain-like-im-five
 disable-model-invocation: true
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 triggers: ["/eli5", "explain this simply", "explain like I'm five", "explain like i'm 5", "break this down", "help me understand", "what does this mean", "explain this concept", "make this easier to understand"]
 anti_triggers: ["summarize this", "condense this", "tl;dr", "rewrite this for a simpler audience", "simplify this writing", "full architecture review", "deep technical explanation", "detailed technical writeup", "give me the technical deep-dive", "code review", "security review", "debug this"]
 description: Use when a user wants a clear, plain-language explanation of a concept, error, question, or artifact that preserves technical nuance rather than childish oversimplification. Supports explicit-subject `/eli5 <topic>` and context-derived bare `/eli5`.

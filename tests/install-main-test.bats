@@ -2,7 +2,7 @@
 # install-main-test.bats — integration tests for install_skills() in install.sh
 #
 # Covers: skill deployment to SKILLS_DIR and CLAUDE_SKILLS_DIR, manifest
-# creation, _shared/ deployment, and the --skip-augment flag.
+# creation, _shared/ deployment, and category filters.
 
 REPO_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)"
 INSTALLER="$REPO_ROOT/install.sh"
@@ -49,7 +49,7 @@ _init_profile() {
 #!/usr/bin/env bash
 case "${1:-}" in
     --version) echo "git version 2.39.0 (stub)"; exit 0 ;;
-    rev-parse) exit 1 ;;   # not a git repo — suppresses hook install
+    -C|rev-parse) exit 1 ;;   # not a git repo — suppresses hook install
     *) exit 0 ;;
 esac
 STUB
@@ -78,7 +78,7 @@ setup_file() {
     (
         _init_profile "$DEFAULT_INSTALL_HOME" "$DEFAULT_INSTALL_BIN"
         printf 'actual installer\n' >> "$DEFAULT_INSTALL_CALLS"
-        bash "$INSTALLER" --yes --skip-augment
+        bash "$INSTALLER" --yes
     ) > "$DEFAULT_INSTALL_LOG" 2>&1 || rc=$?
     printf '%s\n' "$rc" > "$DEFAULT_INSTALL_STATUS"
     if [[ "$rc" -ne 0 ]]; then cat "$DEFAULT_INSTALL_LOG"; return "$rc"; fi
@@ -113,7 +113,7 @@ teardown() {
 }
 
 _run_installer() {
-    run bash "$INSTALLER" --yes --skip-augment "$@"
+    run bash "$INSTALLER" --yes "$@"
 }
 
 @test "install_skills: skills deployed to CLAUDE_SKILLS_DIR" {
@@ -146,6 +146,7 @@ _run_installer() {
     while IFS= read -r name; do
         [[ -z "$name" ]] && continue
         [ -d "$skills_dir/$name" ]
+        [ -d "$HOME/.codex/skills/$name" ]
     done < "$manifest"
 }
 
@@ -206,7 +207,7 @@ _run_installer() {
 @test "--categories: bare re-run with no flag reuses the remembered selection" {
     _run_installer --categories security
     [ "$status" -eq 0 ]
-    run bash "$INSTALLER" --yes --skip-augment
+    run bash "$INSTALLER" --yes
     [ "$status" -eq 0 ]
     [[ "$output" == *"Reusing remembered category selection: security"* ]]
     [ -d "$HOME/.claude/skills/public-repo-ip-audit" ]
@@ -290,7 +291,7 @@ _run_installer() {
     # loop were buggy (e.g. dropped or reordered other args), --dry-run
     # would never reach uninstall.sh and this would fall through to a
     # real (interactive-prompting) removal attempt instead.
-    _run_installer --skip-augment
+    _run_installer
     run bash "$INSTALLER" --uninstall --dry-run --yes
     [ "$status" -eq 0 ]
     [[ "$output" == *"[DRY-RUN] Would remove:"* ]]

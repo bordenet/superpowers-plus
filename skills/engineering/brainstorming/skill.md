@@ -1,7 +1,7 @@
 ---
 name: brainstorming
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 # Override rationale: condensed, procedural, gate-enforced port of
 # obra/superpowers brainstorming at v7.0.1 (2ce8aa15), the latest release:
 # look before asking, echo-first message, play-it-back, approaches in their

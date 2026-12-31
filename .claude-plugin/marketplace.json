@@ -9,7 +9,7 @@
     {
       "name": "superpowers-plus",
       "description": "AI slop detection (300+ patterns, 0-100 scoring) and elimination (GVR loop) plus 126 skills for engineering gates, wiki, issue tracking, security audits, and productivity orchestration.",
-      "version": "5.4.0",
+      "version": "6.0.0",
       "source": "./"
     }
   ]

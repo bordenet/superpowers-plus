@@ -74,26 +74,6 @@ skills/engineering/code-review-battery/
 
 ## Platform Dispatch
 
-### Augment.ai
-
-Uses `sub-agent-code-reviewer` with unique names. All activated reviewers fire in parallel:
-
-```text
-# Dispatched by the coordinator (the orchestrating agent):
-sub-agent-code-reviewer(name="battery-defect-finder", instruction=<defect-finder.md prompt + diff + source context>)
-sub-agent-code-reviewer(name="battery-design-critic", instruction=<design-critic.md prompt + diff>)
-sub-agent-code-reviewer(name="battery-guardian", instruction=<guardian.md prompt + diff + source context>)
-sub-agent-code-reviewer(name="battery-standards", instruction=<standards-enforcer.md prompt + diff>)
-# Performance Analyst skipped if no perf-sensitive code
-```
-
-**Why `sub-agent-code-reviewer`?**
-
-- Purpose-built sub-agent type for code review tasks in Augment workspaces
-- Pre-configured with workspace access — no manual setup needed
-- Supports parallel dispatch with unique names
-- Reviewer behavior is controlled by the instruction prompt
-
 ### Claude Code
 
 Two options (prefer Option A):
@@ -239,14 +219,6 @@ delegate to the battery when available.
 
 ## Installation
 
-### Augment.ai
-
-```bash
-# Install runtime files only (exclude DESIGN.md, PRD.md)
-rsync -av --exclude='DESIGN.md' --exclude='PRD.md' \
-  skills/engineering/code-review-battery/ ~/.agents/skills/code-review-battery/
-```
-
 ### Claude Code
 
 ```bash
@@ -263,7 +235,7 @@ done
 
 | Date | Experiment | Result | Impact on Design |
 |------|-----------|--------|-----------------|
-| 2026-03-27 | V1: Parallel dispatch smoke test | ✅ PASS — 5 simultaneous sub-agent calls returned successfully | Confirms Augment dispatch is viable. No concurrency limit at N=5. Later switched to `sub-agent-code-reviewer`. |
+| 2026-03-27 | V1: Parallel dispatch smoke test | ✅ PASS — 5 simultaneous sub-agent calls returned successfully | Five reviewers completed in the historical test. |
 | 2026-03-27 | V2: Defect Finder prompt test | ✅ PASS — Found 1 Important + 1 Minor real issue, 0 false positives | Prompt format works. Found genuine intent-routing ordering bug + stemming redundancy. |
 | 2026-03-27 | V2: Guardian prompt test (file refs) | ❌ FAIL — Sub-agent couldn't access diff from file references | **CRITICAL LEARNING**: Diff must be INLINE in instruction. Sub-agents don't inherit parent conversation context. |
 | 2026-03-27 | V2: Standards Enforcer test (file refs) | ❌ FAIL — Same as Guardian | Same fix: inline diff content. |
@@ -278,7 +250,7 @@ done
 ### Design Constraint Discovered (V2)
 
 **Sub-agents do not inherit the parent agent's conversation context.** While
-`sub-agent-code-reviewer` has workspace access (can read files, run commands),
+A workspace-enabled reviewer has workspace access (can read files, run commands),
 it starts with a blank conversation — it doesn't know what diff you're reviewing
 unless you tell it. Providing diff and source context inline in the instruction
 ensures reviewers have exactly the right information without needing to navigate

@@ -883,7 +883,7 @@ class TodoEngineTests(unittest.TestCase):
 
 
 class FileProtectionTests(unittest.TestCase):
-    """Tests for OS-level chmod write protection (0444 → save-file can't write)."""
+    """Tests for OS-level chmod write protection (0444 → direct writes fail)."""
 
     def setUp(self):
         self.engine = load_engine()
@@ -933,7 +933,7 @@ class FileProtectionTests(unittest.TestCase):
         """A 0444 file should raise PermissionError on direct open('w')."""
         eng = self.engine
         eng.write_file(str(self.todo_path), SAMPLE_TODO)
-        # Now try to write directly — this is what save-file would do
+        # Now try to write directly
         with self.assertRaises(PermissionError):
             with open(str(self.todo_path), "w") as f:
                 f.write("garbage")

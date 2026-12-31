@@ -62,7 +62,7 @@ const isSuperpower = skill.triggers && skill.triggers.length > 0;
 
 | File | Change |
 |------|--------|
-| `superpowers-augment.js` | Extract `triggers` from frontmatter, add `isSuperpower` flag, support `find-skills superpowers\|explicit` |
+| `superpowers-cli.js` | Extract `triggers` from frontmatter, add `isSuperpower` flag, support `find-skills superpowers\|explicit` |
 | `docs/ARCHITECTURE.md` | Add "Terminology" section, clarify frontmatter fields |
 | `docs/CONTRIBUTING.md` | Add "Superpowers vs Explicit Skills" guidance |
 | `skills/productivity/superpowers-help/skill.md` | Distinguish types in output |
@@ -72,13 +72,13 @@ const isSuperpower = skill.triggers && skill.triggers.length > 0;
 
 ```bash
 # List all skills (categorized)
-node ~/.codex/superpowers-augment/superpowers-augment.js find-skills
+node ~/.codex/superpowers-cli/superpowers-cli.js find-skills
 
 # List only superpowers (auto-triggered)
-node ~/.codex/superpowers-augment/superpowers-augment.js find-skills superpowers
+node ~/.codex/superpowers-cli/superpowers-cli.js find-skills superpowers
 
 # List only explicit skills
-node ~/.codex/superpowers-augment/superpowers-augment.js find-skills explicit
+node ~/.codex/superpowers-cli/superpowers-cli.js find-skills explicit
 ```
 
 ## Alternatives Considered

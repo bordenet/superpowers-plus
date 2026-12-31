@@ -158,7 +158,7 @@ test('buildPipeline excludes a skill whose non-optional producer fails to resolv
 
 // Bug-hunt regression: buildPipeline discarded resolve(targetSkill)'s return
 // value, so it reported error: null even when the target itself never made
-// it into the pipeline (see test above) -- callers like superpowers-augment.js
+// it into the pipeline (see test above) -- callers like superpowers-cli.js
 // treat error === null as full success.
 test('buildPipeline reports TARGET_RESOLUTION_FAILED when the target itself fails to resolve', () => {
     const target = makeSkill('needs-ghost-2', {

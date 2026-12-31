@@ -17,7 +17,7 @@ Listing metadata means the UTF-8 byte length of parsed `name` concatenated with 
 | This suite within the installed shared root | 58 | 17,285 |
 | Eight selected core skills, source metadata | 8 | 2,390 |
 
-The shared-root inventory includes root-level directory symlinks as well as physical packages. Its metadata total does not apply Claude's manual-only filter. Source flags project the Claude listing; discovery of skills by Augment and Codex still needs host probes.
+The shared-root inventory includes directory symlinks and physical packages. Count each listing once.
 
 The source and installed always-on rule file each measure 4,887 bytes. Running the source adapter's bootstrap against the installed skill store in an empty scratch HOME produced 1,020 stdout bytes and zero stderr bytes. The source and installed adapter files have matching SHA-256 hashes. That capture excludes pre-existing workflow state and is separate from host-injected instructions and listings.
 
@@ -54,7 +54,7 @@ Run all tools with a fresh scratch HOME and scratch TMPDIR. Real installer tests
 
 1. Run `python3 tools/resident-cost-report.py --repo --repo-root <pinned-source> --json`. At this base it reports 125 scanned skills, 25 automatic and 100 manual entries, 7,345 listing bytes, and zero parse failures.
 2. Send a JSON array of source skill paths to `node tools/frontmatter-batch.js`; aggregate decoded names and descriptions separately for all, manual-only and core entries. For the installed shared root, include registered root-level symlink packages and aggregate suite membership by the parsed `source` field. The reader is bounded to 64 KiB of frontmatter per file.
-3. Capture `node superpowers-augment.js bootstrap` stdout and stderr with `PERSONAL_SKILLS_DIR` and `SUPERPOWERS_SKILLS_DIR` pointing to the installed store read-only, `SPP_SOURCE_DIR` pointing to the pinned source, and `WORKFLOW_STATE_FILE` pointing into scratch HOME. Measure the captured bytes; do not count the generated index file as bootstrap stdout.
+3. Capture stdout and stderr from the pinned checkout’s original Node bootstrap command with `PERSONAL_SKILLS_DIR` and `SUPERPOWERS_SKILLS_DIR` pointing to the installed store read-only, `SPP_SOURCE_DIR` pointing to the pinned source, and `WORKFLOW_STATE_FILE` pointing into scratch HOME. Measure the captured bytes; do not count the generated index file as bootstrap stdout.
 
 Source metadata and installed metadata have different inventories. These commands measure those inventories; they do not replace a native host probe.
 
@@ -74,7 +74,7 @@ The full runner passed its `shellcheck -x`, static review, all 997 `test/` cases
 
 - `tests/compat-help-test.bats:33`: the TODO self-test expects an existing TODO file; fresh HOME has none.
 - `tests/harness/artifact-budgets.bats:74`: the smoke test requires three Claude host measurements unavailable in fresh HOME. The required P0 repository report and frontmatter/bootstrap measurements succeeded separately.
-- `tests/skip-augment-test.bats:30` and `:37`: the assertions expect target paths in `--check` output; the installer exits 0 and prints prerequisites without those paths.
+- The two retired installer assertions at lines 30 and 37 expected target paths in the prerequisite report. The installer returned success without printing those paths.
 
 A separate literal root-only ShellCheck invocation without `-x` exited 1 with SC1091 and SC2034 diagnostics; the full runner's source-following lint passed. The first sandboxed full-suite attempt also exited 1, with fixture-discovery and localhost-listener failures; those did not recur in the corrected run. No product or test changes were made to clear failures. This is a recorded red local baseline, not an all-green claim.
 
