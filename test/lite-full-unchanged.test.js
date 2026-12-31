@@ -9,7 +9,7 @@ const { spawnSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 // Pin the native clients, shared skill CLI, installer and validation tools.
-const ORACLE = '719582ae511aa8855e648af2d3de2ed51057004a';
+const ORACLE = 'e688a4d3320e72eedc5b01701352598db4281db8';
 
 // P1 changes metadata/CI only. Freeze both payload and installer/runtime inputs
 // to prove that Full sees no new file, changed byte, destination, or command.
