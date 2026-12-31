@@ -9,7 +9,7 @@ const { spawnSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 // Pin the 5.4.0 installer, push policy, managed uninstall and validation tools.
-const ORACLE = 'c5e5d73cf02b18e1cee6e81919ee5700ca2e247b';
+const ORACLE = '719582ae511aa8855e648af2d3de2ed51057004a';
 
 // P1 changes metadata/CI only. Freeze both payload and installer/runtime inputs
 // to prove that Full sees no new file, changed byte, destination, or command.
