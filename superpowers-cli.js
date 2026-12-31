@@ -683,7 +683,7 @@ switch (command) {
             console.error('\nOptions:');
             console.error('  --tfidf      Force TF-IDF mode (fast, offline)');
             console.error('  --embedding  Force OpenAI embeddings (requires OPENAI_API_KEY)');
-            console.error('  (default)    Auto-select best available method');
+            console.error('  (default)    Local TF-IDF, even when an API key is present');
             process.exit(1);
         }
 
@@ -696,7 +696,8 @@ switch (command) {
         if (useEmbedding) method = 'embedding';
 
         const routerInfo = getRouterInfo();
-        const actualMethod = method === 'auto' ? routerInfo.default : method;
+        const actualMethod = method === 'embedding' && routerInfo.embedding.available
+            ? 'embedding' : routerInfo.default;
 
         try {
             // Fetch extra matches to account for internal filtering

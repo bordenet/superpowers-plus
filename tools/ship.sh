@@ -148,7 +148,8 @@ _aggregate_check_state() {
 
 ###############################################################################
 # Subscribe before taking the initial snapshot. Completions during that query
-# stay queued on the pipe. No events means no further check requests.
+# stay queued on the pipe. Standalone --all also reconciles once at EOF
+# because a push workflow can finish without a corresponding PR event.
 _open_pr_head() {
   gh pr view "$1" --json state,headRefOid --jq 'select(.state == "OPEN") | .headRefOid'
 }
@@ -200,27 +201,41 @@ _read_check_events() {
   local url=$1 line event_id checks state last='' seen=' ' rc head=${3:-}
   local query=(pr checks "$url")
   if [[ "${2:-}" != --all ]]; then query+=(--required); fi
-  while IFS= read -r line; do
-    case "$line" in
-      'Listening for events.'*)
-        # A new subscription can have missed a change during a disconnect.
-        if [[ -z "$head" ]]; then
-          head=$(_open_pr_head "$url") || return 1
-          [[ -n "$head" ]] || return 1
-        fi ;;
-      com.github.pull_request.check_suite.status.changed.v1$'\t'*)
-        IFS=$'\t' read -r _ event_id <<< "$line"
-        [[ -n "$event_id" && "$seen" != *" $event_id "* ]] || continue
-        seen+="$event_id " ;;
-      com.github.pull_request.head.changed.v1*|com.github.pull_request.state.changed.v1*)
-        echo '[ship] PR head or lifecycle changed. Recheck the candidate.' >&2
-        return 1 ;;
-      *) continue ;;
-    esac
+  local subscribed=0 final=0
+  while :; do
+    if ! IFS= read -r line; then
+      [[ "${2:-}" == --all && "$subscribed" == 1 && "$final" == 0 ]] || break
+      final=1
+    else
+      case "$line" in
+        'Listening for events.'*)
+          subscribed=1
+          # A new subscription can have missed a change during a disconnect.
+          if [[ -z "$head" ]]; then
+            head=$(_open_pr_head "$url") || return 1
+            [[ -n "$head" ]] || return 1
+          fi ;;
+        com.github.pull_request.check_suite.status.changed.v1$'\t'*)
+          IFS=$'\t' read -r _ event_id <<< "$line"
+          [[ -n "$event_id" && "$seen" != *" $event_id "* ]] || continue
+          seen+="$event_id " ;;
+        com.github.pull_request.head.changed.v1*|com.github.pull_request.state.changed.v1*)
+          echo '[ship] PR head or lifecycle changed. Recheck the candidate.' >&2
+          return 1 ;;
+        *) continue ;;
+      esac
+    fi
     rc=0
     checks=$(gh "${query[@]}" --json name,bucket \
-      --jq '.[] | [.name, .bucket] | @tsv') || rc=$?
+      --jq '.[] | [.name, .bucket] | @tsv' 2>"$SHIP_LISTENER_DIR/check-error") || rc=$?
+    # gh exits 1 before Actions registers any checks. Only this diagnostic
+    # means pending. An authentication or API error must still stop the wait.
+    if [[ "$rc" == 1 && -z "$checks" ]] &&
+       grep -Eq '^no (required )?checks reported on the .* branch$' "$SHIP_LISTENER_DIR/check-error"; then
+      rc=8
+    fi
     if (( rc != 0 && rc != 8 )); then
+      cat "$SHIP_LISTENER_DIR/check-error" >&2
       echo "[ship] Could not verify checks (gh exit $rc). Stopping." >&2
       return 1
     fi

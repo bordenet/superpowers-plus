@@ -75,8 +75,17 @@ for dir in "${SOURCE_DIRS[@]}"; do
 done
 while IFS= read -r installed; do
   skill=$(basename "$installed")
-  [[ "$skill" == "_shared" || "$skill" == "doctor-backups" ]] && continue
+  [[ "$skill" == "_shared" || "$skill" == "doctor-backups" || "$skill" == ".system" ]] && continue
   if [[ -z "${_source_skill_names[$skill]:-}" ]]; then
+    # Only a managed frontmatter marker establishes ownership. Never offer
+    # to purge a user's own skill or a different tool's install.
+    local marker="$installed/skill.md"
+    [[ -f "$marker" ]] || marker="$installed/SKILL.md"
+    [[ -f "$marker" && ! -L "$marker" ]] || continue
+    awk 'NR == 1 && $0 != "---" { exit 1 }
+         NR > 1 && /^---$/ { closed=1; exit }
+         /^source: superpowers-plus$/ { owned=1 }
+         END { exit !(owned && closed) }' "$marker" || continue
     echo "🟡 WARNING: $skill — orphaned install (not in any source repo)"
     echo "  ℹ️  To remove: re-run with --fix --purge-orphans"
     ((WARNINGS++))
