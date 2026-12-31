@@ -286,8 +286,7 @@ _doctor_todo_path() {
   fi
 
   if [[ -z "$todo_path" ]]; then
-    echo "🟡 WARNING: TODO path not configured in .todo-registry or .env"
-    WARNINGS=$((WARNINGS + 1))
+    echo "🔵 INFO: Optional TODO tracking is not configured"
     return
   fi
 

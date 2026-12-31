@@ -45,6 +45,11 @@ setup_file() {
   cp "$REPO_ROOT"/skills/engineering/brainstorming/references/*.md \
      "$STANDALONE_TMP/home/.codex/skills/sp-brainstorm/references/"
 
+  local root="$STANDALONE_TMP/home/.codex/skills"
+  mkdir -p "$root"/{.system,personal-only,retired-managed}
+  printf '%s\n' --- 'name: personal-only' --- 'source: superpowers-plus' > "$root/personal-only/skill.md"
+  printf '%s\n' --- 'name: retired-managed' 'source: superpowers-plus' --- > "$root/retired-managed/skill.md"
+
   # .env points the standalone doctor at the real checkout (single-quote
   # escaped, matching lib/install/deploy.sh register_source_repo).
   local spp="${REPO_ROOT//\'/\'\\\'\'}"
@@ -94,4 +99,11 @@ _out() { cat "$STANDALONE_TMP/doctor.out"; }
 @test "standalone doctor Check 22 resolves todo-archive.sh (no smoke-test failure)" {
   run _out
   [[ "$output" != *"TODO archive smoke test"* ]]
+}
+
+@test "only a managed frontmatter marker makes a skill an orphan candidate" {
+  run _out
+  [[ "$output" == *"retired-managed — orphaned install"* ]]
+  [[ "$output" != *".system — orphaned install"* ]]
+  [[ "$output" != *"personal-only — orphaned install"* ]]
 }

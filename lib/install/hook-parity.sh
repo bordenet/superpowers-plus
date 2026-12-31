@@ -81,9 +81,37 @@ check_hook_parity() {
 
     for src_file in "$src_dir"/*.sh; do
         [[ -f "$src_file" ]] || continue
-        total=$((total + 1))
         hook="$(basename "$src_file")"
         dst_file="$dst_dir/$hook"
+        # The separate review-strategy installer refreshes existing opt-ins
+        # only. A registered but missing hook must still be reported.
+        if [[ "$hook" == pre-tool-use-review-strategy.sh && ! -e "$dst_file" && ! -L "$dst_file" ]]; then
+            local settings="${dst_dir%/}/../settings.json"
+            [[ -e "$settings" || -L "$settings" ]] || continue
+            local registration
+            if ! registration=$(python3 -I - "$settings" "$hook" <<'PY'
+import json, shlex, sys
+from pathlib import Path
+
+profile, name = sys.argv[1:]
+with open(profile, encoding="utf-8") as stream:
+    groups = json.load(stream).get("hooks", {}).get("PreToolUse", [])
+
+def matches(item):
+    if item.get("type") != "command":
+        return False
+    words = shlex.split(item["command"])
+    return bool(words and Path(words[-1]).name == name)
+
+print("registered" if any(matches(h) for g in groups for h in g.get("hooks", [])) else "absent")
+PY
+            ); then
+                unreadable+=("settings.json")
+                continue
+            fi
+            [[ "$registration" == registered ]] || continue
+        fi
+        total=$((total + 1))
 
         if [[ ! -f "$dst_file" ]]; then
             missing+=("$hook")

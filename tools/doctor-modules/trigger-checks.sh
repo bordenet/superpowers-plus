@@ -48,6 +48,10 @@ done
 # <overlay>/tools/doctor-explicit-skills.txt, and register the overlay as
 # <PREFIX>_SOURCE_DIR in ~/.codex/.env.
 KNOWN_COLLISION_GROUPS=(
+  # Authorization, review and branch selection are separate steps of the same operation.
+  "push-authorization-gate sp-commit"
+  "branch-flow-gate sp-finish"
+  "branch-flow-gate git-branch-conventions"
   # Hub→child: thinking-orchestrator delegates to specialized skills.
   # Names are INSTALLED dir names (from ~/.codex/skills/), not source dir names:
   #   think-twice → sp-rethink, progressive-harsh-review → sp-phr,
