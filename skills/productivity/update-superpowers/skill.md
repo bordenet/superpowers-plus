@@ -77,7 +77,7 @@ sp-update --verbose
 4. Runs `install.sh --yes` to redeploy
    - The 14 obra/superpowers core skills ship inside superpowers-plus (since v2.6.0), so there is no separate core repo to update
    - Deploys superpowers-plus assets and skills to ~/.codex/skills/
-   - Then reruns `install.sh --yes` in each managed overlay repo under ~/.codex/superpowers-*/
+   - Then reruns `install.sh --yes` in each managed overlay repo under `~/.codex/superpowers-*/`
 
 **Rules:**
 - sp-update is the primary tool for updating superpowers-plus

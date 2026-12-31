@@ -8,6 +8,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [6.0.1] - 2026-12-30
+
+### Fixed
+
+- Keep one PR listener active while GitHub registers checks. Reconcile the original open head once when a standalone all-checks stream ends.
+- Match skills offline by default. Use `--embedding` to opt into the remote service.
+- Protect user and host skills from orphan cleanup. Distinguish optional components from missing registered hooks and report intentional trigger pairs accurately.
+
 ## [6.0.0] - 2026-12-30
 
 ### Migration
@@ -301,6 +309,7 @@ This release addresses the [Code Red publication incident](https://github.com/bo
 - Trailing newline issues in 67+ files
 - Shell script shebangs standardized
 
+[6.0.1]: https://github.com/bordenet/superpowers-plus/compare/v6.0.0...v6.0.1
 [6.0.0]: https://github.com/bordenet/superpowers-plus/compare/v5.4.0...v6.0.0
 [5.4.0]: https://github.com/bordenet/superpowers-plus/compare/v5.3.0...v5.4.0
 [1.0.0]: https://github.com/bordenet/superpowers-plus/releases/tag/v1.0.0

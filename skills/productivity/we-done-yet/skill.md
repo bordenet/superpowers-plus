@@ -14,6 +14,12 @@ coordination:
   enables: []
   escalates_to: []
   internal: false
+composition:
+  consumes: [user-intent]
+  produces: [session-closeout]
+  capabilities: [session-closeout]
+  priority: 10
+  optional: true
 ---
 
 # we-done-yet

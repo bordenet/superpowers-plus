@@ -214,3 +214,22 @@ install_all() { cp "$SRC"/*.sh "$DST/"; }
     ! grep -q 'log_warn "  output: \$guardrails_out"' "$REPO_ROOT/install.sh"
     grep -q "printf '  output: %s" "$REPO_ROOT/install.sh"
 }
+
+@test "hook parity: optional strategy only counts when registered or installed" {
+    install_all
+    echo true > "$SRC/pre-tool-use-review-strategy.sh"
+    run_parity
+    [[ "$output" == *"3/3 installed hooks match source"* ]]
+    printf '%s\n' '{"notes":"pre-tool-use-review-strategy.sh"}' > "$DST/../settings.json"
+    run_parity
+    [[ "$output" == *"3/3 installed hooks match source"* ]]
+    echo '{' > "$DST/../settings.json"
+    run_parity
+    [[ "$output" == *"unreadable=1"* ]]
+    printf '%s\n' '{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"/bin/bash /hooks/pre-tool-use-review-strategy.sh"}]}]}}' > "$DST/../settings.json"
+    run_parity
+    [[ "$output" == *"MISSING   pre-tool-use-review-strategy.sh"* ]]
+    echo false > "$DST/pre-tool-use-review-strategy.sh"
+    run_parity
+    [[ "$output" == *"STALE     pre-tool-use-review-strategy.sh"* ]]
+}

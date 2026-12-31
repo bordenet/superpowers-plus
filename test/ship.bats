@@ -271,6 +271,14 @@ case "$1 $2" in
   'pr checks')
     touch "$REPO_ROOT/queried"
     n=$(grep -c '^pr checks ' "$REPO_ROOT/calls")
+    if [[ -n "${CHECKS_NOT_REGISTERED:-}" && "$n" == 1 ]]; then
+      if [[ "$*" == *--required* ]]; then
+        echo "no required checks reported on the 'feat/test' branch" >&2
+      else
+        echo "no checks reported on the 'feat/test' branch" >&2
+      fi
+      exit 1
+    fi
     cat "$REPO_ROOT/state-$n" || exit 1
     ;;
   *) exit 1 ;;
@@ -391,4 +399,40 @@ MOCK
   run env SHIP_TESTMODE=0 bash "$TOOL" --title "Fix" --summary "Avoid status loops"
   [ "$status" -eq 0 ]
   grep -q '^pr merge 11 .*--match-head-commit feat/test' "$WORK/calls"
+}
+
+@test "check wait: registration race stays on the same listener" {
+  _event_fixture
+  export CHECKS_NOT_REGISTERED=1
+  printf '%s\tfirst\n' "$complete" > "$WORK/events"
+  run _wait_for_checks "$url" --all
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"checks: pending"* ]]
+  [ "$(grep -c '^event listen ' "$WORK/calls")" -eq 1 ]
+}
+
+@test "required checks: registration race does not drop the subscription" {
+  _event_fixture
+  export CHECKS_NOT_REGISTERED=1
+  printf '%s\tfirst\n' "$complete" > "$WORK/events"
+  run _wait_for_checks "$url" --required
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"checks: pending"* ]]
+  [ "$(grep -c '^event listen ' "$WORK/calls")" -eq 1 ]
+}
+
+@test "standalone all: reconcile a missed terminal event exactly once" {
+  _event_fixture
+  run _wait_for_checks "$url" --all
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^pr checks ' "$WORK/calls")" -eq 2 ]
+  ! grep -q 'pr merge' "$WORK/calls"
+}
+
+@test "standalone all: final snapshot refuses a changed candidate" {
+  _event_fixture
+  touch "$WORK/change"
+  run _wait_for_checks "$url" --all
+  [ "$status" -ne 0 ]
+  [[ "$output" != *"checks: success"* ]]
 }
