@@ -102,6 +102,12 @@ A quoted fixture containing a push example still reproduced an erroneous refusal
 
 The CI policy still excluded the wiki test because of an earlier linter mismatch. Restoring it to discovery closes that gap now that CI and local validation select the same version.
 
+### Later release attempt
+
+At 21:04 the older repair worker recorded three failed Doctor assertions out of 25. It failed to render the review skill, found empty output and failed to render the development skill. These were three assertions about two inputs. The test had relied on the removed installation. A retry pointed discovery at the repository.
+
+The subsequent client migration removes the obsolete reviewer translation. The [CLI regression](../../test/use-skill-cli.test.js) renders both skills from the checkout in an empty home. This preserves coverage of skill loading when the package has been uninstalled. The [installed-client test](../../test/lite-full-installed.test.js) separately checks the shared startup guide, its references, all core destinations and every exported name. A tool that verifies recovery must work before installation as well as after it.
+
 ## If publication stalls again
 
 1. Identify one publisher, the actual loaded host policy, checked-out branch, reviewed commit and remote state. Stop duplicate publishers.

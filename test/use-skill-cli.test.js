@@ -84,6 +84,23 @@ console.log('\n--- use-skill: unknown spp: prefix (exercises forceSpp branch) --
 
 console.log('\n--- use-skill: known skill still loads ---');
 {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'review-without-install-'));
+  try {
+    for (const skill of ['requesting-code-review', 'subagent-driven-development']) {
+      const r = run(['use-skill', skill], {
+        HOME: home,
+        CODEX_HOME: path.join(home, '.codex'),
+        PERSONAL_SKILLS_DIR: path.resolve(__dirname, '..', 'skills'),
+        SUPERPOWERS_SKILLS_DIR: '/dev/null',
+        WORKFLOW_STATE_FILE: path.join(home, 'workflow.json'),
+      });
+      assert(r.code === 0, skill + ' loads from source with no installation');
+      assertContains(r.stdout, '# Skill: ' + skill, 'review instructions are rendered');
+    }
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+
   // Hermetic: do not depend on ~/.codex/skills being installed. Walk the
   // repo's domain layout the same way resolveSkillNamespace does for an
   // unprefixed name (personal dir -> findSkillInSourceRepo).
