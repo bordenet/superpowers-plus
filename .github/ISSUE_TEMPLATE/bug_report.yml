@@ -13,8 +13,10 @@ body:
       label: Platform
       options:
         - Claude Code
-        - Augment Code
-        - Both
+        - Codex
+        - Grok Build CLI
+        - Google Antigravity
+        - Multiple clients
         - Other
     validations:
       required: true

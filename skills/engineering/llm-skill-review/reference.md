@@ -60,7 +60,7 @@ Questions:
 
 ### 4) Cross-Agent Compatibility Critic
 
-Focus: Claude/Augment/Cursor differences, hook semantics, file placement, plugin assumptions, context windows, slash-command assumptions.
+Focus: Claude/Grok Build CLI/Cursor differences, hook semantics, file placement, plugin assumptions, context windows, slash-command assumptions.
 
 Start from:
 - agent-specific docs and manifests
@@ -157,7 +157,7 @@ Flag any of the following:
 
 Flag any of the following:
 - Claude-only hooks or semantics assumed to apply everywhere
-- Cursor or Augment support claimed without equivalent implementation detail
+- Cursor or Grok Build CLI support claimed without equivalent implementation detail
 - undocumented differences in plugin/config destinations
 - slash commands or invocation behavior that only one platform supports
 - tool-calling assumptions that vary by vendor/model tier

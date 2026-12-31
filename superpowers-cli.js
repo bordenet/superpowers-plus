@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 /**
- * superpowers-augment.js - Skill loader for Augment Code
- * Replaces the old superpowers-codex wrapper with direct skill discovery
+ * superpowers-cli.js - Discover, match, and load skills from the command line.
  * Compatible with obra/superpowers v4.2.0+
  */
 const fs = require('fs');
@@ -28,7 +27,7 @@ const workflowState = require('./lib/workflow-state');
 const { extractFrontmatter, findSkillFile, stripFrontmatter } = require('./lib/frontmatter');
 
 // Unified skill discovery — single source of truth for directory scanning + dedup
-const { findSkillsInDir, deduplicateSkills, findAllSkills } = require('./lib/skill-discovery');
+const { findAllSkills } = require('./lib/skill-discovery');
 
 // Shared compression — single source of truth for content stripping
 const { compressSkillContent } = require('./lib/compress');
@@ -158,58 +157,6 @@ function checkBootstrap() {
     }
 }
 
-const TOOL_MAPPINGS = [
-    [/\bTodoWrite\b/g, 'todo-crud.sh (add/complete/move/defer) — NEVER use str-replace-editor or save-file on TODO.md. Run: ~/.codex/superpowers-plus/tools/todo-crud.sh add -p P2 -d "description" -t "#tag"'],
-    [/\bTodoRead\b/g, 'todo-crud.sh cat (full file) or todo-crud.sh list (filtered) — NEVER use view tool on TODO.md directly. Run: ~/.codex/superpowers-plus/tools/todo-crud.sh cat'],
-    [/Task tool with superpowers:code-reviewer type/g, 'sub-agent-code-reviewer tool'],
-    [/Task tool \(superpowers:code-reviewer\):/g, 'sub-agent-code-reviewer tool:'],
-    [/Dispatch superpowers:code-reviewer subagent/g, 'Dispatch sub-agent-code-reviewer'],
-    [/\bcode-reviewer subagent\b/g, 'sub-agent-code-reviewer'],
-    [/\bcode reviewer subagent\b/g, 'sub-agent-code-reviewer'],
-    [/Dispatch final code-reviewer/g, 'Dispatch final sub-agent-code-reviewer'],
-    [/dispatch final code reviewer/gi, 'Dispatch final sub-agent-code-reviewer'],
-    [/\bTask\b tool(?! with superpowers:code-reviewer type| \(superpowers:code-reviewer\))/g, 'launch-process (or handle directly)'],
-    [/\bRead\b tool/g, 'view tool'],
-    [/\bWrite\b tool/g, 'save-file tool'],
-    [/\bEdit\b tool/g, 'str-replace-editor tool'],
-    [/`Read`/g, '`view`'],
-    [/`Write`/g, '`save-file`'],
-    [/`Edit`/g, '`str-replace-editor`'],
-    [/\bBash\b tool/g, 'launch-process tool'],
-    [/`Bash`/g, '`launch-process`'],
-    [/Skill tool/g, 'superpowers-augment use-skill command'],
-    [/superpowers-codex/g, 'superpowers-augment'],
-];
-
-function transformOutput(text) {
-    let result = text;
-    for (const [pattern, replacement] of TOOL_MAPPINGS) {
-        result = result.replace(pattern, replacement);
-    }
-    return result;
-}
-
-// extractFrontmatter and findSkillFile are imported from ./lib/frontmatter (see top of file)
-
-/**
- * Check if required MCP servers are registered in ~/.augment/settings.json.
- * Returns array of missing server names (empty = all good).
- */
-function checkMcpPrerequisites(requiredServers) {
-    if (!requiredServers || requiredServers.length === 0) return [];
-    const settingsPath = path.join(homeDir, '.augment', 'settings.json');
-    try {
-        const settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
-        const registered = Object.keys(settings.mcpServers || {});
-        return requiredServers.filter(s => !registered.includes(s));
-    } catch (_) {
-        return requiredServers; // Can't read settings → assume all missing
-    }
-}
-
-
-// findSkillsInDir, stripFrontmatter, deduplicateSkills — imported from lib/ (see top of file)
-
 function findSkills(filterMode = 'all') {
     const deduped = findAllSkills(PERSONAL_SKILLS_DIR, SUPERPOWERS_SKILLS_DIR);
     // Categorize
@@ -275,10 +222,10 @@ function findSkills(filterMode = 'all') {
         console.log(`  🔴 ${highCost.length} high-cost skills (≥2000 tokens): ${highCost.map(s => s.name).join(', ')}`);
     }
     console.log('Usage:');
-    console.log('  node ~/.codex/superpowers-augment/superpowers-augment.js use-skill <skill-name>   # Load a specific skill');
-    console.log('  superpowers-augment find-skills              # List all skills');
-    console.log('  superpowers-augment find-skills superpowers  # List only superpowers (auto-triggered)');
-    console.log('  superpowers-augment find-skills explicit     # List only explicit skills\n');
+    console.log('  node ~/.codex/superpowers-cli/superpowers-cli.js use-skill <skill-name>   # Load a specific skill');
+    console.log('  node ~/.codex/superpowers-cli/superpowers-cli.js find-skills              # List all skills');
+    console.log('  node ~/.codex/superpowers-cli/superpowers-cli.js find-skills superpowers  # List only superpowers (auto-triggered)');
+    console.log('  node ~/.codex/superpowers-cli/superpowers-cli.js find-skills explicit     # List only explicit skills\n');
     console.log('Naming convention:');
     console.log('  skill-name              → from ~/.codex/skills/ (personal/superpowers-plus)');
     console.log('  Personal skills override superpowers skills when names match.');
@@ -376,7 +323,7 @@ function resolveSkillNamespace(skillName) {
 function useSkill(skillName, options = {}) {
     if (!skillName) {
         console.error('Error: skill name required');
-        console.error('Usage: node ~/.codex/superpowers-augment/superpowers-augment.js use-skill <skill-name>');
+        console.error('Usage: node ~/.codex/superpowers-cli/superpowers-cli.js use-skill <skill-name>');
         process.exit(1);
     }
 
@@ -387,9 +334,9 @@ function useSkill(skillName, options = {}) {
         console.error('');
         console.error('You MUST bootstrap before using skills. Run this FIRST:');
         console.error('');
-        console.error('  node ~/.codex/superpowers-augment/superpowers-augment.js bootstrap');
+        console.error('  node ~/.codex/superpowers-cli/superpowers-cli.js bootstrap');
         console.error('');
-        console.error('Then retry: node ~/.codex/superpowers-augment/superpowers-augment.js use-skill ' + skillName);
+        console.error('Then retry: node ~/.codex/superpowers-cli/superpowers-cli.js use-skill ' + skillName);
         console.error('');
         console.error('WHY: Bootstrap establishes session context, priority ordering,');
         console.error('and red-flag detection. Without it, skills fire in isolation');
@@ -419,7 +366,7 @@ function useSkill(skillName, options = {}) {
         if (suggestions.length > 0) {
             console.error('Did you mean: ' + suggestions.join(', ') + '?');
         }
-        console.error('Run "superpowers-augment find-skills" to see available skills');
+        console.error('Run "node ~/.codex/superpowers-cli/superpowers-cli.js find-skills" to see available skills');
         process.exit(1);
     }
     const content = fs.readFileSync(skillFile, 'utf8');
@@ -447,7 +394,7 @@ function useSkill(skillName, options = {}) {
                 console.log('\nNo summary available.');
             }
             console.log(`\nToken cost: ~${tokens} tokens (${tier})`);
-            console.log(`Load full skill? \`node ~/.codex/superpowers-augment/superpowers-augment.js use-skill ${skillName}\``);
+            console.log(`Load full skill? \`node ~/.codex/superpowers-cli/superpowers-cli.js use-skill ${skillName}\``);
         }
         return;
     }
@@ -456,24 +403,18 @@ function useSkill(skillName, options = {}) {
     // Respect per-skill compress: false frontmatter opt-out
     const fm = extractFrontmatter(skillFile);
 
-    // Check MCP prerequisites before loading skill content
-    const missingMcp = checkMcpPrerequisites(fm.requires_mcp);
-    if (missingMcp.length > 0) {
-        console.error('');
-        console.error('⚠️  MISSING MCP SERVER' + (missingMcp.length > 1 ? 'S' : '') + ': ' + missingMcp.join(', '));
-        console.error('This skill requires MCP server' + (missingMcp.length > 1 ? 's' : '') + ' not registered in ~/.augment/settings.json.');
+    // The invoking host owns MCP configuration. List declared prerequisites
+    // without guessing which servers are registered or reachable.
+    if (fm.requires_mcp.length > 0) {
+        console.error('Required MCP servers: ' + fm.requires_mcp.join(', '));
         if (fm.mcp_install_hint) {
-            console.error('');
-            console.error('Install: bash ' + fm.mcp_install_hint.replace(/^~/, homeDir));
+            console.error('If needed, install with: bash ' + fm.mcp_install_hint.replace(/^~/, homeDir));
         }
-        console.error('Then restart your IDE to load the new MCP server.');
-        console.error('');
     }
 
     const compressed = fm.compress === false ? stripped : compressSkillContent(stripped);
-    const transformed = transformOutput(compressed);
     console.log('# Skill: ' + skillName + '\n');
-    console.log(transformed);
+    console.log(compressed);
 
     // Record skill invocation in workflow state (advisory, non-blocking)
     try {
@@ -591,7 +532,7 @@ function detectAliasCollisions() {
     }
     for (const [alias, owners] of aliasMap) {
         if (owners.length > 1) {
-            console.error(`[superpowers-augment] WARNING: Alias "${alias}" claimed by multiple skills: ${owners.join(', ')} — first match wins`);
+            console.error(`[superpowers-cli] WARNING: Alias "${alias}" claimed by multiple skills: ${owners.join(', ')} — first match wins`);
         }
     }
 }
@@ -649,8 +590,8 @@ function emitSkillIndex() {
 
     // Emit count + load command + disambiguation hint.
     console.log(`${superpowers.length} superpowers (auto-trigger) + ${explicit.length} explicit skills installed.`);
-    console.log('Load: `node ~/.codex/superpowers-augment/superpowers-augment.js use-skill <name>`');
-    console.log('Unsure which skill? `node ~/.codex/superpowers-augment/superpowers-augment.js match-skills "your query"`');
+    console.log('Load: `node ~/.codex/superpowers-cli/superpowers-cli.js use-skill <name>`');
+    console.log('Unsure which skill? `node ~/.codex/superpowers-cli/superpowers-cli.js match-skills "your query"`');
 }
 
 
@@ -785,7 +726,7 @@ switch (command) {
             // existed -- guard rather than print "Top match: **undefined**".
             if (matches.length > 0) {
                 console.log(`\nTop match: **${matches[0].name}**`);
-                console.log(`\nTo use: \`node ~/.codex/superpowers-augment/superpowers-augment.js use-skill ${matches[0].name}\``);
+                console.log(`\nTo use: \`node ~/.codex/superpowers-cli/superpowers-cli.js use-skill ${matches[0].name}\``);
             } else {
                 console.log('\nNo matching skills found (all candidates were excluded by an anti_trigger veto).');
             }
@@ -845,25 +786,25 @@ switch (command) {
     }
 
     default:
-        console.log('Superpowers for Augment\n');
+        console.log('Superpowers CLI\n');
         console.log('Usage:');
-        console.log('  node superpowers-augment.js bootstrap              # Initialize session');
-        console.log('  node superpowers-augment.js use-skill <name>       # Load a specific skill');
-        console.log('  node superpowers-augment.js use-skill sp-<name>   # sp-X → superpowers-X shorthand');
-        console.log('  node superpowers-augment.js use-skill spp:<name>  # Load from superpowers-plus source');
-        console.log('  node superpowers-augment.js use-skill spo:<name>  # Load from overlay source repo');
-        console.log('  node superpowers-augment.js use-skill spp-<name>  # spp-X from superpowers-plus source');
-        console.log('  node superpowers-augment.js find-skills            # List all (categorized)');
-        console.log('  node superpowers-augment.js find-skills superpowers # List auto-triggered only');
-        console.log('  node superpowers-augment.js find-skills explicit   # List explicit-invoke only');
+        console.log('  node superpowers-cli.js bootstrap              # Initialize session');
+        console.log('  node superpowers-cli.js use-skill <name>       # Load a specific skill');
+        console.log('  node superpowers-cli.js use-skill sp-<name>   # sp-X → superpowers-X shorthand');
+        console.log('  node superpowers-cli.js use-skill spp:<name>  # Load from superpowers-plus source');
+        console.log('  node superpowers-cli.js use-skill spo:<name>  # Load from overlay source repo');
+        console.log('  node superpowers-cli.js use-skill spp-<name>  # spp-X from superpowers-plus source');
+        console.log('  node superpowers-cli.js find-skills            # List all (categorized)');
+        console.log('  node superpowers-cli.js find-skills superpowers # List auto-triggered only');
+        console.log('  node superpowers-cli.js find-skills explicit   # List explicit-invoke only');
         console.log('');
         console.log('Skill Matching (find skills by intent):');
-        console.log('  node superpowers-augment.js match-skills <query>   # Auto-select best method');
-        console.log('  node superpowers-augment.js match-skills --tfidf <query>  # Fast offline mode');
-        console.log('  node superpowers-augment.js match-skills --embedding <query>  # OpenAI (optional)');
-        console.log('  node superpowers-augment.js router-info            # Show available methods');
-        console.log('  node superpowers-augment.js embed-skills [--force] # Pre-embed (optional)');
-        console.log('  node superpowers-augment.js compose-pipeline <capability>  # Build auto-composition pipeline');
+        console.log('  node superpowers-cli.js match-skills <query>   # Auto-select best method');
+        console.log('  node superpowers-cli.js match-skills --tfidf <query>  # Fast offline mode');
+        console.log('  node superpowers-cli.js match-skills --embedding <query>  # OpenAI (optional)');
+        console.log('  node superpowers-cli.js router-info            # Show available methods');
+        console.log('  node superpowers-cli.js embed-skills [--force] # Pre-embed (optional)');
+        console.log('  node superpowers-cli.js compose-pipeline <capability>  # Build auto-composition pipeline');
 
         break;
 }

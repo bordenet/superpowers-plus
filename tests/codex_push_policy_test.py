@@ -106,6 +106,14 @@ class PushPolicy(unittest.TestCase):
         self.check("printf '%s\\n' 'git push origin fix/publish'", 0)
         self.check("printf '%s\\n' 'note' && git push --force origin fix/publish", 2)
 
+    def test_literal_policy_fixtures(self):
+        fixture = "cat > tests/example.py <<'PY'\nexample = 'git push origin fix/publish'\nPY"
+        self.check(fixture, 0)
+        self.check(fixture + "\ngit push --force origin fix/publish\nPY", 2)
+        self.check(fixture.replace("<<'PY'", "<<PY"), 2)
+        self.check('rg -n "git push -u" tests/example.py', 0)
+        self.check('rg -n "git push -u" tests/example.py && ' + PUSH, 2)
+
     def test_staged_hook_preserves_git_pre_push_and_retry(self):
         remote = self.home / "local.git"
         self.env["GIT_ALLOW_PROTOCOL"] = "file"

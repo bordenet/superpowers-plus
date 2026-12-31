@@ -1,7 +1,7 @@
 ---
 name: verification-before-completion
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 # Override rationale: Require evidence for each claim, with content/context-bound reuse.
 # Progress messages and history-only commits do not restart validation.
 triggers: ["/sp-verify", "verify completion", "verification before completion", "run verification check", "check evidence before completing", "verify before completing"]

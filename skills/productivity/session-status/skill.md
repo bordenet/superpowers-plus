@@ -1,7 +1,7 @@
 ---
 name: session-status
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 description: "Report where the current coding session stands: what's left, session status, where does this session stand. Covers work in flight, remaining work, questions you were asked and never answered, unresolved decisions, blockers, and a suggested session title. USE WHEN checking mid-flight what remains in a session."
 summary: "Use when: checking where this session stands mid-flight. Skip when: summarizing a call, document, or board, or tracking tasks that outlive the session."
 triggers: ["/session-status", "/sp-session-status", "what's left", "whats left",

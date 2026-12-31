@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# claude-commands-mirror.sh — emit one ~/.claude/commands/<skill>.md per Augment skill.
+# claude-commands-mirror.sh — emit one ~/.claude/commands/<skill>.md per shared skill.
 # Item 5 of the Claude Code 12-point guardrails plan.
-# Source: ~/.agents/skills/ (Augment IDE slash menu, SKILL.md format).
+# Source: ~/.agents/skills/ (shared SKILL.md format).
 # Target: ~/.claude/commands/ (Claude Code custom slash commands).
 # Idempotent: overwrites on each run, prunes stale managed entries.
 #
@@ -23,7 +23,7 @@
 # any such command mirrored by a prior run is pruned.
 set -euo pipefail
 
-SRC="${AUGMENT_MENU_DIR:-$HOME/.agents/skills}"
+SRC="${AGENT_SKILLS_DIR:-$HOME/.agents/skills}"
 DST="${CLAUDE_COMMANDS_DIR:-$HOME/.claude/commands}"
 SKILLS_DIR="${CLAUDE_SKILLS_DIR:-$HOME/.claude/skills}"
 
@@ -34,7 +34,7 @@ show_help() {
     cat <<EOF
 Usage: ${0##*/} [options]
 
-Mirror Augment IDE slash-menu skills to Claude Code custom commands.
+Mirror shared agent skills to Claude Code custom commands.
 
 Reads SKILL.md files from: $SRC
 Writes command files to:   $DST
@@ -44,6 +44,9 @@ Each \$SRC/<skill>/SKILL.md becomes \$DST/<name>.md with:
   description: "<description from SKILL.md>"
   ---
   Invoke the \`<name>\` skill ...
+
+For managed aliases such as sp-debug, the command retains its installed
+Claude skill name (systematic-debugging).
 
 A source whose frontmatter \`name:\` matches an installed skill under
 \$CLAUDE_SKILLS_DIR (directly at \$SKILLS_DIR/<name>/, or indirectly via an
@@ -82,7 +85,7 @@ done
 [[ "$WHAT_IF" -eq 1 ]] && log_info "DRY RUN (--what-if) — no files will be written or removed"
 
 if [[ ! -d "$SRC" ]]; then
-    log_info "no Augment skills dir at $SRC — skipping"
+    log_info "no shared skills dir at $SRC — skipping"
     exit 0
 fi
 
@@ -101,6 +104,30 @@ if [[ -d "$SKILLS_DIR" ]]; then
     done
 fi
 
+# A managed shared alias differs from its native Claude copy only in the
+# frontmatter name. Verify both source and content before borrowing a name
+# so a third-party skill in the same directory cannot claim a command.
+canonical_command_name() {
+    local alias="$1" shared="$2" installed
+    for installed in "$SKILLS_DIR/$alias/skill.md" "$SKILLS_DIR/$alias/SKILL.md"; do
+        [[ -f "$installed" ]] || continue
+        awk '
+            FNR == 1 { header = ($0 == "---") }
+            FNR > 1 && $0 == "---" { header = 0 }
+            NR == FNR {
+                if (header && $0 == "source: superpowers-plus") owned = 1
+                if (header && /^name: /) { name_line = FNR; name = $2 }
+                lines[FNR] = $0
+                count = FNR
+                next
+            }
+            FNR != name_line && $0 != lines[FNR] { mismatch = 1; exit }
+            END { if (owned && !mismatch && FNR == count && name ~ /^[a-zA-Z0-9_-]+$/) print name }
+        ' "$installed" "$shared"
+        return
+    done
+}
+
 declare -a KEEP=()
 mirrored_visible=0
 mirrored_hidden_alias=0
@@ -115,6 +142,11 @@ for skill_dir in "$SRC"/*/; do
 
     [[ -z "$name" ]] && { log_warn "no name: in $skill_md — skipping"; continue; }
     [[ "$name" =~ ^[a-zA-Z0-9_-]+$ ]] || { log_warn "invalid name in $skill_md — skipping"; continue; }
+
+    if [[ "$name" == sp* && "$skill_dir" == "$SRC/$name/" ]]; then
+        canonical="$(canonical_command_name "$name" "$skill_md")"
+        [[ -z "$canonical" ]] || name="$canonical"
+    fi
 
     # Stale Codex "migrate from Claude" imports: never mirrored. Any
     # previously-mirrored command for one is caught by the prune pass below

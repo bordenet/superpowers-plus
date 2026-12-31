@@ -1,7 +1,7 @@
 ---
 name: branch-flow-gate
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 auto_invoke: true
 triggers:
   - "create a branch"

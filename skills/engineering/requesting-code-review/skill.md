@@ -2,7 +2,7 @@
 name: requesting-code-review
 disable-model-invocation: true
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 # Override rationale: Routes review requests through code-review-battery (the
 # superpowers-plus specialist engine) instead of the upstream single-reviewer
 # template. Adds the "Cardinal Rule" — autonomous review before presenting work
@@ -100,7 +100,7 @@ git diff $BASE_SHA..$HEAD_SHA          # the diff to review
 Follow the `code-review-battery` procedure:
 
 1. **Triage** the diff → select relevant specialist reviewers
-2. **Dispatch** all activated reviewers in parallel via `sub-agent-code-reviewer`
+2. **Dispatch** all activated reviewers in parallel with the host reviewer
 3. Each reviewer gets: reviewer prompt + full diff + source context (callers, field readers, state types)
 4. **Aggregate** findings → triple-filter → classify Implement/Defer/Reject
 

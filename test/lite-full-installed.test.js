@@ -14,6 +14,19 @@ test('real Full installation matches the permanent oracle and rejects deployed d
         const installed = installFull(root, workspace);
         const capture = () => snapshotFull(installed);
         assertParity(capture(), expected);
+        // Shared clients index the directory by the frontmatter name.
+        const shared = path.join(installed.home, '.agents/skills');
+        const manifest = JSON.parse(fs.readFileSync(path.join(root, 'config/lite-manifest.json')));
+        for (const entry of manifest.skills.filter(item => item.tier === 'core')) {
+            for (const host of ['codex', 'grok-build', 'antigravity']) {
+                assert.ok(fs.existsSync(path.join(shared, entry.hosts[host], 'SKILL.md')), host + ': ' + entry.name);
+            }
+        }
+        assert.ok(fs.existsSync(path.join(shared, 'using-superpowers/references/codex-tools.md')));
+        for (const alias of fs.readdirSync(shared)) {
+            const content = fs.readFileSync(path.join(shared, alias, 'SKILL.md'), 'utf8');
+            assert.equal(content.match(/^name: (.+)$/m)?.[1], alias);
+        }
         for (const target of ['.codex/skills', '.claude/skills', '.agents/skills']) {
             const cli = path.join(installed.home, target, 'glab-cli');
             assert.match(fs.readFileSync(path.join(cli, target === '.agents/skills' ? 'SKILL.md' : 'skill.md'), 'utf8'), /^name: glab-cli$/m);
@@ -76,10 +89,10 @@ test('real Full installation matches the permanent oracle and rejects deployed d
         fs.unlinkSync(cli);
         fs.symlinkSync(cliTarget, cli);
 
-        const adapter = path.join(installed.home, '.codex/superpowers-augment/superpowers-augment.js');
+        const adapter = path.join(installed.home, '.codex/superpowers-cli/superpowers-cli.js');
         fs.appendFileSync(adapter, '\nconsole.log("Unexpected bootstrap output");\n');
         assert.throws(() => assertParity(capture(), expected), /Full output parity/);
-        fs.writeFileSync(adapter, fs.readFileSync(path.join(installed.source, 'superpowers-augment.js')));
+        fs.writeFileSync(adapter, fs.readFileSync(path.join(installed.source, 'superpowers-cli.js')));
         assertParity(capture(), expected);
     } finally {
         fs.rmSync(workspace, { recursive: true, force: true });

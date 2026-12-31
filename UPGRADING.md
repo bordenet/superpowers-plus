@@ -97,10 +97,10 @@ After upgrading, verify the installation:
 
 ```bash
 # Verify skills load correctly
-node ~/.codex/superpowers-augment/superpowers-augment.js bootstrap
+node ~/.codex/superpowers-cli/superpowers-cli.js bootstrap
 
 # List all installed skills
-node ~/.codex/superpowers-augment/superpowers-augment.js find-skills
+node ~/.codex/superpowers-cli/superpowers-cli.js find-skills
 ```
 
 **Expected results:**

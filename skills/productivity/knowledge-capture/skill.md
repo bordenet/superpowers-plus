@@ -2,7 +2,7 @@
 name: knowledge-capture
 disable-model-invocation: true
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 description: "Use when capturing SME expertise through structured interviewing (proactive), or formalizing conversations/debug sessions/tribal knowledge into durable wiki documentation (reactive). Bottom-line-up-front articles with provenance, published to your team's wiki. NOT for editing existing wiki pages, design exploration, or casual Q&A."
 summary: "SME interview -> wiki article. Structured Q&A -> wiki documentation with bottom-line-up-front format and source attribution."
 triggers: ["/sp-knowledge-capture", "interview me about", "capture my expertise on", "I'm the expert on", "document my knowledge of", "I want to create a reference article", "turn this into wiki documentation", "capture this as a knowledge base article", "promote this tribal knowledge into documentation", "codify this workflow as documentation", "distill this into a shareable doc", "formalize this discussion for the wiki", "turn this debug session into a learning artifact"]

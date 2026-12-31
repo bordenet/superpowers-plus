@@ -1,6 +1,7 @@
 ---
 name: using-superpowers
 source: superpowers-plus
+agent_skill: true
 triggers: ["session start", "using superpowers"]
 anti_triggers: []
 description: Use when starting any conversation - establishes how to find and use skills, requiring Skill tool invocation before ANY response including clarifying questions
@@ -60,7 +61,7 @@ it forward. Ask only when the required approval is missing or no longer valid.
 
 ## How to Access Skills
 
-**In Augment Code:** A compact skill index (name, description, triggers) is injected at session bootstrap — the same index-then-dispatch flow used on other non-native platforms (see the AI-Native Trigger Matching diagram in `docs/DESIGN.md`). When a trigger matches, load the full skill via this repo's bootstrap CLI's `use-skill` command rather than reading the file directly. Once loaded, native platform tools are available directly, without the MCP-style naming prefix some other platforms use.
+**In Grok Build CLI and Antigravity** use the shared skills in `~/.agents/skills/`. Open the relevant `SKILL.md` when the client does not load it automatically. Use only the tools and permissions available in that client.
 
 **In Claude Code:** Use the `Skill` tool. When you invoke a skill, its content is loaded and presented to you—follow it directly. Never use the Read tool on skill files, with one exception: a skill another skill requires that the `Skill` tool cannot load (user-only or not listed) — see `references/claude-code-tools.md`.
 
@@ -72,7 +73,7 @@ it forward. Ask only when the required approval is missing or no longer valid.
 
 ## Platform Adaptation
 
-Skills use Claude Code tool names by default, including MCP-server tool names in Claude Code's own naming convention. On platforms with different tool-naming conventions — including Augment Code, where native tools are called directly without that MCP-style prefix — substitute the equivalent native tool for any Claude-Code-specific tool name a skill references. For Claude Code: see `references/claude-code-tools.md`. For Copilot CLI: see `references/copilot-tools.md`. For Codex: see `references/codex-tools.md`. For Gemini CLI: see `references/gemini-tools.md`.
+Skills use Claude Code tool names by default, including MCP-server tool names in Claude Code's own naming convention. On platforms with different tool-naming conventions, substitute the equivalent native tool for any Claude-Code-specific tool name a skill references. For Claude Code: see `references/claude-code-tools.md`. For Copilot CLI: see `references/copilot-tools.md`. For Codex: see `references/codex-tools.md`. For Gemini CLI: see `references/gemini-tools.md`.
 
 # Using Skills
 

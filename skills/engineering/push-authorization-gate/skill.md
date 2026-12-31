@@ -1,7 +1,7 @@
 ---
 name: push-authorization-gate
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 auto_invoke: true
 description: "Before any git push, verify explicit human authorization for the task, destination and change. Codex checks ordinary push scope without parsing transcripts. Claude Code has a separate mechanical approval policy."
 summary: "Use before git push. Check authorization separately from repository quality and merge requirements."

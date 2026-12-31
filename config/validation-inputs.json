@@ -13,7 +13,7 @@
     "docs/TOOLS.md",
     "docs/WORKFLOW.md",
     "docs/adr/001-skills-vs-superpowers.md",
-    "docs/adr/002-dynamic-augment-menu-discovery.md",
+    "docs/adr/002-shared-agent-skills.md",
     "docs/adr/003-llm-skill-review-gate-pass-condition.md",
     "docs/adr/004-prompt-only-skill-guidance-regression.md",
     "docs/composition-artifacts.md",

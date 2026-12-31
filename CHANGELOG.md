@@ -8,6 +8,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [6.0.0] - 2026-12-30
+
+### Migration
+
+- The shared skill CLI now lives at `~/.codex/superpowers-cli/superpowers-cli.js`. Update bootstrap commands in project instructions. The former IDE adapter, its installer switches, settings integration and parity checks are retired.
+- Use `agent_skill: true` in skill frontmatter and `AGENT_SKILLS_DIR` for a custom shared destination. Codex, Grok Build CLI and Antigravity share one export. Claude Code keeps its own skill catalog and lifecycle hooks.
+- The [installation guide](https://github.com/bordenet/superpowers-plus/blob/v6.0.0/docs/INSTALLATION.md) describes client discovery. The installer recognizes prior managed artifacts during migration and preserves user-owned files.
+
 ## [5.4.0] - 2026-12-30
 
 This release addresses the [Code Red publication incident](https://github.com/bordenet/superpowers-plus/blob/v5.4.0/docs/incidents/2026-12-30-codex-approval-failures.md). Run the installer to refresh a registered Codex hook and restart active sessions. Check custom policies separately.
@@ -186,7 +194,6 @@ This release addresses the [Code Red publication incident](https://github.com/bo
 - `install.sh` v2.6.0: remove `SUPERPOWERS_DIR` / `SUPERPOWERS_REPO` variables.
 - `lib/install/migrate.sh`: removed `migrate_todo_skill_overrides()` (used SUPERPOWERS_DIR).
 - `lib/install/deploy.sh`: removed dead `superpowers)` case from `_resolve_upstream_dir()`.
-- `install-augment-superpowers.sh`: removed obra clone step; adds migration to remove legacy clone.
 
 ### Added
 
@@ -207,7 +214,7 @@ This release addresses the [Code Red publication incident](https://github.com/bo
 
 ### Removed
 
-- **`spc:` / `spc-` skill-loader prefix** removed from the public loader (`superpowers-augment.js`) and `docs/DESIGN.md`. It was a silent alias of `spo:` / `spo-` and carried organization-specific branding that did not belong in the public artifact. The generic overlay route (`spo:` + `SP_OVERLAY_SOURCE_DIR`) is unchanged. **Migration:** in `use-skill <name>` call sites, `s/spc:/spo:/g` and `s/spc-/spo-/g`. Overlay repos wanting custom branding can wrap the loader in their own script that rewrites prefixes before invoking `use-skill`. **Unaffected:** the Augment slash-menu `/spc-*` trigger-extraction subsystem (`lib/install/deploy.sh`, `docs/ARCHITECTURE.md`, ADR-002) is a separate concept — it picks slash-command directory names from `triggers:` frontmatter and has nothing to do with loader namespace resolution.
+- **`spc:` / `spc-` skill-loader prefix** removed from the public loader (`superpowers-cli.js`) and `docs/DESIGN.md`. It was a silent alias of `spo:` / `spo-` and carried organization-specific branding that did not belong in the public artifact. The generic overlay route (`spo:` + `SP_OVERLAY_SOURCE_DIR`) is unchanged. **Migration:** in `use-skill <name>` call sites, `s/spc:/spo:/g` and `s/spc-/spo-/g`. Overlay repos wanting custom branding can wrap the loader in their own script that rewrites prefixes before invoking `use-skill`. **Unaffected:** the shared alias `/spc-*` trigger-extraction subsystem (`lib/install/deploy.sh`, `docs/ARCHITECTURE.md`, ADR-002) is a separate concept — it picks slash-command directory names from `triggers:` frontmatter and has nothing to do with loader namespace resolution.
 
 ### Fixed
 
@@ -223,24 +230,19 @@ This release addresses the [Code Red publication incident](https://github.com/bo
 - **Doctor/uninstall stale obra references:** Removed `MANAGED_OBRA_DIR` from
   `tools/doctor-checks.sh` and `tools/doctor-modules/checkout-checks.sh`; updated
   `uninstall.sh --purge` help text to reflect v2.6.0 state.
-- **`install-augment-superpowers.sh` safety:** Added `${var:?}` guard to rm-rf path and
-  added cross-reference comment to paired function in `migrate.sh`.
 
 ### Tests Added
 
 - 7 new BATS tests in `tests/claude-guardrails-test.bats`: 3 scalar-merge unit tests,
   1 settings-spec assertion, 3 `_migrate_remove_obra_clone()` migration tests (directory,
   no-op, symlink-only). Migration tests now source the real function from `migrate.sh`.
-- Known gap: `install_skills()` in `install.sh` lacks BATS coverage (it's an `install.sh`
-  function; `tests/install-test.bats` covers `install-augment-superpowers.sh`). A dedicated
-  `tests/install-main-test.bats` is the right fix; tracked as a follow-up.
 
 - **`resolveSkillNamespace` early-error return shape:** the two early-error returns (`SPP_SOURCE_DIR not set`, `SP_OVERLAY_SOURCE_DIR not set`) now include `forceSpp: false, forceSpo: false` to match the documented return contract. Not a live bug (the caller checks `.error` first), but tightens the JSDoc to return-value correspondence.
 - **Dormant-skill audit (2026-04-17):** repaired `compat.sh` `--help` leak in sourced-mode scripts (`todo-crud`, `skill-cost-analyzer`, `test-content-coherence`); corrected stale `sp-deepreview` references in `sp-bughunt` to `code-review-battery`; added `--help` handling to `loose-ends`, `run-battery`, `backfill-composition`, `wiki-read`, `wiki-write`, `parse-frontmatter`, `test-content-coherence`; restored executable bit on `test_frontmatter_parsers.sh`; removed deprecated `~/.claude/skills/` path from `update-superpowers`.
 - **Compression safety (incident 2026-04-14):** `STRIP_SECTIONS` was deleting operative safety content — `Hallucination Prevention` sections (containing `<EXTREMELY_IMPORTANT>` URL verification rules), `References` sections (pointers to `references/incidents.md`), and `Incident Log/Record/History` sections. All three are now preserved. Wiki authoring was producing broken hyperlinks as a result.
 - **`<EXTREMELY_IMPORTANT>` block extraction:** Blocks are now extracted before section stripping and restored after, so they survive even if their parent heading is stripped. Blocks rescued from stripped sections are appended under a `## Critical Rules (preserved from compression)` synthetic heading. Code blocks containing EI tags are protected from extraction.
 - **Pre-push mirror policy:** `git fetch origin` now runs before SHA comparison on private-remote pushes to prevent stale-ref bypass. Fetch failure blocks the push (`exit 1`).
-- **Stale JSDoc:** `superpowers-augment.js` compression comment now points to `lib/compress.js` as authoritative source.
+- **Stale JSDoc:** `superpowers-cli.js` compression comment now points to `lib/compress.js` as authoritative source.
 - **Downstream mirror policy:** Added to `.ai-guidance/invariants.md` (repo-level, always in agent context).
 
 ## [1.0.0] - 2026-04-13
@@ -299,5 +301,6 @@ This release addresses the [Code Red publication incident](https://github.com/bo
 - Trailing newline issues in 67+ files
 - Shell script shebangs standardized
 
+[6.0.0]: https://github.com/bordenet/superpowers-plus/compare/v5.4.0...v6.0.0
 [5.4.0]: https://github.com/bordenet/superpowers-plus/compare/v5.3.0...v5.4.0
 [1.0.0]: https://github.com/bordenet/superpowers-plus/releases/tag/v1.0.0

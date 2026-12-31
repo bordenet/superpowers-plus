@@ -2,7 +2,7 @@
 name: requirements-validation-pm
 disable-model-invocation: true
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 triggers: ["/sp-requirements-validation-pm", "validate product requirements", "PM requirements review", "validate user stories", "check stakeholder needs", "validate market fit", "are these PRDs valid", "contradictory product requirements", "stakeholder alignment check"]
 anti_triggers: ["engineer implementation detail", "technical root cause", "implement requirements", "build this feature", "write code for", "acceptance criteria for engineers"]
 description: Validate product / PM requirements before design or roadmap commitment — customer-grounded, stakeholder-owned, business-measurable. USE INSTEAD OF requirements-validation when author is a PM.

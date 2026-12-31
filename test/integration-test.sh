@@ -88,7 +88,7 @@ fi
 # 2. find-skills discovers skills (cache output for reuse)
 echo ""
 echo "--- find-skills Discovery ---"
-find_output=$(timeout 30 node superpowers-augment.js find-skills 2>&1) || true
+find_output=$(timeout 30 node superpowers-cli.js find-skills 2>&1) || true
 # Parse actual skill total from Summary line (e.g., "Summary: N superpowers, M explicit skills, T total")
 skill_count=$(echo "$find_output" | grep '^Summary:' | grep -oE '[0-9]+ total' | head -1 | grep -oE '[0-9]+' || echo "0")
 if [[ "$skill_count" -ge 50 ]]; then
@@ -118,7 +118,7 @@ fi
 # 4. match-skills returns results
 echo ""
 echo "--- match-skills ---"
-match_output=$(timeout 15 node superpowers-augment.js match-skills "fix a bug" 2>&1) || true
+match_output=$(timeout 15 node superpowers-cli.js match-skills "fix a bug" 2>&1) || true
 if echo "$match_output" | grep -qi "debug\|systematic"; then
     pass "match-skills routes 'fix a bug' correctly"
 else
@@ -148,7 +148,7 @@ fi
 # 7. JS syntax check
 echo ""
 echo "--- JS syntax ---"
-for f in superpowers-augment.js mcp/superpowers-mcp.js lib/skill-router.js lib/frontmatter.js; do
+for f in superpowers-cli.js mcp/superpowers-mcp.js lib/skill-router.js lib/frontmatter.js; do
     if node -c "$f" 2>/dev/null; then
         pass "$f syntax OK"
     else
@@ -167,19 +167,17 @@ for f in install.sh lib/install/deploy.sh lib/install/migrate.sh; do
     fi
 done
 
-# 9. install-augment-superpowers.sh syntax check
-echo ""
-echo "--- install-augment syntax ---"
-if bash -n install-augment-superpowers.sh 2>/dev/null; then
-    pass "install-augment-superpowers.sh syntax OK"
+# 9. Shared skill CLI syntax check
+if node --check superpowers-cli.js; then
+    pass "Shared CLI syntax OK"
 else
-    fail "install-augment-superpowers.sh syntax error"
+    fail "Shared CLI syntax error"
 fi
 
 # 10. stripFrontmatter CRLF normalization in all 3 consumers
 echo ""
 echo "--- stripFrontmatter CRLF parity ---"
-for f in superpowers-augment.js mcp/superpowers-mcp.js install-augment-superpowers.sh; do
+for f in superpowers-cli.js mcp/superpowers-mcp.js; do
     if grep -q 'function stripFrontmatter' "$f"; then
         # Extract the first line of the function body — must contain CRLF normalization
         body=$(sed -n '/function stripFrontmatter/,/^}/p' "$f" | head -5)

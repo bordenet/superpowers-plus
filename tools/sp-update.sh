@@ -93,7 +93,7 @@ done
 # Finds all managed overlay repos in ~/.codex/superpowers-*/ and updates each one.
 # Qualification: real git repo (not a symlink) with install.sh and install-state/.
 # Overlays that are part of the core chain (superpowers-plus, superpowers,
-# superpowers-augment) are skipped — they're handled by the sp-update core.
+# superpowers-cli) are skipped — they're handled by the sp-update core.
 # Passes --yes only (not --upgrade) to avoid re-driving the superpowers-plus update
 # that main() already completed; git pull here handles repo freshness.
 run_overlay_updates() {
@@ -127,7 +127,7 @@ run_overlay_updates() {
     trap "rm -f \"$lock_file\"" RETURN EXIT
 
     # Core dirs that are NOT user overlays — skip them
-    local skip_list=" superpowers superpowers-plus superpowers-augment "
+    local skip_list=" superpowers superpowers-plus superpowers-cli "
 
     for overlay_dir in "$codex_dir"/superpowers-*/; do
         [[ -d "$overlay_dir" ]] || continue

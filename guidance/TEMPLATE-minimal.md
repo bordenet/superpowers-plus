@@ -11,7 +11,7 @@
 At the START of every conversation, run:
 
 ```bash
-node ~/.codex/superpowers-augment/superpowers-augment.js bootstrap
+node ~/.codex/superpowers-cli/superpowers-cli.js bootstrap
 ```
 
 ### Key Skills

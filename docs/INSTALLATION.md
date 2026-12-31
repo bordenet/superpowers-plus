@@ -11,7 +11,6 @@ Return to the [README](../README.md).
 ### Choose Your Path
 
 - **Most users:** core install below (`git clone` + `bash install.sh`)
-- **Augment Agent only:** one-liner bootstrap for Ubuntu / Debian / WSL
 - **Claude Code:** use `install.sh` for complete setup, or `/plugin install` for plugin-only mode
 - **Windows without WSL:** `install.ps1` (full install under Git Bash; see [Windows (native)](#windows-native))
 - **Codex / OpenCode:** use the platform-specific instructions below
@@ -57,21 +56,26 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 
 Afterwards, open a new terminal and restart Claude Code or your AI tool so the changes take effect. If WSL is also installed, `bash` typed in PowerShell starts WSL, because `C:\Windows\System32\bash.exe` comes first on the system `PATH`. To open Git Bash, use Git Bash from the Start menu or run `& $env:CLAUDE_CODE_GIT_BASH_PATH`. Claude Code is not affected.
 
-Options: `-Categories <a,b>`, `-SkipAugment`, `-Force`, `-NoPrereqInstall`, and `-Uninstall`. `-Categories` and `-SkipAugment` are passed to `install.sh`. `-Force` only bypasses the ecosystem lock in `~\.codex\.superpowers-ecosystem` (it sets `SUPERPOWERS_ALLOW_FOREIGN_ECOSYSTEM=1`); it does not pass `install.sh --force`, which can run `git reset --hard origin/main` and `git clean -fd` in `~\.codex\superpowers-plus`, discarding local commits and untracked files. `-Uninstall` runs `uninstall.sh` under Git Bash (so Git Bash must still be installed) and, if that succeeds, removes the `python3` shims and `sp-*` wrappers; it installs nothing, and leaves the `~\.local\bin` PATH entry, `CLAUDE_CODE_GIT_BASH_PATH`, `PYTHONUTF8`, and winget packages in place.
+Options: `-Categories <a,b>`, `-Force`, `-NoPrereqInstall`, and `-Uninstall`. `-Categories` is passed to `install.sh`. `-Force` only bypasses the ecosystem lock in `~\.codex\.superpowers-ecosystem` (it sets `SUPERPOWERS_ALLOW_FOREIGN_ECOSYSTEM=1`); it does not pass `install.sh --force`, which can run `git reset --hard origin/main` and `git clean -fd` in `~\.codex\superpowers-plus`, discarding local commits and untracked files. `-Uninstall` runs `uninstall.sh` under Git Bash (so Git Bash must still be installed) and, if that succeeds, removes the `python3` shims and `sp-*` wrappers; it installs nothing, and leaves the `~\.local\bin` PATH entry, `CLAUDE_CODE_GIT_BASH_PATH`, `PYTHONUTF8`, and winget packages in place.
 
 Run `install.ps1` from a normal PowerShell; it refuses to run elevated, because it executes scripts from a checkout a non-admin can modify (`SUPERPOWERS_ALLOW_ELEVATED=1` lifts this for disposable single-user machines such as CI runners). Git for Windows and Node.js install machine-wide, so if either is missing the script stops and prints the `winget install` command to run from an elevated PowerShell first. If `CLAUDE_CODE_GIT_BASH_PATH` or `PYTHONUTF8` is already set to a different value, it is kept with a warning; `CLAUDE_CODE_GIT_BASH_PATH` is replaced if it points at a path that no longer exists. Python must be 3.8+ and Node.js 18+. Earlier versions of `install.ps1` were a WSL wrapper; it now installs natively into your Windows profile. On macOS and Linux, `install.ps1` runs `bash install.sh` (or `uninstall.sh` with `-Uninstall`).
 
 **Linux containers (Docker/CI):** Works as root without sudo. The installer detects the environment automatically.
 
-### Augment Agent (One-Liner: Ubuntu / Debian / WSL)
+### Codex, Grok Build CLI and Antigravity
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/bordenet/superpowers-plus/main/install-augment-superpowers.sh | bash
-```
+Run `bash install.sh --yes` from this checkout. Start a new session in your client.
+The installer exports selected skills to `~/.agents/skills/<name>/SKILL.md`.
+Check `~/.agents/skills/sp-debug/SKILL.md` and ask the client to load
+`sp-debug` in a disposable project. Confirm the displayed skill and path
+before using it for real work.
 
-> **Security note:** Review the script before piping: `curl -fsSL <url> | less`, then re-run with `| bash` once satisfied.
-
-Sets up the Augment adapter and a skills directory. Does **not** install the full skill suite; use git clone above for that.
+[Grok Build CLI](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/08-skills.md)
+and [Antigravity](https://antigravity.google/docs/skills/) read the shared
+directory. Client discovery and permission prompts belong to the client.
+Installing a skill does not install Claude lifecycle hooks in other hosts.
+For direct inspection, run `node ~/.codex/superpowers-cli/superpowers-cli.js find-skills`.
+This lists the CLI catalog. Individual clients can show a smaller shared set.
 
 ### Claude Code
 
@@ -148,7 +152,7 @@ bash install.sh --upgrade
 After running `install.sh`, confirm skills loaded successfully:
 
 ```bash
-node ~/.codex/superpowers-augment/superpowers-augment.js find-skills
+node ~/.codex/superpowers-cli/superpowers-cli.js find-skills
 # Expected: skill catalog printed without errors (superpowers-plus contributes 126 skills)
 ```
 
@@ -156,7 +160,7 @@ Run the full 30-check diagnostic:
 
 ```bash
 bash tools/doctor-checks.sh
-# Expected: "All 30 checks passed. Your superpowers are in perfect health."
+# Expected: "All checks passed."
 ```
 
 If skills aren't loading, see [Troubleshooting](#troubleshooting).

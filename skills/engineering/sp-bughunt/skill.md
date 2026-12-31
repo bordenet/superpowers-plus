@@ -2,7 +2,7 @@
 name: sp-bughunt
 disable-model-invocation: true
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 triggers: ["/sp-bughunt", "spot the worst bugs", "find the worst bugs", "what are the worst bugs", "hunt for bugs", "bug hunt", "find critical bugs", "audit for bugs", "worst bugs in", "top N bugs", "most dangerous bugs"]
 anti_triggers: ["debug this error", "fix this failure", "test is failing", "reproduce this bug", "security scan", "scan for secrets", "review this plan", "review this design doc"]
 description: "Proactive adversarial bug hunt. A sub-agent collects candidates; each candidate flows through five named gates (anti-hallucination re-read, sibling-divergence, test-coverage adjudication, reachability evidence, confidence scoring) and a final verification pass. Outputs ranked Confirmed bugs plus two named risk lists (Unreachable, Low-Confidence) plus a transparent rejection log. Not for debugging a known failure (sp-debug) or secret scanning (sp-scan)."

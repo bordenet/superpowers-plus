@@ -10,7 +10,7 @@ const { spawnSync } = require('node:child_process');
 
 const ORACLE = 'bd9508cdfcb00a91f130b2ef6cfc1ae937541ce0';
 const ROOTS = ['.codex/skills', '.claude/skills', '.agents/skills',
-    '.augment/rules', '.claude/commands', '.local/bin'];
+    '.claude/commands', '.local/bin'];
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 
 function executable(name) {
@@ -165,7 +165,7 @@ function snapshotFull(installed) {
     }
     fs.writeFileSync(path.join(installed.workspace, 'inventory.json'), JSON.stringify(detail, null, 2) + '\n');
     const result = run([installed.node, path.join(installed.home,
-        '.codex/superpowers-augment/superpowers-augment.js'), 'bootstrap'], installed.workspace,
+        '.codex/superpowers-cli/superpowers-cli.js'), 'bootstrap'], installed.workspace,
     { ...installed.env, SPP_SOURCE_DIR: installed.source,
         WORKFLOW_STATE_FILE: path.join(installed.workspace, 'workflow.json') });
     return { schema: 1, oracle: ORACLE, roots,

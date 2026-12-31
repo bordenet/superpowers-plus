@@ -23,18 +23,14 @@ setup() {
     # Public wrapper/dispatcher integration lives in review-strategy.test.js.
     sed '1,/# REVIEW_NATIVE_BODY/d' "$REPO_ROOT/tools/run-battery.sh" > tools/run-battery.sh
     chmod +x tools/run-battery.sh
-    mkdir -p tools/tests test
-    # Step 1: harsh-review.sh (next to run-battery.sh).
+    mkdir -p test
+    # Stub the static review and the skill router checks.
     printf '#!/usr/bin/env bash\nexit 0\n' > tools/harsh-review.sh
-    # Steps 2, 3: tools/tests/*.sh.
-    printf '#!/usr/bin/env bash\nexit 0\n' > tools/tests/test_trigger_routing.sh
-    printf '#!/usr/bin/env bash\nexit 0\n' > tools/tests/test_augment_export.sh
-    # Step 4: node test/skill-router.test.js (repo-root level, not tools/).
     printf 'process.exit(0)\n' > test/skill-router.test.js
     # md-files-changed.sh -- used by the post-success PHR reminder. Exit 1
     # means "no PHR-relevant files changed", which is the silent path.
     printf '#!/usr/bin/env bash\nexit 1\n' > tools/md-files-changed.sh
-    chmod +x tools/harsh-review.sh tools/tests/*.sh tools/md-files-changed.sh
+    chmod +x tools/harsh-review.sh tools/md-files-changed.sh
     echo "placeholder" > README.md
     git add -A
     git commit -q -m "initial"

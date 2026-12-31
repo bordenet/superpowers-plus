@@ -32,7 +32,7 @@ check_hook "pre-tool-use-internal-terms.sh" "item 1: github.com push internal-te
 check_hook "pre-tool-use-git-identity.sh" "item 2: git identity verification on commit"
 
 # Item 3: "At session start and before any git push, wiki write, file deletion,
-#          or action touching ~/.augment/ or .ai-guidance/: (Rules File Integrity check)"
+#          or action touching .ai-guidance/: (Rules File Integrity check)"
 # Item 3: "If this file fails to load, stop and alert the user before proceeding."
 check_hook "session-start-rules-integrity.sh" "item 3: SessionStart rules-file integrity"
 

@@ -1,7 +1,7 @@
 ---
 name: debate
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 triggers:
   - /sp-debate
   - three design options

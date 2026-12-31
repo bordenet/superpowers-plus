@@ -63,7 +63,7 @@ Before ANY commit:
 If [superpowers](https://github.com/obra/superpowers) is installed, run at session start:
 
 ```bash
-node ~/.codex/superpowers-augment/superpowers-augment.js bootstrap
+node ~/.codex/superpowers-cli/superpowers-cli.js bootstrap
 ```
 
 <!-- GOLDEN:framework:end -->

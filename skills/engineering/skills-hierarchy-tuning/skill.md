@@ -2,7 +2,7 @@
 name: skills-hierarchy-tuning
 disable-model-invocation: true
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 description: Use when reviewing skill organization, rebalancing domains, adjusting loading triggers, or responding to structural review signals. Triggers on "reorganize skills", "skill hierarchy needs adjustment", "too many skills in domain", "split this skill folder", "domain rebalancing".
 summary: "Use when: adjusting skill priority, composition, or trigger hierarchy."
 triggers: ["/sp-skills-hierarchy-tuning", "reorganize skills", "skill hierarchy needs adjustment", "too many skills in domain", "split this skill folder", "domain rebalancing"]

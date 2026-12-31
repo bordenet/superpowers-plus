@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * CLI-level regression tests for `superpowers-augment.js use-skill`.
+ * CLI-level regression tests for `superpowers-cli.js use-skill`.
  *
  * Regression guard for the forceSpp/forceSpo scope bug (fixed in
  * hotfix/skill-router-forcespp-scope): `useSkill()` referenced the flags
@@ -19,7 +19,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const CLI = path.resolve(__dirname, '..', 'superpowers-augment.js');
+const CLI = path.resolve(__dirname, '..', 'superpowers-cli.js');
 
 let pass = 0;
 let fail = 0;
@@ -84,6 +84,23 @@ console.log('\n--- use-skill: unknown spp: prefix (exercises forceSpp branch) --
 
 console.log('\n--- use-skill: known skill still loads ---');
 {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'review-without-install-'));
+  try {
+    for (const skill of ['requesting-code-review', 'subagent-driven-development']) {
+      const r = run(['use-skill', skill], {
+        HOME: home,
+        CODEX_HOME: path.join(home, '.codex'),
+        PERSONAL_SKILLS_DIR: path.resolve(__dirname, '..', 'skills'),
+        SUPERPOWERS_SKILLS_DIR: '/dev/null',
+        WORKFLOW_STATE_FILE: path.join(home, 'workflow.json'),
+      });
+      assert(r.code === 0, skill + ' loads from source with no installation');
+      assertContains(r.stdout, '# Skill: ' + skill, 'review instructions are rendered');
+    }
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+
   // Hermetic: do not depend on ~/.codex/skills being installed. Walk the
   // repo's domain layout the same way resolveSkillNamespace does for an
   // unprefixed name (personal dir -> findSkillInSourceRepo).
@@ -97,6 +114,30 @@ console.log('\n--- use-skill: known skill still loads ---');
   assert(r.code === 0, `exits 0 on known skill (got: ${r.code}, want: 0)`);
   assertContains(r.stdout, '# Skill: systematic-debugging',
     'emits skill header on stdout');
+}
+
+console.log('\n--- use-skill: preserve native tool names and report MCP requirements ---');
+{
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'use-skill-tools-'));
+  try {
+    const skills = path.join(home, '.codex', 'skills');
+    const dir = path.join(skills, 'native-tools');
+    fs.mkdirSync(dir, { recursive: true });
+    const body = 'Read tool, Write tool, Edit tool, Bash tool, Skill tool, Task tool with superpowers:code-reviewer type.';
+    fs.writeFileSync(path.join(dir, 'SKILL.md'), [
+      '---', 'name: native-tools', 'requires_mcp: [example-server]', 'mcp_install_hint: ~/setup.sh', '---', body,
+    ].join('\n'));
+    const r = run(['use-skill', 'native-tools'], {
+      HOME: home, USERPROFILE: home, PERSONAL_SKILLS_DIR: skills, SUPERPOWERS_SKILLS_DIR: skills,
+    });
+    assert(r.code === 0, 'MCP dependencies are advisory');
+    assertContains(r.stdout, body, 'leaves native tool names intact');
+    assertContains(r.stderr, 'Required MCP servers: example-server', 'lists declared dependencies');
+    assertContains(r.stderr, path.join(home, 'setup.sh'), 'retains optional setup instructions');
+    assertNotContains(r.stderr, 'MISSING MCP', 'does not assume a server is unavailable');
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
 }
 
 console.log('\n--- use-skill: no skill name argument ---');

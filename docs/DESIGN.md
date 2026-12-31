@@ -32,7 +32,7 @@ anti_triggers: ["phrase to suppress"]     # string[], optional — suppress acti
 aliases: ["alt-name"]                     # string[], optional — alternate lookup names
 overrides: source-name/skill-name         # string, optional — replaces a same-named skill from another source; install.sh stages that source's companion files, sp-doctor suppresses drift/dup warnings for it. The `superpowers/...` source name is retired (v2.6.0+); deploy.sh warns and asks you to remove it
 summary: "Short summary for probe mode"  # string, optional — shown by use-skill --probe
-augment_menu: false                       # boolean, optional, default false — true exports skill to ~/.agents/skills/ slash menu
+agent_skill: false                       # boolean, optional, default false — true exports skill to ~/.agents/skills/ slash menu
 compress: true                            # boolean, optional, default true — set false to skip compression
 requires_mcp: ["server-name"]             # string[], optional — MCP servers that must be registered
 mcp_install_hint: "path/to/install.sh"   # string, optional — shown when requires_mcp not met
@@ -65,7 +65,7 @@ composition:                              # object, optional — capability/arti
 | `aliases` | No | string[] | `[]` | Alternate lookup names |
 | `overrides` | No | string | — | Declares a same-named skill from another source being replaced; install.sh stages that source's companion files, sp-doctor suppresses drift/dup warnings for it |
 | `summary` | No | string | — | Short description for `--probe` mode |
-| `augment_menu` | No | boolean | `false` | Set `true` to export this skill to `~/.agents/skills/` (Augment IDE slash menu). Command name is the first `/sp*` trigger; falls back to the skill directory name |
+| `agent_skill` | No | boolean | `false` | Set `true` to export this skill to `~/.agents/skills/` (shared skills). Command name is the first `/sp*` trigger; falls back to the skill directory name |
 | `compress` | No | boolean | `true` | Set `false` to skip compression |
 | `requires_mcp` | No | string[] | `[]` | Required MCP server names |
 | `mcp_install_hint` | No | string | — | Install script shown when MCP is missing |
@@ -97,8 +97,8 @@ The primary trigger mechanism is **semantic matching by the LLM itself**. At ses
 ```mermaid
 sequenceDiagram
     participant User
-    participant AI as LLM (Claude / Augment)
-    participant Bootstrap as superpowers-augment bootstrap
+    participant AI as LLM (Claude Code / Codex / Grok Build)
+    participant Bootstrap as superpowers-cli bootstrap
     participant Index as Skill Index (~/.codex/.skill-index.json)
 
     Note over AI,Bootstrap: Session Start
@@ -132,7 +132,7 @@ Without `anti_triggers`, "compare design options" would incorrectly fire `brains
 The `match-skills` command uses [`lib/skill-router.js`](../lib/skill-router.js) for programmatic skill lookup. This uses code-side matching and is the basis for tooling integration. See §3 for the full algorithm.
 
 ```bash
-node ~/.codex/superpowers-augment/superpowers-augment.js match-skills "my tests keep failing"
+node ~/.codex/superpowers-cli/superpowers-cli.js match-skills "my tests keep failing"
 ```
 
 ---
@@ -225,18 +225,17 @@ When `OPENAI_API_KEY` is set, `--embedding` flag switches to OpenAI `text-embedd
 
 ## 4. Skill Loading Pipeline
 
-The `use-skill <name>` command executes this pipeline. Source: [`superpowers-augment.js`](../superpowers-augment.js) `useSkill()`.
+The `use-skill <name>` command executes this pipeline. Source: [`superpowers-cli.js`](../superpowers-cli.js) `useSkill()`.
 
 ```mermaid
 sequenceDiagram
     participant CLI as CLI caller
-    participant SA as superpowers-augment.js
+    participant SA as superpowers-cli.js
     participant NS as resolveSkillNamespace()
     participant FS as Filesystem
     participant FM as lib/frontmatter.js
     participant MCP as MCP check
     participant CMP as lib/compress.js
-    participant TFM as transformOutput()
 
     CLI->>SA: use-skill <skill-name>
     SA->>SA: checkBootstrap() — warn if not bootstrapped
@@ -274,9 +273,6 @@ sequenceDiagram
         CMP-->>SA: compressed body (20–40% reduction)
     end
 
-    SA->>TFM: transformOutput(compressed)
-    Note over TFM: Rewrites tool names for platform<br/>(e.g. Read→view, Edit→str-replace-editor)
-    TFM-->>SA: platform-adapted content
 
     SA->>SA: workflowState.recordSkillInvocation(actualName)
     SA-->>CLI: "# Skill: <name>\n" + content
@@ -286,9 +282,9 @@ sequenceDiagram
 
 `use-skill --probe <name>` reads only the frontmatter and file size, printing a cost estimate without loading the full content. Shows `summary:` if present, falls back to `description:`.
 
-### Platform Transformation
+### Native tool names
 
-`transformOutput()` rewrites tool names for the target platform via `TOOL_MAPPINGS` regex substitutions. This allows skill content to use Claude Code tool names (`Read`, `Edit`, `Bash`, `Skill`) while Augment Code receives its equivalents (`view`, `str-replace-editor`, `launch-process`, `superpowers-augment use-skill`).
+The shared CLI leaves skill instructions intact. Use tools that the active client exposes and follow its permission rules.
 
 ---
 
@@ -442,12 +438,12 @@ composition:
 
 ## 8. Bootstrap Flow
 
-At every session start, the AI assistant runs bootstrap to establish context. Source: [`superpowers-augment.js`](../superpowers-augment.js) `bootstrap()`.
+At every session start, the AI assistant runs bootstrap to establish context. Source: [`superpowers-cli.js`](../superpowers-cli.js) `bootstrap()`.
 
 ```mermaid
 sequenceDiagram
     participant AI
-    participant SA as superpowers-augment.js
+    participant SA as superpowers-cli.js
     participant SD as lib/skill-discovery.js
     participant WS as lib/workflow-state.js
     participant FS as Filesystem
@@ -482,21 +478,21 @@ sequenceDiagram
 
 ### Skill Discovery Priority
 
-As of v2.6.0, `superpowers-augment.js` installs all skills directly into `~/.codex/skills/`, and its own `SUPERPOWERS_SKILLS_DIR` default now points there too, so for the primary CLI the separate `~/.codex/superpowers/skills/` tier no longer exists.
+As of v2.6.0, `superpowers-cli.js` installs all skills directly into `~/.codex/skills/`, and its own `SUPERPOWERS_SKILLS_DIR` default now points there too, so for the primary CLI the separate `~/.codex/superpowers/skills/` tier no longer exists.
 
 ```
-~/.codex/skills/<name>/skill.md    (personal: the only lookup tier for superpowers-augment.js)
+~/.codex/skills/<name>/skill.md    (personal: the only lookup tier for superpowers-cli.js)
 ```
 
 Overlay repos (org-specific extensions, etc.) install additional skills into `~/.codex/skills/` alongside the base set; name collisions are resolved by last-installed-wins during `install_skills()`.
 
-**Known drift:** `mcp/superpowers-mcp.js` was not updated for this change. Its `SUPERPOWERS_SKILLS_DIR` default still points at the old `~/.codex/superpowers/skills/` path, independently of `superpowers-augment.js`. If you run the MCP server against a v2.6.0+ install and that old directory does not exist, set `SUPERPOWERS_SKILLS_DIR=~/.codex/skills` explicitly in its environment.
+**Known drift:** `mcp/superpowers-mcp.js` was not updated for this change. Its `SUPERPOWERS_SKILLS_DIR` default still points at the old `~/.codex/superpowers/skills/` path, independently of `superpowers-cli.js`. If you run the MCP server against a v2.6.0+ install and that old directory does not exist, set `SUPERPOWERS_SKILLS_DIR=~/.codex/skills` explicitly in its environment.
 
 ---
 
 ## 9. Namespace Resolution
 
-`resolveSkillNamespace()` in [`superpowers-augment.js`](../superpowers-augment.js) maps a skill name (possibly with a prefix) to a file path.
+`resolveSkillNamespace()` in [`superpowers-cli.js`](../superpowers-cli.js) maps a skill name (possibly with a prefix) to a file path.
 
 ```mermaid
 flowchart TD
@@ -542,4 +538,4 @@ flowchart TD
 | `spp-X` | expands to `superpowers-X` in spp source | Dev convenience |
 | `spo-X` | expands to `superpowers-X` in overlay source | Dev convenience |
 
-`SPP_SOURCE_DIR` defaults to the directory containing `superpowers-augment.js` (self-discovery), falling back to `~/.codex/superpowers-plus`. Set `SUPERPOWERS_SKILLS_DIR` or `PERSONAL_SKILLS_DIR` env vars to override discovery paths.
+`SPP_SOURCE_DIR` defaults to the directory containing `superpowers-cli.js` (self-discovery), falling back to `~/.codex/superpowers-plus`. Set `SUPERPOWERS_SKILLS_DIR` or `PERSONAL_SKILLS_DIR` env vars to override discovery paths.

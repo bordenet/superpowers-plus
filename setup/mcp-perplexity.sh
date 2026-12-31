@@ -2,7 +2,7 @@
 # -----------------------------------------------------------------------------
 # Script: mcp-perplexity.sh
 # PURPOSE: Configure the Perplexity MCP server across all detected AI clients:
-#          Claude Desktop (macOS), Claude Code CLI, and Augment Code.
+#          Claude Desktop (macOS) and Claude Code CLI.
 # USAGE: ./setup/mcp-perplexity.sh [--yes] [--dry-run] [--verbose]
 # PLATFORM: macOS, Linux, WSL
 # VERSION: 2.0.0
@@ -43,7 +43,6 @@ DESCRIPTION
   Configures the Perplexity MCP server in every detected client:
     - Claude Desktop (macOS) via claude_desktop_config.json (jq merge)
     - Claude Code CLI via `claude mcp add`
-    - Augment Code via ~/.augment/settings.json (jq merge; idempotent)
 
   API key resolution order:
     1. $PERPLEXITY_API_KEY in current environment
@@ -51,7 +50,7 @@ DESCRIPTION
     3. Interactive prompt (unless --yes)
 
   On first run, offers to persist the key to ~/.codex/.env so it survives
-  reboots and is picked up by superpowers-augment.js.
+  reboots and is picked up by superpowers-cli.js.
 
   Get API key: https://www.perplexity.ai/settings/api
 HELP
@@ -84,7 +83,6 @@ log_error() { printf '%b\n' "${RED}[ERROR]${NC} $1"; }
 
 # Configuration
 CLAUDE_DESKTOP_CONFIG="$HOME/Library/Application Support/Claude/claude_desktop_config.json"
-AUGMENT_SETTINGS="$HOME/.augment/settings.json"
 CODEX_ENV="$HOME/.codex/.env"
 MCP_PACKAGE="@perplexity-ai/mcp-server"
 
@@ -148,7 +146,7 @@ if [[ -z "${PERPLEXITY_API_KEY:-}" ]]; then
     exit 1
 fi
 
-# Offer to persist key to ~/.codex/.env (so superpowers-augment.js picks it up)
+# Offer to persist key to ~/.codex/.env (so superpowers-cli.js picks it up)
 persist_key_to_env_file() {
     # Already there?
     if [[ -f "$CODEX_ENV" ]] && grep -qE '^[[:space:]]*(export[[:space:]]+)?PERPLEXITY_API_KEY[[:space:]]*=' "$CODEX_ENV"; then
@@ -170,7 +168,6 @@ persist_key_to_env_file() {
     printf 'PERPLEXITY_API_KEY=%q\n' "$PERPLEXITY_API_KEY" >> "$CODEX_ENV"
     log_success "Persisted PERPLEXITY_API_KEY to $CODEX_ENV"
 }
-persist_key_to_env_file
 
 # Track what was configured
 configured=()
@@ -243,8 +240,8 @@ _merge_perplexity_into_json() {
 # --- Claude Desktop ---
 configure_claude_desktop() {
     log_info "Checking for Claude Desktop..."
-    if [[ ! -d "/Applications/Claude.app" ]]; then
-        log_warn "Claude Desktop not found at /Applications/Claude.app"
+    if [[ ! -d "/Applications/Claude.app" && ! -d "$HOME/Applications/Claude.app" ]]; then
+        log_warn "Claude Desktop not found in /Applications or ~/Applications"
         return 1
     fi
     _merge_perplexity_into_json "$CLAUDE_DESKTOP_CONFIG" "Claude Desktop"
@@ -260,7 +257,7 @@ configure_claude_code() {
     fi
 
     # Already registered?
-    if claude mcp list 2>/dev/null | grep -qE '^[[:space:]]*perplexity[[:space:]]*:'; then
+    if claude mcp list 2>/dev/null | grep -E '^[[:space:]]*perplexity[[:space:]]*:' >/dev/null; then
         log_info "Claude Code CLI already has 'perplexity' registered; skipping"
         configured+=("Claude Code CLI (existing)")
         return 0
@@ -295,20 +292,10 @@ configure_claude_code() {
     fi
 }
 
-# --- Augment Code ---
-# The Augment VS Code extension reads MCP servers from ~/.augment/settings.json
-# (documented at https://docs.augmentcode.com/setup-augment/mcp). We merge the
-# perplexity block in place so existing servers and other settings keys survive.
-configure_augment() {
-    log_info "Configuring Augment Code..."
-    _merge_perplexity_into_json "$AUGMENT_SETTINGS" "Augment Code"
-}
-
 # --- Main ---
 main() {
     configure_claude_desktop || true
     configure_claude_code || true
-    configure_augment || true
 
     # Summary
     echo ""
@@ -320,11 +307,12 @@ main() {
             echo "  ✓ $item"
         done
     else
-        log_warn "No clients were configured. Install at least one of:"
-        echo "    - Claude Desktop (/Applications/Claude.app)"
+        log_error "No clients were configured. Check the installation and settings of:"
+        echo "    - Claude Desktop (macOS)"
         echo "    - Claude Code CLI (\`claude\` on PATH)"
-        echo "    - Augment Code (writes $AUGMENT_SETTINGS)"
+        return 1
     fi
+    persist_key_to_env_file
     echo ""
     echo "Restart the AI client for changes to take effect."
     echo ""

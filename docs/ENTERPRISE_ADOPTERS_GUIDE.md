@@ -64,7 +64,7 @@ When an AI agent invokes a skill, it looks in these locations (in order):
 
 | Location | Purpose | Checked |
 |----------|---------|---------|
-| `~/.codex/skills/` | Primary skills (Augment Agent + superpowers-augment.js) | First |
+| `~/.codex/skills/` | Primary skills (superpowers-cli.js) | First |
 | `~/.claude/skills/` | Claude Code native Skill tool path | Second |
 
 Your org's `install.sh` should deploy to `~/.codex/skills/` and `~/.claude/skills/` to ensure your overrides take precedence.
@@ -259,7 +259,7 @@ Rules are **always-active guidance** that apply to ALL conversations, regardless
 | Invocation | Explicitly invoked or triggered | Always active |
 | Purpose | Specific workflows | Global policies |
 | Override | Can be overridden | Cannot be bypassed |
-| Location | `~/.codex/skills/` | `~/.augment/rules/` |
+| Location | `~/.codex/skills/` | `project guidance` |
 
 ### Rule File Naming
 
@@ -425,7 +425,7 @@ your-org-skills/
 |-----------|---------|-------------|
 | `skills/` | Skill implementations | `~/.codex/skills/` + `~/.claude/skills/` |
 | `skills/_shared/` | Shared utilities | `~/.codex/skills/_shared/` |
-| `rules/` | Always-on rules | `~/.augment/rules/` |
+| `rules/` | Always-on rules | `project guidance` |
 
 ---
 
@@ -451,7 +451,6 @@ VERSION="1.0.0"
 # Target directories
 SKILLS_DIR="${HOME}/.codex/skills"
 CLAUDE_SKILLS_DIR="${HOME}/.claude/skills"
-RULES_DIR="${HOME}/.augment/rules"
 
 # Colors
 RED='\033[0;31m'
@@ -503,18 +502,6 @@ install_skills() {
     done
 }
 
-# Install rules
-install_rules() {
-    log_info "Installing org rules..."
-
-    mkdir -p "$RULES_DIR"
-
-    if [[ -d "$SCRIPT_DIR/rules" ]]; then
-        cp "$SCRIPT_DIR/rules/"*.md "$RULES_DIR/" 2>/dev/null || true
-        log_info "  Rules installed to $RULES_DIR"
-    fi
-}
-
 # Main
 main() {
     echo "Your-Org Skills Installer v${VERSION}"
@@ -523,13 +510,11 @@ main() {
     check_prerequisites
     check_env_vars
     install_skills
-    install_rules
 
     echo ""
     log_info "Installation complete!"
     echo ""
     echo "Skills installed to: $SKILLS_DIR + $CLAUDE_SKILLS_DIR"
-    echo "Rules installed to: $RULES_DIR"
 }
 
 main "$@"

@@ -9,7 +9,7 @@ setup() {
     REPO_ROOT="$AREA/repo"
     export HOME="$AREA/home" CODEX_HOME="$AREA/home/.codex" CLAUDE_CONFIG_DIR="$AREA/home/.claude"
     export GIT_CONFIG_GLOBAL="$AREA/home/.gitconfig"
-    unset SPP_SOURCE_DIR PERSONAL_SKILLS_DIR AUGMENT_MENU_DIR SUPERPOWERS_SKILLS_DIR
+    unset SPP_SOURCE_DIR PERSONAL_SKILLS_DIR AGENT_SKILLS_DIR SUPERPOWERS_SKILLS_DIR
     mkdir -p "$REPO_ROOT/docs" "$HOME"
     cp -R "$SOURCE_ROOT/tools" "$REPO_ROOT/tools"
     mkdir -p "$REPO_ROOT/lib/install"

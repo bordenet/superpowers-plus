@@ -2,7 +2,7 @@
 name: codeowners-drift-audit
 disable-model-invocation: true
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 triggers: ["/sp-codeowners-drift-audit", "/codeowners-drift-audit", "CODEOWNERS out of date", "who owns this file", "codeowners audit", "unowned files", "CODEOWNERS drift"]
 anti_triggers: ["PR review assignment", "auto-assign reviewers"]
 description: "Audit CODEOWNERS for drift: finds unowned files, dead rules (patterns matching zero files), and invalid owner references. Uses gh or glab for user lookups. Without an authenticated CLI the report is advisory only. Run when CODEOWNERS is out of date, files lack coverage, or ownership is unclear."

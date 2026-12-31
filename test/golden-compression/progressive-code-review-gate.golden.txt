@@ -52,8 +52,7 @@ On **PASS_WITH_NITS** re-review: use targeted Step 3a below (scoped files + scop
 does not support firing multiple sub-agents simultaneously):
 
 Invoke a **single** reviewer with the monolithic prompt below. Use whatever
-sub-agent mechanism is available (e.g., `sub-agent-code-reviewer` on Augment,
-`Task()` on Claude Code). Give it a unique name per round (e.g., `review-round-1`).
+authorized sub-agent mechanism the host provides. Give it a unique name per round (e.g., `review-round-1`).
 
 The monolithic reviewer MUST receive:
 

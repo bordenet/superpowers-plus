@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * SKILL-INVOCATION-SMOKE: Per in-scope skill, programmatically invoke
- * `superpowers-augment.js use-skill` and `match-skills` and assert:
+ * `superpowers-cli.js use-skill` and `match-skills` and assert:
  *
  *   1. use-skill returns non-empty body, frontmatter stripped, compress applied,
  *      AND every per-skill expected_substring from fixtures present in body.
@@ -28,7 +28,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const CLI = path.join(ROOT, 'superpowers-augment.js');
+const CLI = path.join(ROOT, 'superpowers-cli.js');
 const FIXTURES = path.join(__dirname, 'skill-invocation-fixtures.json');
 const SKILLS_DIR = path.join(ROOT, 'skills');
 

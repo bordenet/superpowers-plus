@@ -219,7 +219,7 @@ l_lines() {
   [ "$(l_lines "$REPO")" -eq 2 ]
 }
 
-@test "the hook is registered for Claude and Augment" {
+@test "the hook is registered for Claude Code" {
   python3 - "$REPO_ROOT/claude-config/settings-hooks-spec.json" <<'PY'
 import json, sys
 spec = json.load(open(sys.argv[1]))
@@ -228,38 +228,14 @@ assert len(blocks) == 1, blocks
 cmd = blocks[0]["hooks"][0]["command"]
 assert cmd.endswith("pre-tool-use-review-cap.sh"), cmd
 PY
-  python3 - "$REPO_ROOT/claude-config/augment-hooks-spec.json" <<'PY'
-import json, sys
-spec = json.load(open(sys.argv[1]))
-block = spec["hooks"]["PreToolUse"][0]
-assert block["matcher"] == "agent", block
-hook = block["hooks"][0]
-assert hook["command"].endswith("pre-tool-use-review-cap.sh"), hook
-assert hook["timeout"] == 10000, hook
-PY
-  grep -q 'pre-tool-use-review-cap.sh' "$REPO_ROOT/setup/install-claude-guardrails.sh"
-  awk '
-    /AUGMENT_HOOK_ALLOWLIST=\(/ {inside=1}
-    inside {print}
-    inside && /\)/ {exit}
-  ' "$REPO_ROOT/setup/install-claude-guardrails.sh" | grep -q 'pre-tool-use-review-cap.sh'
 }
 
-@test "the installer copies the hook to Claude and Augment" {
+@test "the installer copies the hook to Claude Code" {
   local fake
   fake="$TEST_ROOT/install-home"
   mkdir -p "$fake"
   HOME="$fake" bash "$REPO_ROOT/setup/install-claude-guardrails.sh" >/dev/null
   [ -x "$fake/.claude/hooks/pre-tool-use-review-cap.sh" ]
-  [ -x "$fake/.augment/hooks/pre-tool-use-review-cap.sh" ]
-  python3 - "$fake/.augment/settings.json" <<'PY'
-import json, sys
-data = json.load(open(sys.argv[1]))
-block = data["hooks"]["PreToolUse"][0]
-assert block["matcher"] == "agent"
-assert block["hooks"][0]["timeout"] == 10000
-assert block["hooks"][0]["command"].endswith("pre-tool-use-review-cap.sh")
-PY
 }
 
 @test "prompt words critical, preview, and review feedback are not counted" {

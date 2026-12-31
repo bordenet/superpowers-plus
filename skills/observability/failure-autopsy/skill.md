@@ -2,7 +2,7 @@
 name: failure-autopsy
 disable-model-invocation: true
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 triggers:
   - /sp-autopsy
   - "that was wrong"

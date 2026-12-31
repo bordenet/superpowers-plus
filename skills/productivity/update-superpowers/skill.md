@@ -2,7 +2,7 @@
 name: update-superpowers
 disable-model-invocation: true
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 triggers: ["/sp-update", "update superpowers", "upgrade superpowers", "pull superpowers", "refresh superpowers", "update skills", "upgrade skills", "superpowers-update", "sp-update --branch", "update superpowers dev"]
 anti_triggers: ["install superpowers", "uninstall superpowers"]
 description: "Update superpowers-plus to latest, rerun its installer and any managed overlay installs, and verify with sp-doctor. Supports --branch to update a specific superpowers-plus branch."
@@ -123,7 +123,7 @@ To auto-fix safe issues (file endings, CRLF), use `sp-doctor --fix-safe` or run 
 ### Step 4: Verify
 
 ```bash
-node ~/.codex/superpowers-augment/superpowers-augment.js bootstrap
+node ~/.codex/superpowers-cli/superpowers-cli.js bootstrap
 ```
 
 Confirm skills load successfully. Report the skill count to the user.
@@ -139,7 +139,7 @@ When the user says "update my superpowers" or "sp-update":
    - `install.sh` sets execute bits on `tools/doctor-modules/*.sh` and `tools/tests/*.sh` that the repo tracks as non-executable; this leaves the worktree dirty after every update
    - `git restore .` reverts the permission changes without losing any content; the scripts remain functional
 5. If sp-doctor reports errors, investigate (some may require manual fixes)
-6. Run `node ~/.codex/superpowers-augment/superpowers-augment.js bootstrap` to confirm skills load
+6. Run `node ~/.codex/superpowers-cli/superpowers-cli.js bootstrap` to confirm skills load
 7. Report summary: branch used, installation status, any doctor findings
 
 **Key behaviors:**

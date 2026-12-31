@@ -14,10 +14,10 @@ setup() {
     CODEX_DIR="${BATS_TEST_TMPDIR}/codex"
     SKILLS_DIR="${CODEX_DIR}/skills"
     CLAUDE_SKILLS_DIR="${CODEX_DIR}/claude-skills"
-    AUGMENT_MENU_DIR="${CODEX_DIR}/agents-skills"
+    AGENT_SKILLS_DIR="${CODEX_DIR}/agents-skills"
     SCRIPT_DIR="${REPO_ROOT}"
     VERBOSE=false
-    export CODEX_DIR SKILLS_DIR CLAUDE_SKILLS_DIR AUGMENT_MENU_DIR SCRIPT_DIR VERBOSE
+    export CODEX_DIR SKILLS_DIR CLAUDE_SKILLS_DIR AGENT_SKILLS_DIR SCRIPT_DIR VERBOSE
 
     # Source without executing main(); deploy.sh is function-only at top level.
     # shellcheck disable=SC1090
@@ -59,8 +59,8 @@ make_SKILL() {
     [ "$status" -eq 0 ]
 }
 
-@test "superpowers-augment matches" {
-    make_skill "${tmpdir}" "superpowers-augment"
+@test "superpowers-cli matches" {
+    make_skill "${tmpdir}" "superpowers-cli"
     run managed_skill_source_matches "${tmpdir}"
     [ "$status" -eq 0 ]
 }

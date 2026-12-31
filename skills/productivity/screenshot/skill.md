@@ -2,7 +2,7 @@
 name: screenshot
 disable-model-invocation: true
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 triggers: ["/sp-ss", "/sp-screenshot", "look at my screenshot", "screenshot shows", "check this screenshot", "I screenshotted"]
 anti_triggers: ["search for screenshots", "screenshot tool", "take a screenshot", "capture screen"]
 description: Visual input bridge. Grabs the N most recent screenshots from the configured folder and dispatches to an intent-driven action. Supports fix (with project context), explain, compare, spec, do-this, recap, and free-form. Cross-platform folder discovery with auto-populate to ~/.codex/.env.
@@ -207,7 +207,7 @@ If no marker is found in CWD: proceed without injection, no error, no mention.
 | WSL | Windows `%USERNAME%` via `cmd.exe`, then `$USER`, then `whoami` | `/mnt/c/Users/<user>/Pictures/Screenshots` |
 | Windows | PowerShell `GetFolderPath('MyPictures')` | `%USERPROFILE%\Pictures\Screenshots` |
 
-**Image reading:** Uses the Read tool. Claude Code and Augment Code both support image reading. Other platforms may vary — if images fail to load, confirm your platform supports image input.
+**Image reading:** Uses the Read tool. Check that the client supports image reading. Other platforms may vary — if images fail to load, confirm your platform supports image input.
 
 **iCloud on macOS:** If screenshots are saved to iCloud Drive, the resolved path may be inside `~/Library/Mobile Documents/`. Files may not be immediately readable due to sync latency. If listing succeeds but Read fails, wait a moment and retry, or move screenshots to a local folder.
 

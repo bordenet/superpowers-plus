@@ -2,7 +2,7 @@
 name: no-empty-promises
 source: superpowers-plus
 disable-model-invocation: true
-augment_menu: true
+agent_skill: true
 triggers:
   - "I'll be more careful"
   - "I won't do that again"
@@ -128,7 +128,7 @@ Vague labels are not acceptable. "I was careless" is banned. "The `verification-
 
 ### Step 3: Make the change — show the diff
 
-Actually edit the skill file using `Edit` for existing files or `Write` for new skills (Augment Code receives the equivalent `str-replace-editor`/`save-file` automatically via this repo's platform transform -- write source in Claude Code's tool names). Show the user a concrete summary:
+Actually edit the skill file using `Edit` for existing files or `Write` for new skills. Show the user a concrete summary:
 
 ```text
 Changed: skills/engineering/verification-before-completion/skill.md

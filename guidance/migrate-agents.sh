@@ -52,7 +52,7 @@ generate_header() {
 At the START of every conversation, run:
 
 ```bash
-node ~/.codex/superpowers-augment/superpowers-augment.js bootstrap
+node ~/.codex/superpowers-cli/superpowers-cli.js bootstrap
 ```
 
 **Key skills to invoke:**
@@ -143,7 +143,7 @@ if [ -n "$EXISTING_FILE" ]; then
   echo ""
   
   # Check if already has superpowers bootstrap
-  HAS_SUPERPOWERS=$(grep -c "superpowers-augment" "$EXISTING_FILE" 2>/dev/null | tr -d '\n' || echo "0")
+  HAS_SUPERPOWERS=$(grep -c "superpowers-cli" "$EXISTING_FILE" 2>/dev/null | tr -d '\n' || echo "0")
   HAS_BANNED=$(grep -c "Banned Phrases" "$EXISTING_FILE" 2>/dev/null | tr -d '\n' || echo "0")
   HAS_CONTEXT=$(grep -c "Context Management" "$EXISTING_FILE" 2>/dev/null | tr -d '\n' || echo "0")
 

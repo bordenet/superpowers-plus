@@ -15,9 +15,7 @@ the actual Process steps.
   only.
 - CI integration / scheduled runs -- on-demand and conversational.
 - Auditing Claude Code's own native `description`-driven routing
-  decision, or Augment's -- this audits only the advisory hook's hint
-  output; Augment routes via `triggers:`/`anti_triggers:` natively, with
-  no comparable shell hook for this design to invoke or measure.
+  decision. This audit measures only the advisory hook’s hint output.
 - Retention/cleanup of `.trigger-audit-runs/` -- grows without bound
   across repeat runs, matching this repo's existing scratch-output
   precedent for similar tools.

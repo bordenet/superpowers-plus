@@ -2,7 +2,7 @@
 name: incident-revert-review
 disable-model-invocation: true
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 triggers: ["review this revert", "reviewing a proposed revert", "should we revert this incident change", "roll back this incident change", "rollback this incident change", "what does this revert restore", "revert this incident fix"]
 anti_triggers: ["revert a skill change", "undo a local edit", "verify a deployed fix", "git revert HEAD"]
 description: Review a proposed incident revert for the protection it removes, the failure it may restore, and the adjacent path to check. Produce a read-only risk note before the change decision.

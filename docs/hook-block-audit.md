@@ -3,7 +3,7 @@
 The red-autonomy, internal-terms, and git-identity hooks write audit records to `~/.claude/hooks/hook-audit.log`. Block and malformed-input records include two fields used for review:
 
 - `class=fired|unknown` distinguishes a policy gate that fired from a malformed or dependency-failure event.
-- `sid=<session>` groups records from the same sanitized Claude Code or Augment session. Missing identifiers use `sid=-`.
+- `sid=<session>` groups records from the same sanitized client session. Missing identifiers use `sid=-`.
 
 `fired` is deliberately not called a true positive. A gate cannot adjudicate its
 own decision, and no production path can prove a false positive. Legacy

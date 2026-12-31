@@ -132,9 +132,9 @@ Before delivering ANY analysis, evaluation, recommendation, or review, answer AL
 
 ```bash
 # Invoke specific thinking modes
-node ~/.codex/superpowers-augment/superpowers-augment.js use-skill think-twice
-node ~/.codex/superpowers-augment/superpowers-augment.js use-skill adversarial-search
-node ~/.codex/superpowers-augment/superpowers-augment.js use-skill brainstorming
+node ~/.codex/superpowers-cli/superpowers-cli.js use-skill think-twice
+node ~/.codex/superpowers-cli/superpowers-cli.js use-skill adversarial-search
+node ~/.codex/superpowers-cli/superpowers-cli.js use-skill brainstorming
 ```
 
 ## Failure Modes

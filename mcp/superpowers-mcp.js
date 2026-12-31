@@ -38,7 +38,7 @@ const { matchSkillsTfIdf } = require('../lib/skill-router');
 // Canonical frontmatter parser — single source of truth
 const { extractFrontmatter, stripFrontmatter } = require('../lib/frontmatter');
 
-// Unified skill discovery — shared with superpowers-augment.js
+// Unified skill discovery — shared with superpowers-cli.js
 const { findSkillsInDir, findAllSkills } = require('../lib/skill-discovery');
 
 // Shared compression — single source of truth

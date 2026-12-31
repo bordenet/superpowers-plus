@@ -131,7 +131,7 @@ This checks for:
 
 ```bash
 ./install.sh
-node ~/.codex/superpowers-augment/superpowers-augment.js find-skills | grep skill-name
+node ~/.codex/superpowers-cli/superpowers-cli.js find-skills | grep skill-name
 ```
 
 ## Skill Writing Guidelines
@@ -153,7 +153,7 @@ node ~/.codex/superpowers-augment/superpowers-augment.js find-skills | grep skil
 ## Testing Your Skill
 
 1. Start a new conversation with your AI assistant
-2. Run bootstrap: `node ~/.codex/superpowers-augment/superpowers-augment.js bootstrap`
+2. Run bootstrap: `node ~/.codex/superpowers-cli/superpowers-cli.js bootstrap`
 3. Create a scenario that should trigger your skill
 4. Verify the skill fires and produces expected output
 5. Test edge cases and failure modes

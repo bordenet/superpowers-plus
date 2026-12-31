@@ -2,7 +2,7 @@
 name: human-comms-hygiene
 disable-model-invocation: true
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 triggers: ["/sp-human-comms", "write a commit message", "draft a commit message", "write a PR description", "draft a PR description", "write an issue", "draft an issue", "compose an issue", "prepare an issue", "revise an issue", "write a team message", "draft a team message"]
 anti_triggers: ["implement a messaging service", "parse commit messages", "configure issue tracker", "write agent instructions"]
 description: "Use when drafting or editing commit messages, PR/MR titles and descriptions, issue titles and comments, or team messages a person must act on."

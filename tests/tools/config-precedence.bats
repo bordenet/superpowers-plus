@@ -122,10 +122,10 @@ teardown() {
 
 @test "tier-4 global config file is found when nothing else matches" {
     mkdir -p "$FAKEHOME/.codex/config/template"
-    printf '/home/user/.agents/skills' > "$FAKEHOME/.codex/config/template/AUGMENT_MENU_DIR"
+    printf '/home/user/.agents/skills' > "$FAKEHOME/.codex/config/template/AGENT_SKILLS_DIR"
 
     run env -i HOME="$FAKEHOME" PATH="$PATH" \
-        bash -c "cd '$FAKECWD' && bash '$RESOLVER' get template AUGMENT_MENU_DIR"
+        bash -c "cd '$FAKECWD' && bash '$RESOLVER' get template AGENT_SKILLS_DIR"
     [ "$status" -eq 0 ]
     [ "$output" = "/home/user/.agents/skills" ]
 }
@@ -134,14 +134,14 @@ teardown() {
     local FAKEREPO
     FAKEREPO="$(mktemp -d)"
     mkdir -p "$FAKEREPO/.codex-config/template"
-    printf '/repo/skills' > "$FAKEREPO/.codex-config/template/AUGMENT_MENU_DIR"
+    printf '/repo/skills' > "$FAKEREPO/.codex-config/template/AGENT_SKILLS_DIR"
     printf '%s\n' "$FAKEREPO" > "$FAKEHOME/.codex/repos.txt"
 
     mkdir -p "$FAKEHOME/.codex/config/template"
-    printf '/global/skills' > "$FAKEHOME/.codex/config/template/AUGMENT_MENU_DIR"
+    printf '/global/skills' > "$FAKEHOME/.codex/config/template/AGENT_SKILLS_DIR"
 
     run env -i HOME="$FAKEHOME" PATH="$PATH" \
-        bash -c "cd '$FAKECWD' && bash '$RESOLVER' get template AUGMENT_MENU_DIR"
+        bash -c "cd '$FAKECWD' && bash '$RESOLVER' get template AGENT_SKILLS_DIR"
     [ "$status" -eq 0 ]
     [ "$output" = "/repo/skills" ]
     rm -rf "$FAKEREPO"

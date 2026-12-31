@@ -8,7 +8,8 @@
       "tier": "core",
       "hosts": {
         "claude-code": "sp-sync",
-        "augment": "sp-sync",
+        "grok-build": "sp-sync",
+        "antigravity": "sp-sync",
         "codex": "sp-sync"
       }
     },
@@ -18,7 +19,8 @@
       "tier": "core",
       "hosts": {
         "claude-code": "merge-authorization-gate",
-        "augment": "merge-authorization-gate",
+        "grok-build": "merge-authorization-gate",
+        "antigravity": "merge-authorization-gate",
         "codex": "merge-authorization-gate"
       }
     },
@@ -28,7 +30,8 @@
       "tier": "core",
       "hosts": {
         "claude-code": "push-authorization-gate",
-        "augment": "push-authorization-gate",
+        "grok-build": "push-authorization-gate",
+        "antigravity": "push-authorization-gate",
         "codex": "push-authorization-gate"
       }
     },
@@ -38,7 +41,8 @@
       "tier": "core",
       "hosts": {
         "claude-code": "sp-doctor",
-        "augment": "sp-doctor",
+        "grok-build": "sp-doctor",
+        "antigravity": "sp-doctor",
         "codex": "sp-doctor"
       }
     },
@@ -48,7 +52,8 @@
       "tier": "core",
       "hosts": {
         "claude-code": "sp-debug",
-        "augment": "sp-debug",
+        "grok-build": "sp-debug",
+        "antigravity": "sp-debug",
         "codex": "sp-debug"
       }
     },
@@ -58,7 +63,8 @@
       "tier": "core",
       "hosts": {
         "claude-code": "sp-commit",
-        "augment": "sp-commit",
+        "grok-build": "sp-commit",
+        "antigravity": "sp-commit",
         "codex": "sp-commit"
       }
     },
@@ -68,7 +74,8 @@
       "tier": "core",
       "hosts": {
         "claude-code": "using-superpowers",
-        "augment": "using-superpowers",
+        "grok-build": "using-superpowers",
+        "antigravity": "using-superpowers",
         "codex": "using-superpowers"
       }
     },
@@ -78,7 +85,8 @@
       "tier": "core",
       "hosts": {
         "claude-code": "sp-verify",
-        "augment": "sp-verify",
+        "grok-build": "sp-verify",
+        "antigravity": "sp-verify",
         "codex": "sp-verify"
       }
     }

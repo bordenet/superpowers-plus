@@ -50,23 +50,23 @@ OUTPUTS = {'.git', '.code-review-cleared', '.phr-cleared', '.llm-skill-review-cl
            '.branch-flow-cleared', '.cr-battery-runs', '.trigger-audit-runs', '.ci-validation',
            '__pycache__', '.DS_Store', '.worktrees', '.cache',
            '.slop-metrics.json', '.superpowers-session', 'install-state'}
-HOME_INPUTS = ('.codex/skills', '.codex/superpowers-augment', '.codex/superpowers-plus',
+HOME_INPUTS = ('.codex/skills', '.codex/superpowers-cli', '.codex/superpowers-plus',
                '.codex/.superpowers-ecosystem', '.codex/config.toml', '.codex/.env',
                '.codex/hooks.json', '.codex/hooks',
                '.agents/skills', '.claude/hooks',
                '.claude/skills', '.claude/commands', '.claude/settings.json',
                '.claude/settings.local.json',
-               '.augment/rules', '.golden-agents', '.config/git', '.gitconfig',
+               '.golden-agents', '.config/git', '.gitconfig',
                '.config/claude-hooks', '.local/bin')
 OVERRIDE_INPUTS = {
-    'CODEX_HOME': ('skills', 'superpowers-augment', 'superpowers-plus',
+    'CODEX_HOME': ('skills', 'superpowers-cli', 'superpowers-plus',
                    '.superpowers-ecosystem', 'config.toml', '.env', 'hooks.json', 'hooks'),
     'CLAUDE_CONFIG_DIR': ('hooks', 'skills', 'commands', 'settings.json',
                           'settings.local.json'),
 }
 
 # Exact external-hook telemetry outputs from session-start-rules-integrity.sh
-# and user-prompt-submit-skill-router.sh. Cache/seen-marker state is retained.
+# and user-prompt-submit-skill-router.sh. Cache state is retained.
 HOOK_OUTPUTS = {'hook-audit.log', 'hook-audit.log.1', 'hook-audit.log.2',
                 'skill-router-metrics.jsonl', 'skill-router-metrics.jsonl.1',
                 '.log-rotation.lock', '.log-rotation.reclaim', '.log-rotation.reclaim.lock'}
@@ -184,7 +184,7 @@ def context(root, args, env, check=None, foundation=None):
     # These variables are the runner's declared external fixture inputs. Other
     # environment variables are still hashed verbatim, but are not blindly
     # traversed (an output/evidence path is not an input directory).
-    for name in ('SPP_SOURCE_DIR', 'PERSONAL_SKILLS_DIR', 'AUGMENT_MENU_DIR',
+    for name in ('SPP_SOURCE_DIR', 'PERSONAL_SKILLS_DIR', 'AGENT_SKILLS_DIR',
                  'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_SYSTEM', 'GITHUB_EVENT_PATH'):
         value = env.get(name)
         if value:
