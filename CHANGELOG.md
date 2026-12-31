@@ -8,6 +8,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [5.4.0] - 2026-12-30
+
+This release addresses the [Code Red publication incident](https://github.com/bordenet/superpowers-plus/blob/v5.4.0/docs/incidents/2026-12-30-codex-approval-failures.md). Run the installer to refresh a registered Codex hook and restart active sessions. Check custom policies separately.
+
 ### Added
 
 - **`incident-revert-review` skill:** reviews a proposed incident revert or rollback and produces a short risk note: what protection the revert removes, what failure it may restore, whether state written since the original change is still readable, an adjacent path to check, and the checks to run after. Read-only; it informs the decision and never approves or blocks it.
@@ -295,4 +299,5 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Trailing newline issues in 67+ files
 - Shell script shebangs standardized
 
+[5.4.0]: https://github.com/bordenet/superpowers-plus/compare/v5.3.0...v5.4.0
 [1.0.0]: https://github.com/bordenet/superpowers-plus/releases/tag/v1.0.0
