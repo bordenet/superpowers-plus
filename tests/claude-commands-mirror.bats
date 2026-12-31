@@ -13,20 +13,20 @@ SCRIPT="$REPO_ROOT/tools/claude-commands-mirror.sh"
 
 setup() {
     WORKDIR="$BATS_TEST_TMPDIR/work"
-    export AUGMENT_MENU_DIR="$WORKDIR/agents-skills"
+    export AGENT_SKILLS_DIR="$WORKDIR/agents-skills"
     export CLAUDE_COMMANDS_DIR="$WORKDIR/claude-commands"
     export CLAUDE_SKILLS_DIR="$WORKDIR/claude-skills"
-    mkdir -p "$AUGMENT_MENU_DIR" "$CLAUDE_COMMANDS_DIR" "$CLAUDE_SKILLS_DIR"
+    mkdir -p "$AGENT_SKILLS_DIR" "$CLAUDE_COMMANDS_DIR" "$CLAUDE_SKILLS_DIR"
 }
 
 # --- helpers -----------------------------------------------------------
 
-# Create a source SKILL.md under $AUGMENT_MENU_DIR/<dir>/SKILL.md.
+# Create a source SKILL.md under $AGENT_SKILLS_DIR/<dir>/SKILL.md.
 _make_source() {
     local dir="$1" name="$2" desc="${3:-A test skill}"
-    mkdir -p "$AUGMENT_MENU_DIR/$dir"
+    mkdir -p "$AGENT_SKILLS_DIR/$dir"
     printf -- '---\nname: %s\ndescription: "%s"\n---\nBody.\n' "$name" "$desc" \
-        > "$AUGMENT_MENU_DIR/$dir/SKILL.md"
+        > "$AGENT_SKILLS_DIR/$dir/SKILL.md"
 }
 
 # Create an installed skill under $CLAUDE_SKILLS_DIR/<dir>/SKILL.md with the
@@ -81,7 +81,7 @@ _make_installed() {
     _make_source "source-command-foo" "source-command-foo" "x"
     # Match the real Codex-migration body text exactly.
     printf -- '---\nname: "source-command-foo"\ndescription: "x"\n---\nUse this skill when the user asks to run the migrated source command `foo`.\n' \
-        > "$AUGMENT_MENU_DIR/source-command-foo/SKILL.md"
+        > "$AGENT_SKILLS_DIR/source-command-foo/SKILL.md"
 
     run bash "$SCRIPT" -v
     [ "$status" -eq 0 ]
@@ -96,9 +96,9 @@ _make_installed() {
     printf -- '---\ndescription: "x"\nsource: "claude-commands-mirror"\n---\n\nInvoke the `source-command-foo` skill.\n' \
         > "$CLAUDE_COMMANDS_DIR/source-command-foo.md"
 
-    mkdir -p "$AUGMENT_MENU_DIR/source-command-foo"
+    mkdir -p "$AGENT_SKILLS_DIR/source-command-foo"
     printf -- '---\nname: "source-command-foo"\ndescription: "x"\n---\nUse this skill when the user asks to run the migrated source command `foo`.\n' \
-        > "$AUGMENT_MENU_DIR/source-command-foo/SKILL.md"
+        > "$AGENT_SKILLS_DIR/source-command-foo/SKILL.md"
 
     run bash "$SCRIPT"
     [ "$status" -eq 0 ]
@@ -144,4 +144,27 @@ _make_installed() {
     [ "$status" -eq 0 ]
     [[ "$output" == *"disable-model-invocation"* ]]
     [[ "$output" == *"source-command"* ]]
+}
+
+@test "a managed shared alias preserves the canonical Claude command" {
+    mkdir -p "$CLAUDE_SKILLS_DIR/sp-debug" "$AGENT_SKILLS_DIR/sp-debug"
+    local installed="$CLAUDE_SKILLS_DIR/sp-debug/skill.md"
+    printf -- '---\nname: systematic-debugging\nsource: superpowers-plus\nagent_skill: true\n---\nBody.\n' > "$installed"
+    sed 's/^name: .*/name: sp-debug/' "$installed" > "$AGENT_SKILLS_DIR/sp-debug/SKILL.md"
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ ! -f "$CLAUDE_COMMANDS_DIR/sp-debug.md" ]
+    grep -qx 'disable-model-invocation: true' "$CLAUDE_COMMANDS_DIR/systematic-debugging.md"
+    grep -Fq '/sp-debug//SKILL.md' "$CLAUDE_COMMANDS_DIR/systematic-debugging.md"
+}
+
+@test "an unrelated shared skill never borrows another source's canonical name" {
+    mkdir -p "$CLAUDE_SKILLS_DIR/sp-debug" "$AGENT_SKILLS_DIR/sp-debug"
+    local installed="$CLAUDE_SKILLS_DIR/sp-debug/skill.md"
+    printf -- '---\nname: systematic-debugging\nsource: superpowers-plus\nagent_skill: true\n---\nBody.\n' > "$installed"
+    sed -e 's/^name: .*/name: sp-debug/' -e 's/superpowers-plus/other/' "$installed" > "$AGENT_SKILLS_DIR/sp-debug/SKILL.md"
+    run bash "$SCRIPT"
+    [ "$status" -eq 0 ]
+    [ -f "$CLAUDE_COMMANDS_DIR/sp-debug.md" ]
+    [ ! -f "$CLAUDE_COMMANDS_DIR/systematic-debugging.md" ]
 }

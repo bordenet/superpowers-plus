@@ -27,13 +27,13 @@ superpowers-plus folds in Jesse Vincent's [obra/superpowers](https://github.com/
 ```bash
 ~/.codex/
 ├── skills/               # Your personal skills, plus all bundled obra/superpowers and superpowers-plus skills (this repo)
-├── superpowers-augment/  # Wrapper script for skill discovery
+├── superpowers-cli/  # Wrapper script for skill discovery
 │   └── lib/              # Shared modules
 └── superpowers-plus/
     └── tools/            # Utility scripts (todo-lock.sh, dangerous-pattern-scan.sh, etc.)
 ```
 
-As of v2.6.0 there is no separate `~/.codex/superpowers/` clone; obra/superpowers skills are bundled directly into `skills/` (see the v2.6.0 note below). Skills are discovered by `superpowers-augment.js`.
+As of v2.6.0 there is no separate `~/.codex/superpowers/` clone; obra/superpowers skills are bundled directly into `skills/` (see the v2.6.0 note below). Skills are discovered by `superpowers-cli.js`.
 
 ### Installer Architecture
 
@@ -44,7 +44,7 @@ lib/install/
 ├── logging.sh       # Colors, log_*, error_exit, create_dir
 ├── platform.sh      # detect_platform, detect_linux_distro, WSL checks
 ├── deps.sh          # Package manager detection, dependency install, Node.js version check
-├── deploy.sh        # Skill, adapter, rule deployment across ~/.codex/skills/, ~/.claude/skills/, ~/.agents/skills/, ~/.augment/rules/
+├── deploy.sh        # Skills and CLI deployment across ~/.codex/skills/, ~/.claude/skills/, ~/.agents/skills/
 ├── migrate.sh       # Post-install migrations (orphaned TODO.md detection, legacy clone removal)
 └── skill-naming.sh  # Computes install-destination names from a skill's first /sp* trigger
 ```
@@ -58,14 +58,14 @@ Modules are sourced in dependency order: `logging` → `platform` → `deps` →
 The wrapper script finds skills by scanning for `skill.md` files:
 
 ```bash
-node ~/.codex/superpowers-augment/superpowers-augment.js find-skills
+node ~/.codex/superpowers-cli/superpowers-cli.js find-skills
 ```
 
 Each skill is identified by its directory name, not the filename.
 
 ## Semantic Skill Matching
 
-Beyond static trigger phrases, superpowers-plus includes a **semantic skill router** (`lib/skill-router.js`) that matches natural language queries to skills using hybrid TF-IDF + intent pattern scoring. CLI: `superpowers-augment.js match-skills "query"`. For the full algorithm, scoring pipeline, query expansion, and embedding mode, see [DESIGN.md § Semantic Skill Router](DESIGN.md#3-semantic-skill-router).
+Beyond static trigger phrases, superpowers-plus includes a **semantic skill router** (`lib/skill-router.js`) that matches natural language queries to skills using hybrid TF-IDF + intent pattern scoring. CLI: `superpowers-cli.js match-skills "query"`. For the full algorithm, scoring pipeline, query expansion, and embedding mode, see [DESIGN.md § Semantic Skill Router](DESIGN.md#3-semantic-skill-router).
 
 ## Skill Content Compression
 
@@ -99,7 +99,7 @@ skills/{domain}/{skill-name}/
 [Known failure modes and remediation]
 ```
 
-For the complete frontmatter schema (`name`, `source`, `triggers`, `augment_menu`, `coordination`, `composition`, and all other fields), see [DESIGN.md § Frontmatter Schema](DESIGN.md#1-frontmatter-schema).
+For the complete frontmatter schema (`name`, `source`, `triggers`, `agent_skill`, `coordination`, `composition`, and all other fields), see [DESIGN.md § Frontmatter Schema](DESIGN.md#1-frontmatter-schema).
 
 ### Downstream Override Declaration
 
@@ -140,33 +140,32 @@ Some skills share triggers intentionally (e.g., `link-verification` fires alongs
 
 | Target | Install Path | Notes |
 |--------|--------------|-------|
-| Augment Agent | `~/.codex/skills/` | Primary path for superpowers-augment.js |
+| Local skill CLI | `~/.codex/skills/` | Primary path for superpowers-cli.js |
 | Claude Code | `~/.claude/skills/` | Native Skill tool path |
-| Augment slash menu | `~/.agents/skills/` | Skills with `augment_menu: true` in Augment IDE command palette |
-| Rules | `~/.augment/rules/` | Always-on agent rules |
+| Shared Agent Skills | `~/.agents/skills/` | Skills with `agent_skill: true` |
 | Tools | `~/.codex/superpowers-plus/tools/` | Utility scripts (todo-lock.sh, etc.) |
 
-Note: `superpowers-augment.js` scans `~/.codex/skills/` and any additional paths configured by the installer. As of v2.6.0 the `~/.codex/superpowers/` clone no longer exists.
+Note: `superpowers-cli.js` scans `~/.codex/skills/` and any additional paths configured by the installer. As of v2.6.0 the `~/.codex/superpowers/` clone no longer exists.
 
-### Augment Slash Menu — Dynamic Discovery
+### Shared Agent Skills — Dynamic Discovery
 
 Skills are exported to `~/.agents/skills/` via **explicit opt-in** — no hardcoded list. The rule:
 
-> Any skill installed to `~/.codex/skills/` that declares `augment_menu: true` in its frontmatter is exported to `~/.agents/skills/`. The directory (slash command) name is the first `/sp*` trigger in `triggers:` (covering `/sp-`, `/spr-`, `/spc-` prefixes), falling back to the skill directory name.
+> Any skill installed to `~/.codex/skills/` that declares `agent_skill: true` in its frontmatter is exported to `~/.agents/skills/`. The directory (slash command) name is the first `/sp*` trigger in `triggers:` (covering `/sp-`, `/spr-`, `/spc-` prefixes), falling back to the skill directory name.
 
 ```yaml
-# This skill will appear as /sp-debug in the Augment command palette
-augment_menu: true
+# This skill will appear as /sp-debug in the shared directory
+agent_skill: true
 triggers: ["/sp-debug", "debug this", "test failure"]
 ```
 
 This keeps the slash menu curated: skills must explicitly declare intent to appear there. Overlay repos control their own slash menu presence independently, with zero changes to superpowers-plus, as long as:
-1. Their installer sets `AUGMENT_MENU_DIR="${HOME}/.agents/skills"` and calls `export_augment_menu_skills "source-name"`
-2. Skills they want in the menu carry `augment_menu: true` in their frontmatter
+1. Their installer sets `AGENT_SKILLS_DIR="${HOME}/.agents/skills"` and calls `export_agent_skills "source-name"`
+2. Skills they want in the menu carry `agent_skill: true` in their frontmatter
 
-Some overlay repos deploy their skills directly to `~/.agents/skills/` by skill name using their own install mechanism, bypassing `augment_menu: true`. These repos manage their own stale-prune logic independently.
+Some overlay repos deploy their skills directly to `~/.agents/skills/` by skill name using their own install mechanism, bypassing `agent_skill: true`. These repos manage their own stale-prune logic independently.
 
-**Stale-prune isolation:** Each installer passes its own `source:` value to `export_augment_menu_skills`. Pruning only removes entries whose `SKILL.md` has a matching `source:` line. Entries from other installers and user-created entries (no `source:` field) are never touched.
+**Stale-prune isolation:** Each installer passes its own `source:` value to `export_agent_skills`. Pruning only removes entries whose `SKILL.md` has a matching `source:` line. Entries from other installers and user-created entries (no `source:` field) are never touched.
 
 ## Shared Modules
 
@@ -239,4 +238,4 @@ Skills read `ISSUE_TRACKER_TYPE` environment variable to select the adapter.
 
 ## Bootstrapping
 
-At conversation start, AI assistants run `superpowers-augment.js bootstrap`, which scans skill directories, deduplicates, writes `~/.codex/.skill-index.json`, and emits the skill invocation rules into the session. For the full sequence diagram and session-staleness logic, see [DESIGN.md § Bootstrap Flow](DESIGN.md#8-bootstrap-flow).
+At conversation start, AI assistants run `superpowers-cli.js bootstrap`, which scans skill directories, deduplicates, writes `~/.codex/.skill-index.json`, and emits the skill invocation rules into the session. For the full sequence diagram and session-staleness logic, see [DESIGN.md § Bootstrap Flow](DESIGN.md#8-bootstrap-flow).

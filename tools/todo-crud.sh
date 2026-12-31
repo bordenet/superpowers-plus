@@ -94,7 +94,7 @@ Examples:
   todo-crud.sh complete --id 20260322-01
   todo-crud.sh list -p P1
   todo-crud.sh --json list --all
-  todo-crud.sh claim --id 20260322-01 --agent "augment-session-1" --ttl 30
+  todo-crud.sh claim --id 20260322-01 --agent "agent-session-1" --ttl 30
   todo-crud.sh unclaim --id 20260322-01
   todo-crud.sh reap
 EOF
@@ -156,11 +156,11 @@ HONEYPOT_EXPECTED_CONTENT='# 🚨 STOP — WRONG FILE 🚨
 #   COMPLETE: ~/.codex/superpowers-plus/tools/todo-crud.sh complete --id YYYYMMDD-NN
 #   PATH:     ~/.codex/superpowers-plus/tools/todo-crud.sh path
 #
-# NEVER use cat >, echo >, save-file, or str-replace-editor on ANY TODO.md.
+# NEVER use cat >, echo >, or direct file edits on ANY TODO.md.
 # NEVER guess the TODO path — ALWAYS use todo-crud.sh path.
 #
 # Load the skill first:
-#   node ~/.codex/superpowers-augment/superpowers-augment.js use-skill todo-management
+#   node ~/.codex/superpowers-cli/superpowers-cli.js use-skill todo-management
 '
 
 # --- Self-Test ---

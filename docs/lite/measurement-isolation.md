@@ -21,7 +21,7 @@ supported scratch method. Never copy, read, hash or export live credentials.
 |---|---|
 | Claude Code | Private HOME and CLAUDE_CONFIG_DIR. Verify effective settings, skills, commands, plugin/marketplace state and instruction paths, including project/workspace discovery. |
 | Codex | Private HOME **and CODEX_HOME**. Verify effective configuration, skill roots, plugin/marketplace and connector state, and instruction discovery. HOME alone is insufficient evidence of isolation. |
-| Augment | Private HOME plus the host-version-specific profile/configuration and workspace mechanism verified from documentation and effective paths. Do not assume CLAUDE_CONFIG_DIR or CODEX_HOME isolates the IDE. If isolation cannot be established, mark Augment UNVERIFIED and defer its probe. |
+| Grok Build CLI and Antigravity | Private HOME plus the host-version-specific profile/configuration and workspace mechanism verified from documentation and effective paths. Do not assume CLAUDE_CONFIG_DIR or CODEX_HOME isolates the IDE. If isolation cannot be established, mark the host UNVERIFIED and defer its probe. |
 
 These are requirements to verify, not claims that a host honors a particular
 variable or supports an untested profile flag. A neutral workspace must have no
@@ -61,7 +61,7 @@ assumed safe merely because HOME is private. Any difference outside declared
 outputs is a containment STOP; do not automatically repair or accept it.
 
 For every host/arm, report which checks were performed, which paths were excluded
-from content inspection, and any UNVERIFIED boundary. A skipped Augment probe
-cannot support an Augment compatibility claim or a shared-host default decision.
+from content inspection, and any UNVERIFIED boundary. A skipped client probe
+cannot support a compatibility claim or a shared-host default decision.
 The owner approves the revised plan, exact calls/spend and credential method only
 after this preparation. All actual observations remain deferred.

@@ -22,7 +22,7 @@ setup() {
     export FIXTURE_STATIC_CALLS="$TEST_HOME/static-calls"
     mkdir -p "$TMPDIR"
     # A temporary HOME alone does not neutralize inherited profile overrides.
-    unset SPP_SOURCE_DIR PERSONAL_SKILLS_DIR AUGMENT_MENU_DIR SUPERPOWERS_SKILLS_DIR
+    unset SPP_SOURCE_DIR PERSONAL_SKILLS_DIR AGENT_SKILLS_DIR SUPERPOWERS_SKILLS_DIR
     unset SP_OVERLAY_SOURCE_DIR _SP_HARSH_REVIEW_OVERLAY
     export REVIEW_TOKEN_DIR="${HOME}/.codex/review-tokens"
     mkdir -p "$REVIEW_TOKEN_DIR"
@@ -409,6 +409,55 @@ _seed_token() {
     run bash "$tmp_repo/tools/commit-gate.sh"
     rm -rf "$tmp_repo"
     [ "$status" -ne 0 ]
+}
+
+@test "commit-gate.sh --help matches the CLI contract" {
+    run bash "$TOOLS_DIR/commit-gate.sh" --help
+    [ "$status" -eq 0 ]
+    [ "$output" = "$(cat "$REAL_REPO_ROOT/tests/fixtures/commit-gate-golden/help.txt")" ]
+}
+
+@test "public-repo-ip-check.sh --help lists the required flags" {
+    run bash "$TOOLS_DIR/public-repo-ip-check.sh" --help
+    [ "$status" -eq 0 ]
+    local flag
+    while IFS= read -r flag; do
+        [[ "$output" == *"$flag"* ]]
+    done < "$REAL_REPO_ROOT/tests/fixtures/public-repo-ip-check-golden/expected-flags.txt"
+}
+
+@test "public-repo-ip-check.sh --staged-only passes on a clean index" {
+    git init -q "$TEST_HOME/clean"
+    cd "$TEST_HOME/clean" || return 1
+    run bash "$TOOLS_DIR/public-repo-ip-check.sh" --staged-only
+    [ "$status" -eq 0 ]
+}
+
+@test "sp-doctor loads guardrails and returns an informational summary" {
+    mkdir -p "$HOME/.codex/skills"
+    grep -q '^_doctor_guardrails_checks' "$TOOLS_DIR/doctor-checks.sh"
+    run bash "$TOOLS_DIR/sp-doctor.sh" --summary-only
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Doctor:"* ]]
+}
+
+@test "commit-gate.sh checks Claude hook syntax and bypass clauses" {
+    local fixture
+    fixture=$(_create_fixture_repo unit-static)
+    printf 'if\n' > "$fixture/tools/claude-hooks/invalid.sh"
+    run bash "$fixture/tools/commit-gate.sh"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"Syntax error: invalid.sh"* ]]
+    [[ "$output" == *"Missing bypass clause: invalid.sh"* ]]
+}
+
+@test "commit-gate.sh allows a repository without Claude hooks" {
+    local fixture
+    fixture=$(_create_fixture_repo unit-static)
+    mv "$fixture/tools/claude-hooks" "$TEST_HOME/saved-hooks"
+    run bash "$fixture/tools/commit-gate.sh"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"no claude-hooks/ directory"* ]]
 }
 
 @test "commit-gate.sh runs without error" {

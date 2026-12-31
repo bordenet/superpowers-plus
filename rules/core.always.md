@@ -8,7 +8,7 @@ Verify URLs exist before writing them in docs — query APIs, don't guess.
 
 Use the runtime's installed skill ecosystem. For a session configured to use
 the Superpowers Plus bootstrap CLI, start with
-`node ~/.codex/superpowers-augment/superpowers-augment.js bootstrap` and load
+`node ~/.codex/superpowers-cli/superpowers-cli.js bootstrap` and load
 individual skills with its `use-skill <name>` command.
 
 Skills operate within system and developer instructions. Explicit user
@@ -51,15 +51,15 @@ Continuously monitor for stuck signals. When cumulative score ≥ 7, STOP and in
 ```
 
 ### ❌ BANNED — These destroy TODO.md and cause DATA LOSS:
-- ❌ `save-file` targeting TODO.md
-- ❌ `str-replace-editor` targeting TODO.md
+- ❌ `Write` targeting TODO.md
+- ❌ `Edit` targeting TODO.md
 - ❌ `echo "..." > TODO.md` or any shell redirect
 - ❌ `cat > TODO.md`, `sed -i`, `python` writing TODO.md
 - ❌ ANY tool that overwrites or edits TODO.md directly
 - ❌ Writing task lists without the structured `# ACTIVE TASKS` / `# HISTORY` format
 
 ### Why This Rule Exists
-On 2026-03-23, an agent used `save-file` to overwrite TODO.md with a raw task list, destroying dozens of open tasks that had never been started. No backup was created. The tasks were unrecoverable.
+On 2026-03-23, an agent overwrote TODO.md directly with a raw task list, destroying dozens of open tasks that had never been started. No backup was created. The tasks were unrecoverable.
 
 ### 🔴 NEVER fall back to a different path
 `~/.codex/TODO.md` is a **honeypot** — writing there does nothing useful. The real file is OS-immutable (`chflags uchg`) and its path is private. Do NOT search for it. Use `todo-crud.sh` exclusively.
@@ -83,7 +83,7 @@ The TODO.md path is NOT in `.env`, NOT in environment variables. It is stored in
 ### Incidents
 | Date | What Happened |
 |------|---------------|
-| 2026-03-23 | Agent used `save-file` to overwrite TODO.md, destroying dozens of open tasks. Unrecoverable. |
+| 2026-03-23 | Agent overwrote TODO.md with a direct file write, destroying dozens of open tasks. Unrecoverable. |
 | 2026-03-26a | Agent hit chmod 444, fell back to `~/.codex/TODO.md` — stray file. Fix: `_validate_canonical_path()`. |
 | 2026-03-26b | GPT-5.4 agent wrote directly to TODO.md despite all rules. Fix: `chflags uchg` + path obscuring + honeypot. |
 

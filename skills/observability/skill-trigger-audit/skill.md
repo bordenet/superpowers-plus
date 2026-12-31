@@ -2,7 +2,7 @@
 name: skill-trigger-audit
 disable-model-invocation: true
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 auto_invoke: false
 description: "Dynamic, behavioral audit of whether a skill wins, loses, or wrongly wins the skill-router hook's routing decision against positive, negative, and adversarial prompts -- complements skill-health-check's structural lint, which never runs a prompt through the real scorer. Requires the installed skill-router hook; degrades to a clear error, not a guess, when absent."
 summary: "Use when: verifying a skill's routing actually works before/after editing its triggers or description, or reproducing a reported false-positive/false-negative misfire against the live hook. Not a structural lint (skill-health-check) or a static trigger-phrase check (tools/skill-trigger-validator.sh) -- this runs real prompts through the real scorer."
@@ -216,7 +216,7 @@ is true, lead with that finding, not a null table.
 
 Full list with rationale in `reference.md`. Summary: full-corpus/
 multi-skill batching, auto-pruning stale fixtures, auto-fixing a failing
-skill, CI/scheduled runs, auditing Claude Code's or Augment's own native
+skill, CI/scheduled runs, auditing the host's own native
 routing, `.trigger-audit-runs/` retention, a circuit breaker for a
 systemically-broken hook, the orchestrating-process-killed-externally
 case, per-prompt latency telemetry, and graceful degradation when the

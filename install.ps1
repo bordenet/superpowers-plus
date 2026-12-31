@@ -15,7 +15,9 @@
       3. Sets user environment variables CLAUDE_CODE_GIT_BASH_PATH (Git
          Bash location, read by Claude Code) and PYTHONUTF8=1.
       4. Runs install.sh under Git Bash, which installs skills, Claude Code
-         hooks, git gates, tools, rules, and templates as on macOS/Linux.
+         hooks, git gates, tools, and templates as on macOS/Linux. Codex and
+         Claude Code receive all selected categories. Grok Build and
+         Antigravity receive opted-in skills in ~/.agents/skills/.
 
     The script refuses to run from an elevated (administrator) PowerShell: it
     runs install.sh and other scripts from this checkout, which a non-admin can
@@ -36,10 +38,6 @@
 .PARAMETER Categories
     Comma-separated top-level skills/ folders to install, for example
     engineering,writing. Default: all categories.
-
-.PARAMETER SkipAugment
-    Deploy to ~/.claude/skills only. Skips ~/.codex/skills, ~/.agents/skills,
-    and the Augment adapter.
 
 .PARAMETER Force
     Install even if ~/.codex/.superpowers-ecosystem names a different
@@ -70,7 +68,6 @@
 [CmdletBinding()]
 param(
     [string[]]$Categories = @(),
-    [switch]$SkipAugment,
     [switch]$Force,
     [switch]$Uninstall,
     [switch]$NoPrereqInstall
@@ -98,7 +95,6 @@ if (-not $OnWindows) {
     } else {
         $bashArgs.Add((Join-Path $RepoRoot 'install.sh'))
         $bashArgs.Add('--yes')
-        if ($SkipAugment) { $bashArgs.Add('--skip-augment') }
         if ($CategoryList) { $bashArgs.Add('--categories'); $bashArgs.Add($CategoryList) }
         if ($Force) { $env:SUPERPOWERS_ALLOW_FOREIGN_ECOSYSTEM = '1' }
     }
@@ -386,7 +382,6 @@ if ($Uninstall) {
 
     $bashArgs.Add((ConvertTo-MsysPath (Join-Path $RepoRoot 'install.sh')))
     $bashArgs.Add('--yes')
-    if ($SkipAugment) { $bashArgs.Add('--skip-augment') }
     if ($CategoryList) { $bashArgs.Add('--categories'); $bashArgs.Add($CategoryList) }
     # -Force only bypasses the ecosystem lock; install.sh --force would also
     # git reset --hard / clean -fd the managed checkout.

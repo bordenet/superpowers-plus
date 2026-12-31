@@ -2,7 +2,6 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ADAPTER="$SCRIPT_DIR/../../superpowers-augment.js"
 MAINT_SCRIPT="$SCRIPT_DIR/../todo-maintenance.sh"
 
 PASS=0; FAIL=0; SKIP=0
@@ -185,69 +184,6 @@ FIXTURE
   _cleanup_fixture
 }
 
-# ── Check 22: Reviewer-dispatch rendering verification ──
-
-test_reviewer_dispatch_contains_subagent() {
-  [[ -f "$ADAPTER" ]] || { skip "superpowers-augment.js not found"; return; }
-  command -v node &>/dev/null || { skip "node not available"; return; }
-  local output
-  output=$(node "$ADAPTER" use-skill requesting-code-review 2>/dev/null || true)
-  if [[ -z "$output" ]]; then
-    fail "reviewer-dispatch: could not render requesting-code-review"
-    return
-  fi
-  if [[ "$output" == *"sub-agent-code-reviewer"* ]]; then
-    pass "reviewer-dispatch: contains sub-agent-code-reviewer"
-  else
-    fail "reviewer-dispatch: missing sub-agent-code-reviewer in output"
-  fi
-}
-
-test_reviewer_dispatch_no_stale_patterns() {
-  [[ -f "$ADAPTER" ]] || return
-  command -v node &>/dev/null || return
-  local output stale_found=0
-  output=$(node "$ADAPTER" use-skill requesting-code-review 2>/dev/null || true)
-  [[ -z "$output" ]] && { fail "reviewer-dispatch: empty output"; return; }
-  local stale_patterns=(
-    "code-reviewer subagent"
-    "code reviewer subagent"
-    "Dispatch final code-reviewer"
-    "Task tool with superpowers:code-reviewer type"
-  )
-  for pattern in "${stale_patterns[@]}"; do
-    if [[ "$output" == *"$pattern"* ]]; then
-      fail "reviewer-dispatch: stale pattern found: '$pattern'"
-      ((stale_found++)) || true
-    fi
-  done
-  [[ "$stale_found" -eq 0 ]] && pass "reviewer-dispatch: no stale patterns"
-}
-
-test_reviewer_dispatch_sdd_detection() {
-  # This test verifies the doctor's DETECTION logic works, not that the skill is healthy.
-  # The SDD skill may or may not have been updated — we test that we can detect stale patterns.
-  [[ -f "$ADAPTER" ]] || return
-  command -v node &>/dev/null || return
-  local output output_lower
-  output=$(node "$ADAPTER" use-skill subagent-driven-development 2>/dev/null || true)
-  [[ -z "$output" ]] && { fail "reviewer-dispatch: could not render sdd skill"; return; }
-  output_lower=$(echo "$output" | tr '[:upper:]' '[:lower:]')
-  # Test detection: check for any variant of "dispatch final code[-]reviewer" without translation
-  local has_stale=false
-  if echo "$output_lower" | grep -q "dispatch final code.reviewer" && \
-     ! echo "$output_lower" | grep -q "dispatch final sub-agent-code-reviewer"; then
-    has_stale=true
-  fi
-  if [[ "$has_stale" == "true" ]]; then
-    # Stale pattern exists — doctor would correctly flag it (this is detection working)
-    pass "reviewer-dispatch: sdd stale pattern correctly detectable"
-  else
-    # No stale patterns — skill is healthy
-    pass "reviewer-dispatch: sdd rendering is healthy"
-  fi
-}
-
 DOCTOR_SCRIPT="$SCRIPT_DIR/../doctor-checks.sh"
 
 # ── Step 3.1: --help flag exits 0 ──
@@ -354,81 +290,6 @@ test_warnings_only_exit_code_0() {
   fi
 }
 
-# ── Check 27: Agent content drift ──
-
-test_agent_checks_has_symlink_guard() {
-  local module="$SCRIPT_DIR/../doctor-modules/agent-checks.sh"
-  # Pattern is a literal string (not expanded) — grep searches for this exact text in .sh file
-  # shellcheck disable=SC2016
-  local symlink_guard='-L "$installed"'
-  # Use -- to prevent grep treating the leading '-L' as an option flag (Linux BSD compat)
-  if grep -Fq -- "$symlink_guard" "$module"; then
-    pass "agent-checks.sh has symlink guard before diff/cp"
-  else
-    fail "agent-checks.sh missing symlink guard — regression"
-  fi
-}
-
-test_agent_checks_has_backup_before_fix() {
-  local module="$SCRIPT_DIR/../doctor-modules/agent-checks.sh"
-  if grep -q 'agent_backup_dir' "$module" && grep -q 'cp.*installed.*agent_backup_dir\|cp.*agent_backup_dir\|backup_dir.*agents' "$module"; then
-    pass "agent-checks.sh backs up installed agent before overwriting"
-  else
-    fail "agent-checks.sh missing pre-fix backup — regression"
-  fi
-}
-
-test_agent_checks_detects_duplicate_sources() {
-  local module="$SCRIPT_DIR/../doctor-modules/agent-checks.sh"
-  if grep -q 'ambiguous source' "$module"; then
-    pass "agent-checks.sh reports ambiguous source for duplicate agent basenames"
-  else
-    fail "agent-checks.sh missing duplicate-source detection — regression"
-  fi
-}
-
-test_agent_checks_warns_on_missing_install() {
-  local module="$SCRIPT_DIR/../doctor-modules/agent-checks.sh"
-  if grep -q 'source agent not installed' "$module"; then
-    pass "agent-checks.sh warns when source agent has no installed counterpart"
-  else
-    fail "agent-checks.sh silently skips missing installs — regression"
-  fi
-}
-
-test_agent_drift_detection_functional() {
-  local tmp_src tmp_installed
-  tmp_src=$(mktemp -d "${TMPDIR:-/tmp}/agent-src-XXXXXX")
-  tmp_installed=$(mktemp -d "${TMPDIR:-/tmp}/agent-inst-XXXXXX")
-
-  # Source agent (correct model)
-  printf 'model: Code Review\nrole: reviewer\n' > "$tmp_src/code-reviewer.md"
-  # Installed agent (drifted — wrong model)
-  printf 'model: gpt-5.4\nrole: reviewer\n' > "$tmp_installed/code-reviewer.md"
-
-  local output
-  output=$(diff -q "$tmp_src/code-reviewer.md" "$tmp_installed/code-reviewer.md" 2>&1 || true)
-  if [[ -n "$output" ]]; then
-    pass "functional: drift detected between source and installed agent"
-  else
-    fail "functional: no drift detected — files are unexpectedly identical"
-  fi
-
-  # Verify model normalization: strip quotes so 'Code Review' == "Code Review"
-  local m1 m2
-  m1=$(grep -m1 '^model:' "$tmp_src/code-reviewer.md" \
-    | sed "s/model:[[:space:]]*//;s/['\"]//g;s/[[:space:]]*$//")
-  m2=$(grep -m1 '^model:' "$tmp_installed/code-reviewer.md" \
-    | sed "s/model:[[:space:]]*//;s/['\"]//g;s/[[:space:]]*$//")
-  if [[ "$m1" != "$m2" ]]; then
-    pass "functional: normalized model mismatch detected (src=$m1, installed=$m2)"
-  else
-    fail "functional: model normalization failed — models appear equal when they differ"
-  fi
-
-  rm -rf "${tmp_src:?}" "${tmp_installed:?}"
-}
-
 # ── .worktrees exclusion ──
 
 test_reference_checks_excludes_worktrees() {
@@ -447,14 +308,7 @@ test_reference_checks_excludes_worktrees() {
 
 echo "── Doctor checks regression tests ──"
 echo ""
-echo "Check 27: Agent content drift"
-test_agent_checks_has_symlink_guard
-test_agent_checks_has_backup_before_fix
-test_agent_checks_detects_duplicate_sources
-test_agent_checks_warns_on_missing_install
-test_agent_drift_detection_functional
-echo ""
-echo "Check 27 + reference-checks: .worktrees exclusion"
+echo "reference-checks: .worktrees exclusion"
 test_reference_checks_excludes_worktrees
 echo ""
 echo "Check 19/20: Stale & dirty checkout detection"
@@ -465,11 +319,6 @@ test_dirty_safe_artifact_classification
 echo ""
 echo "Check 21: TODO archive smoke test"
 test_todo_archive_smoke_small_valid
-echo ""
-echo "Check 22: Reviewer-dispatch rendering"
-test_reviewer_dispatch_contains_subagent
-test_reviewer_dispatch_no_stale_patterns
-test_reviewer_dispatch_sdd_detection
 echo ""
 echo "Step 3.1: --help flag"
 test_help_flag_exits_zero

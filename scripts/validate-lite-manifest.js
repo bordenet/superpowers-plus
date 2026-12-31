@@ -11,7 +11,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const SOURCE_ROOT = path.resolve(__dirname, '..');
-const HOSTS = Object.freeze(['claude-code', 'augment', 'codex']);
+const HOSTS = Object.freeze(['claude-code', 'grok-build', 'antigravity', 'codex']);
 const CORE = Object.freeze([
     'using-superpowers', 'push-authorization-gate', 'merge-authorization-gate',
     'unified-commit-gate', 'branch-sync-gate', 'superpowers-doctor',
@@ -128,14 +128,15 @@ function validateManifest(manifest, { repoRoot = SOURCE_ROOT } = {}) {
             }
             if (destinations.get(host).has(destination)) invalid(`duplicate destination on ${host}: ${destination}`);
             destinations.get(host).add(destination);
-            if (host === 'augment' || host === 'codex') {
+            if (host !== 'claude-code') {
                 const owner = sharedDestinations.get(destination);
                 if (owner && owner !== entry.name) invalid(`duplicate destination on shared root: ${destination}`);
                 sharedDestinations.set(destination, entry.name);
             }
         }
-        if (entry.hosts.augment && entry.hosts.codex && entry.hosts.augment !== entry.hosts.codex) {
-            invalid(`shared root destination must agree for Augment and Codex: ${entry.name}`);
+        if (new Set(Object.entries(entry.hosts)
+            .filter(([host]) => host !== 'claude-code').map(([, destination]) => destination)).size > 1) {
+            invalid(`shared root destination must agree for shared skill clients: ${entry.name}`);
         }
         if (entry.tier === 'core' && HOSTS.some(host => !Object.hasOwn(entry.hosts, host))) {
             invalid(`core entry must select every supported host: ${entry.name}`);

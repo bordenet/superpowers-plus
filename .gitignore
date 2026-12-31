@@ -81,8 +81,7 @@ docs/superpowers/multi-agent/
 tools/internal-sync.sh
 # Local AI agent guidance — .ai-guidance/invariants.md IS tracked (repo-wide rules)
 # Add machine-specific files here individually if needed
-.augment-review/
-# Generated Augment workspace skills (exported by install.sh, not committed)
+# Generated shared agent skills (exported by install.sh, not committed)
 .agents/
 ADOPT-PROMPT.md
 AGENTS.md.original

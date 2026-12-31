@@ -58,7 +58,6 @@ Open a new terminal afterwards so the `PATH` and environment changes take effect
 | Option | Effect |
 |--------|--------|
 | `-Categories engineering,writing` | Install only those top-level `skills/` folders |
-| `-SkipAugment` | Install to `~\.claude\skills` only. Skips `~\.codex\skills`, `~\.agents\skills` (also read by Codex), the Augment adapter, and Augment rules |
 | `-Force` | Overwrite a different superpowers ecosystem recorded in `~\.codex\.superpowers-ecosystem`. Only bypasses that check; it does not pass `install.sh --force`, so local commits and untracked files in `~\.codex\superpowers-plus` are left alone. To also reset that checkout to `origin/main`, run `install.sh --force` yourself |
 | `-Uninstall` | Run `uninstall.sh` under Git Bash and remove the `python3` shims and `sp-*` wrappers in `~\.local\bin`. Installs nothing. Leaves the `~\.local\bin` PATH entry, `CLAUDE_CODE_GIT_BASH_PATH`, `PYTHONUTF8`, and winget packages in place |
 | `-NoPrereqInstall` | Don't run winget; stop if something is missing |
@@ -151,7 +150,8 @@ All 126 skills: [docs/SKILLS.md](docs/SKILLS.md). How they connect: [docs/SKILL_
 | Platform | Support |
 |----------|---------|
 | **Claude Code** | Full: skills, lifecycle hooks, commit and push gates, approval guardrails |
-| **Augment Code** | Full: skills, routing, commit and push gates, MCP integrations |
+| **Grok Build CLI** | [Shared skills](docs/INSTALLATION.md) in `~/.agents/skills/`, including the skill instructions and supporting files |
+| **Google Antigravity** | Cross-tool skills from the same directory. Host lifecycle hooks remain client-specific |
 | **Codex, OpenCode** | Skills, via the [platform install guides](docs/INSTALLATION.md). Git gates work with any assistant because git runs them; Claude Code lifecycle hooks do not apply |
 | **Windows** | Full install through [`install.ps1`](#windows-native-no-wsl), which runs `install.sh` under Git Bash. WSL also works |
 | **Gemini CLI** | No installer. `GEMINI.md` points Gemini at the repo's agent guidance |

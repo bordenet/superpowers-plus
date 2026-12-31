@@ -157,7 +157,7 @@ Before referencing ANY issue identifier:
 ```bash
 # Verify issue metadata matches reality
 # Check assignee exists, sprint is current, labels are valid
-node ~/.codex/superpowers-augment/superpowers-augment.js use-skill issue-verify
+node ~/.codex/superpowers-cli/superpowers-cli.js use-skill issue-verify
 ```
 
 ## Failure Modes

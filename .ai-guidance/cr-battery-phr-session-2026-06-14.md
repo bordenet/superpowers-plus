@@ -31,7 +31,6 @@ Branch: `chore/docs-onto-main` (HEAD: 71167b85)
 
 | # | File | Fix |
 |---|------|-----|
-| 10 | `tools/tests/test_augment_export.sh:126,134` | Overlay repo name in comments → generic "overlay" / "overlay repo" |
 | 11 | `skills/engineering/branch-flow-gate/reference.md:107` | Specific overlay path → `any configured overlay repo` |
 | 12 | `tools/claude-hooks/pre-tool-use-git-identity.sh:89` | Removed overlay-repo keyword from work-context detection |
 | 13 | `claude-config/internal-terms.txt:7-8` | Overlay repo references → generic "overlay" language |

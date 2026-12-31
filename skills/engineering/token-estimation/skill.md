@@ -2,7 +2,7 @@
 name: token-estimation
 disable-model-invocation: true
 source: superpowers-plus
-augment_menu: false
+agent_skill: false
 triggers:
   - what would it cost in tokens
   - how much effort in tokens

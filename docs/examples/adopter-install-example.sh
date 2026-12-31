@@ -145,12 +145,6 @@ install_my-org-skills() {
         done
     fi
     
-    # Install rules
-    if [[ -d "$SCRIPT_DIR/rules" ]]; then
-        mkdir -p "$HOME/.augment/rules"
-        cp "$SCRIPT_DIR/rules/"*.md "$HOME/.augment/rules/" 2>/dev/null || true
-    fi
-    
     success "my-org-skills extensions installed"
 }
 
@@ -160,7 +154,7 @@ verify_installation() {
     
     local errors=0
     
-    [[ -f "$HOME/.codex/superpowers-augment/superpowers-augment.js" ]] || { warn "Adapter missing"; ((errors++)); }
+    [[ -f "$HOME/.codex/superpowers-cli/superpowers-cli.js" ]] || { warn "Adapter missing"; ((errors++)); }
     [[ -d "$HOME/.codex/skills" ]] || { warn "Superpowers skills missing"; ((errors++)); }
     
     if [[ $errors -gt 0 ]]; then
@@ -168,7 +162,7 @@ verify_installation() {
     fi
     
     # Test that it actually works
-    if ! node "$HOME/.codex/superpowers-augment/superpowers-augment.js" find-skills &>/dev/null; then
+    if ! node "$HOME/.codex/superpowers-cli/superpowers-cli.js" find-skills &>/dev/null; then
         fail "Skill loader test failed"
     fi
     
@@ -196,8 +190,8 @@ main() {
     echo "╚══════════════════════════════════════════════╝"
     echo ""
     echo "Next steps:"
-    echo "  1. Open Augment Code (or restart if already open)"
-    echo "  2. Skills will auto-load in new conversations"
+    echo "  1. Start a fresh client session"
+    echo "  2. Verify the installed skill list"
     echo ""
     echo "Log file: $LOG_FILE"
     echo ""

@@ -2,7 +2,7 @@
 name: holistic-repo-verification
 disable-model-invocation: true
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 triggers: ["/sp-checkrepo", "repo health", "verify repo", "CI is green", "check all workflows", "before creating PR"]
 anti_triggers: ["fix CI", "debug pipeline", "write tests"]
 description: Audit repository health when explicitly requested, or verify workflows required for the assigned release. Distinguish release blockers from unrelated and advisory checks.

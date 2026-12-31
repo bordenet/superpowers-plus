@@ -16,8 +16,7 @@
 # Input is validated before pushing. Never invent validation to fill a section.
 #
 # Environment:
-#   CLAUDE_HOOKS_BYPASS=1   skip the red-autonomy hook (session-less toolchains,
-#                           e.g. Augment Agent; audit-logged by the hook)
+#   CLAUDE_HOOKS_BYPASS=1   skip the red-autonomy hook (audit-logged by the hook)
 #
 # Adapted for GitHub / gh CLI. Feature branches target 'dev' by default.
 set -euo pipefail

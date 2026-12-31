@@ -20,7 +20,6 @@ skipped in CI and runs only on developer machines.
 
 | Artifact class | Kind | Tolerance | Host-only |
 |---|---|---|---|
-| Augment core rule | file | 5% | Yes |
 | Projected skill listing and counts | metric | 5%* | No |
 | Installed Claude listing and SessionStart payload | metric | 5% | Yes |
 
@@ -43,7 +42,7 @@ cannot appear as a cost reduction. The tool skips host-only rows in CI. A requir
 host metric that fails locally blocks the run even in advisory mode. Unavailable
 files, process outputs and optional metrics produce a `MISS` and are skipped.
 
-The installed Augment bootstrap command is deferred because it writes host
+The installed CLI bootstrap command is deferred because it writes host
 session and skill-index state. It must expose a side-effect-free output mode
 before this harness measures it.
 
@@ -134,24 +133,13 @@ BUDGET_MODE=advisory bash tools/measure-artifact-sizes.sh
 Promote to `strict` only after the checklist below has seven consecutive days
 of clean CI evidence.
 
-## Drift catcher
-
-The `drift catcher` bats test enumerates `~/.augment/rules/*.md` (when
-present) and asserts every file has a manifest entry. The committed
-`augment-core-rule` row activates this guard. A new rule without a manifest
-entry fails locally; CI skips the check because the host directory is absent.
-
-To add a new rule file to the manifest: measure it, then add an entry to
-`tests/harness/artifact-baselines.json` under `artifacts`. Then run
-`--rebaseline` to confirm sizes match.
-
 ## Adding a new artifact class
 
 1. **Measure the artifact** to get `size_bytes` and `sha256`:
    ```bash
    # File:
-   wc -c < ~/.augment/rules/my-new-rule.always.md
-   shasum -a 256 ~/.augment/rules/my-new-rule.always.md | awk '{print $1}'
+   wc -c < ~/.agents/skills/sp-debug/SKILL.md
+   shasum -a 256 ~/.agents/skills/sp-debug/SKILL.md | awk '{print $1}'
 
    # Process output (use only a documented read-only command):
    your-tool --print-only | wc -c
@@ -220,9 +208,6 @@ If discovery still exceeds the file or time limit, move the oldest closed-sessio
 outside `projects/`, then rerun. Do not delete the active session, commit the
 backup, or raise the scanner limits; the bounds are fail-closed by design.
 
-**Drift catcher fails locally:**
-A rule file in `~/.augment/rules/` has no manifest entry. Follow "Adding a
-new artifact class" above to add it, then commit.
 
 **Advisory run passes but size seems wrong:**
 Run `bash tools/measure-artifact-sizes.sh --dry-run` locally. Compare the

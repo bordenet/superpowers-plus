@@ -490,32 +490,15 @@ _fixture_transcript() {
   [ "$status" -eq 0 ]
 }
 
-
-
-
-
-@test "item 10: a real session_id present alongside conversation_id never falls back to the Augment day-file (session_id takes precedence)" {
-  local fake_home
-  fake_home="$(_fresh_home)"
+@test "item 10: a conversation identifier alone cannot bind a push approval" {
+  _fixture_transcript "approve push"
   local hook="$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh"
-  local day_file="$fake_home/.red-autonomy-augment-approved-$(date +%Y%m%d)"
-
-  # A day-file exists, but this payload carries a real (non-empty)
-  # session_id -- the normal Claude Code path -- alongside a conversation_id.
-  # Regression pin: SESSION_ID derivation must keep preferring session_id
-  # (AUGMENT_SESSION must stay 0) so an unrelated Augment day-file can never
-  # silently authorize a normal Claude Code session that has no approval of
-  # its own.
-  touch "$day_file"
-
-  local input
-  input='{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin feature/z"},"session_id":"real-cc-session","conversation_id":"augment-session-C","cwd":"/tmp"}'
-  HOME="$fake_home" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
-    run bash "$hook" <<<"$input"
-
-  rm -rf "$fake_home"
+  CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
+    run bash "$hook" \
+    <<<"$(printf '{"tool_name":"Bash","tool_input":{"command":"git push origin feature/z"},"conversation_id":"other-session","transcript_path":"%s"}' "$TPATH")"
+  rm -f "$TPATH"
   [ "$status" -eq 2 ]
-  [[ "$output" == *"BLOCKED: RED action without explicit approval in current session."* ]]
+  [[ "$output" == *"BLOCKED: no session_id"* ]]
 }
 
 @test "item 10: RED-autonomy fail-CLOSED when session_id is absent" {
@@ -1826,143 +1809,20 @@ PY
 # Item 3 — SessionStart rules-file integrity
 # ---------------------------------------------------------------------------
 
-# Helper: create a fake rules dir with a dangling symlink
-_fixture_dangling_rule() {
-  RULES_DIR_TMP="$(mktemp -d)"
-  ln -s "$RULES_DIR_TMP/nonexistent-target.md" "$RULES_DIR_TMP/dangling.md"
-  echo "$RULES_DIR_TMP"
-}
-
-@test "item 3a: SessionStart blocks on dangling symlink in rules dir" {
-  local rules_dir hook_input fake_home
-  rules_dir="$(_fixture_dangling_rule)"
-  fake_home="$(_fresh_home)"
-  mkdir -p "$fake_home/.augment"
-  # Symlink the fake rules dir into the fake home
-  ln -s "$rules_dir" "$fake_home/.augment/rules"
-
+@test "item 3b: SessionStart passes when repository invariants are readable" {
   local hook="$REPO_ROOT/tools/claude-hooks/session-start-rules-integrity.sh"
-  hook_input="$(printf '{"hook_event_name":"SessionStart","session_id":"test","cwd":"%s","matcher":"startup"}' "$REPO_ROOT")"
-  HOME="$fake_home" run bash "$hook" <<<"$hook_input"
-
-  rm -rf "$rules_dir" "$fake_home"
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"DANGLING:"* ]] || [[ "${lines[*]}" == *"DANGLING:"* ]]
-}
-
-@test "item 3b: SessionStart passes when rules files are intact" {
-  local fake_home rules_dir
-  fake_home="$(_fresh_home)"
-  rules_dir="$fake_home/.augment/rules"
-  mkdir -p "$rules_dir"
-  # Real file (not a dangling symlink)
-  echo "# test rule" > "$rules_dir/test-rule.md"
-
-  local hook="$REPO_ROOT/tools/claude-hooks/session-start-rules-integrity.sh"
-  hook_input="$(printf '{"hook_event_name":"SessionStart","session_id":"test","cwd":"%s","matcher":"startup"}' "$REPO_ROOT")"
-  HOME="$fake_home" run bash "$hook" <<<"$hook_input"
-
-  rm -rf "$fake_home"
+  run bash "$hook" <<<"$(printf '{"hook_event_name":"SessionStart","cwd":"%s"}' "$REPO_ROOT")"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"integrity OK"* ]] || [[ "${lines[*]}" == *"integrity OK"* ]]
-}
-
-@test "item 3k: SessionStart writes the seen-marker after a healthy pass" {
-  local fake_home rules_dir
-  fake_home="$(_fresh_home)"
-  rules_dir="$fake_home/.augment/rules"
-  mkdir -p "$rules_dir"
-  echo "# test rule" > "$rules_dir/test-rule.md"
-
-  local hook="$REPO_ROOT/tools/claude-hooks/session-start-rules-integrity.sh"
-  hook_input="$(printf '{"hook_event_name":"SessionStart","session_id":"test","cwd":"%s","matcher":"startup"}' "$REPO_ROOT")"
-  HOME="$fake_home" run bash "$hook" <<<"$hook_input"
-
-  [ "$status" -eq 0 ]
-  [ -f "$fake_home/.claude/hooks/.augment-rules-seen" ]
-  rm -rf "$fake_home"
-}
-
-@test "item 3l: SessionStart hard-blocks when the rules dir existed before (seen-marker present) and is now gone entirely (code-review-battery Important fix)" {
-  # code-review-battery (2026-07-17): Guardian + AttackerPersona independently
-  # converged on this -- a missing dir was made non-blocking (item 3c) so a
-  # never-installed Claude-Code-only machine doesn't hard-block, but that
-  # same relaxation gave an agent a strictly better, zero-approval tool for
-  # stripping this guardrail: `rm -rf ~/.augment/rules` (unrestricted by
-  # red-autonomy) now produces only an easy-to-miss advisory instead of the
-  # hard block a partial wipe (item 3a/3e) still gets. Fixed via a seen-marker
-  # written only on a healthy pass (item 3k); its presence + a now-missing
-  # dir is treated as tampering, not "never installed".
-  local fake_home
-  fake_home="$(_fresh_home)"
-  mkdir -p "$fake_home/.claude/hooks"
-  touch "$fake_home/.claude/hooks/.augment-rules-seen"
-  # .augment/rules/ does not exist, but the marker proves it did before.
-
-  local hook="$REPO_ROOT/tools/claude-hooks/session-start-rules-integrity.sh"
-  hook_input="$(printf '{"hook_event_name":"SessionStart","session_id":"test","cwd":"%s","matcher":"startup"}' "$REPO_ROOT")"
-  HOME="$fake_home" run bash "$hook" <<<"$hook_input"
-
-  rm -rf "$fake_home"
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"existed on this machine before"* ]]
-  [[ "$output" == *"CLAUDE_HOOKS_BYPASS=1"* ]]
-}
-
-@test "item 3c: SessionStart does NOT block when rules dir absent (advisory only, not a corruption signal)" {
-  # Changed 2026-07-17 (llm-skill-review, S1): a MISSING ~/.augment/rules dir
-  # just means this machine doesn't use Augment -- a normal state for a
-  # Claude-Code-only contributor/fork/CI runner, not a corruption signal, so
-  # it must not hard-block every session start. DANGLING (item 3a) and an
-  # EXISTING-but-empty rules dir (item 3e) still block -- those imply an
-  # Augment setup existed here and broke.
-  local fake_home
-  fake_home="$(_fresh_home)"
-  # .augment/rules/ does not exist
-
-  local hook="$REPO_ROOT/tools/claude-hooks/session-start-rules-integrity.sh"
-  hook_input="$(printf '{"hook_event_name":"SessionStart","session_id":"test","cwd":"%s","matcher":"startup"}' "$REPO_ROOT")"
-  HOME="$fake_home" run bash "$hook" <<<"$hook_input"
-
-  rm -rf "$fake_home"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"does not exist -- skipping Augment rules-parity check"* ]]
   [[ "$output" == *"integrity OK"* ]]
+  [[ "$output" == *"$REPO_ROOT/.ai-guidance/invariants.md"* ]]
 }
 
-@test "item 3e: SessionStart blocks (exit 2) and reports WARNING when rules dir has no .md files" {
-  local fake_home
-  fake_home="$(_fresh_home)"
-  mkdir -p "$fake_home/.augment/rules"
-  # Dir exists but contains no .md files
-  touch "$fake_home/.augment/rules/not-a-rule.txt"
-
+@test "item 3j: SessionStart blocks without invariants and documents the explicit bypass" {
   local hook="$REPO_ROOT/tools/claude-hooks/session-start-rules-integrity.sh"
-  hook_input="$(printf '{"hook_event_name":"SessionStart","session_id":"test","cwd":"%s","matcher":"startup"}' "$REPO_ROOT")"
-  HOME="$fake_home" run bash "$hook" <<<"$hook_input"
-
-  rm -rf "$fake_home"
+  git init -q "$BATS_TEST_TMPDIR/project"
+  run bash "$hook" <<<"$(printf '{"hook_event_name":"SessionStart","cwd":"%s"}' "$BATS_TEST_TMPDIR/project")"
   [ "$status" -eq 2 ]
-  [[ "$output" == *"WARNING:"* ]] || [[ "${lines[*]}" == *"WARNING:"* ]]
-}
-
-@test "item 3j: SessionStart blocking output documents the CLAUDE_HOOKS_BYPASS=1 escape hatch" {
-  # llm-skill-review, 2026-07-17, S1: the bypass env var existed but was
-  # never mentioned in the failure text itself, so an operator hitting a
-  # genuine block (e.g. item 3a's DANGLING case) had no in-band way to learn
-  # the escape hatch existed.
-  local rules_dir fake_home
-  rules_dir="$(_fixture_dangling_rule)"
-  fake_home="$(_fresh_home)"
-  mkdir -p "$fake_home/.augment"
-  ln -s "$rules_dir" "$fake_home/.augment/rules"
-
-  local hook="$REPO_ROOT/tools/claude-hooks/session-start-rules-integrity.sh"
-  hook_input="$(printf '{"hook_event_name":"SessionStart","session_id":"test","cwd":"%s","matcher":"startup"}' "$REPO_ROOT")"
-  HOME="$fake_home" run bash "$hook" <<<"$hook_input"
-
-  rm -rf "$rules_dir" "$fake_home"
-  [ "$status" -eq 2 ]
+  [[ "$output" == *"invariants.md unreadable"* ]]
   [[ "$output" == *"CLAUDE_HOOKS_BYPASS=1"* ]]
 }
 
@@ -1973,7 +1833,7 @@ _fixture_dangling_rule() {
 }
 
 # Helper: a throwaway git repo with its own copy of the strict-toggle script,
-# plus the rules-dir/invariants fixtures item 3a-3e already require, so these
+# plus repository invariants, so these
 # tests can control TOGGLE_SCRIPT's sentinel independently of the real repo.
 _fixture_toggle_repo() {
   local tmp
@@ -1990,8 +1850,6 @@ _fixture_toggle_repo() {
   local repo fake_home old hook_input
   repo="$(_fixture_toggle_repo)"
   fake_home="$(_fresh_home)"
-  mkdir -p "$fake_home/.augment/rules"
-  echo "# test rule" > "$fake_home/.augment/rules/test-rule.md"
 
   old=$(( $(date -u +%s) - 3600 ))
   echo "v1|main|bordenet/superpowers-plus|${old}" > "$repo/.strict-toggle-state"
@@ -2010,8 +1868,6 @@ _fixture_toggle_repo() {
   local repo fake_home hook_input
   repo="$(_fixture_toggle_repo)"
   fake_home="$(_fresh_home)"
-  mkdir -p "$fake_home/.augment/rules"
-  echo "# test rule" > "$fake_home/.augment/rules/test-rule.md"
 
   # Simulate a broken script: exits nonzero but produces no valid porcelain
   # output at all (e.g. a syntax error, crash before reaching cmd_status).
@@ -2036,8 +1892,6 @@ BROKEN
   local repo fake_home fresh hook_input
   repo="$(_fixture_toggle_repo)"
   fake_home="$(_fresh_home)"
-  mkdir -p "$fake_home/.augment/rules"
-  echo "# test rule" > "$fake_home/.augment/rules/test-rule.md"
 
   fresh="$(date -u +%s)"
   echo "v1|main|bordenet/superpowers-plus|${fresh}" > "$repo/.strict-toggle-state"
@@ -2055,8 +1909,6 @@ BROKEN
   local repo fake_home hook_input
   repo="$(_fixture_toggle_repo)"
   fake_home="$(_fresh_home)"
-  mkdir -p "$fake_home/.augment/rules"
-  echo "# test rule" > "$fake_home/.augment/rules/test-rule.md"
 
   local hook="$REPO_ROOT/tools/claude-hooks/session-start-rules-integrity.sh"
   hook_input="$(printf '{"hook_event_name":"SessionStart","session_id":"test","cwd":"%s","matcher":"startup"}' "$repo")"
@@ -2146,18 +1998,18 @@ BROKEN
 # ---------------------------------------------------------------------------
 
 @test "item 5: slash-menu mirror produces one command per skill" {
-  local aug_dir cmd_dir
-  aug_dir="$(mktemp -d)"
+  local src_dir cmd_dir
+  src_dir="$(mktemp -d)"
   cmd_dir="$(mktemp -d)"
 
-  # Create two minimal SKILL.md entries in the Augment menu dir
+  # Create two minimal SKILL.md entries in the shared skills directory
   for skill in foo bar; do
-    mkdir -p "$aug_dir/$skill"
+    mkdir -p "$src_dir/$skill"
     printf -- '---\nname: %s\ndescription: "Do %s things"\n---\n\nBody.\n' \
-      "$skill" "$skill" > "$aug_dir/$skill/SKILL.md"
+      "$skill" "$skill" > "$src_dir/$skill/SKILL.md"
   done
 
-  AUGMENT_MENU_DIR="$aug_dir" CLAUDE_COMMANDS_DIR="$cmd_dir" \
+  AGENT_SKILLS_DIR="$src_dir" CLAUDE_COMMANDS_DIR="$cmd_dir" \
     run bash "$REPO_ROOT/tools/claude-commands-mirror.sh"
 
   [ "$status" -eq 0 ]
@@ -2166,13 +2018,13 @@ BROKEN
   grep -q "Invoke the \`foo\` skill" "$cmd_dir/foo.md"
   grep -q 'description: "Do foo things"' "$cmd_dir/foo.md"
 
-  rm -rf "$aug_dir" "$cmd_dir"
+  rm -rf "$src_dir" "$cmd_dir"
 }
 
 @test "item 5: slash-menu mirror skips gracefully when source dir absent" {
   local cmd_dir
   cmd_dir="$(mktemp -d)"
-  AUGMENT_MENU_DIR="/no/such/dir" CLAUDE_COMMANDS_DIR="$cmd_dir" \
+  AGENT_SKILLS_DIR="/no/such/dir" CLAUDE_COMMANDS_DIR="$cmd_dir" \
     run bash "$REPO_ROOT/tools/claude-commands-mirror.sh"
   rm -rf "$cmd_dir"
   [ "$status" -eq 0 ]
@@ -2186,25 +2038,25 @@ BROKEN
 }
 
 @test "item 5: slash-menu mirror prunes stale managed commands" {
-  local aug_dir cmd_dir
-  aug_dir="$(mktemp -d)"
+  local src_dir cmd_dir
+  src_dir="$(mktemp -d)"
   cmd_dir="$(mktemp -d)"
 
   # Create two skills
-  mkdir -p "$aug_dir/foo" "$aug_dir/bar"
-  printf -- '---\nname: "foo"\ndescription: "Do foo things"\n---\n\nBody.\n' > "$aug_dir/foo/SKILL.md"
-  printf -- '---\nname: "bar"\ndescription: "Do bar things"\n---\n\nBody.\n' > "$aug_dir/bar/SKILL.md"
+  mkdir -p "$src_dir/foo" "$src_dir/bar"
+  printf -- '---\nname: "foo"\ndescription: "Do foo things"\n---\n\nBody.\n' > "$src_dir/foo/SKILL.md"
+  printf -- '---\nname: "bar"\ndescription: "Do bar things"\n---\n\nBody.\n' > "$src_dir/bar/SKILL.md"
 
   # Mirror both skills
-  AUGMENT_MENU_DIR="$aug_dir" CLAUDE_COMMANDS_DIR="$cmd_dir" \
+  AGENT_SKILLS_DIR="$src_dir" CLAUDE_COMMANDS_DIR="$cmd_dir" \
     run bash "$REPO_ROOT/tools/claude-commands-mirror.sh"
   [ "$status" -eq 0 ]
   [ -f "$cmd_dir/foo.md" ]
   [ -f "$cmd_dir/bar.md" ]
 
   # Remove bar skill and re-run mirror
-  rm -rf "$aug_dir/bar"
-  AUGMENT_MENU_DIR="$aug_dir" CLAUDE_COMMANDS_DIR="$cmd_dir" \
+  rm -rf "$src_dir/bar"
+  AGENT_SKILLS_DIR="$src_dir" CLAUDE_COMMANDS_DIR="$cmd_dir" \
     run bash "$REPO_ROOT/tools/claude-commands-mirror.sh"
   [ "$status" -eq 0 ]
 
@@ -2212,12 +2064,12 @@ BROKEN
   [ -f "$cmd_dir/foo.md" ]
   [ ! -f "$cmd_dir/bar.md" ]
 
-  rm -rf "$aug_dir" "$cmd_dir"
+  rm -rf "$src_dir" "$cmd_dir"
 }
 
 @test "item 5: slash-menu mirror does not prune user-created commands" {
-  local aug_dir cmd_dir
-  aug_dir="$(mktemp -d)"
+  local src_dir cmd_dir
+  src_dir="$(mktemp -d)"
   cmd_dir="$(mktemp -d)"
 
   # Create a user-written command (description: only, no source: marker)
@@ -2225,50 +2077,50 @@ BROKEN
     > "$cmd_dir/user-cmd.md"
 
   # Run mirror with no skills
-  AUGMENT_MENU_DIR="$aug_dir" CLAUDE_COMMANDS_DIR="$cmd_dir" \
+  AGENT_SKILLS_DIR="$src_dir" CLAUDE_COMMANDS_DIR="$cmd_dir" \
     run bash "$REPO_ROOT/tools/claude-commands-mirror.sh"
   [ "$status" -eq 0 ]
 
   # User command must survive — it has no source: "claude-commands-mirror" marker
   [ -f "$cmd_dir/user-cmd.md" ]
 
-  rm -rf "$aug_dir" "$cmd_dir"
+  rm -rf "$src_dir" "$cmd_dir"
 }
 
 @test "item 5: slash-menu mirror --what-if does not write or delete files" {
-  local aug_dir cmd_dir
-  aug_dir="$(mktemp -d)"
+  local src_dir cmd_dir
+  src_dir="$(mktemp -d)"
   cmd_dir="$(mktemp -d)"
 
-  mkdir -p "$aug_dir/foo"
+  mkdir -p "$src_dir/foo"
   printf -- '---\nname: "foo"\ndescription: "Do foo things"\n---\n\nBody.\n' \
-    > "$aug_dir/foo/SKILL.md"
+    > "$src_dir/foo/SKILL.md"
 
-  AUGMENT_MENU_DIR="$aug_dir" CLAUDE_COMMANDS_DIR="$cmd_dir" \
+  AGENT_SKILLS_DIR="$src_dir" CLAUDE_COMMANDS_DIR="$cmd_dir" \
     run bash "$REPO_ROOT/tools/claude-commands-mirror.sh" --what-if
   [ "$status" -eq 0 ]
 
   # --what-if must not write any command file
   [ ! -f "$cmd_dir/foo.md" ]
 
-  rm -rf "$aug_dir" "$cmd_dir"
+  rm -rf "$src_dir" "$cmd_dir"
 }
 
 @test "item 5: slash-menu mirror hides alias when claude skills-dir entry exists for same name" {
-  local aug_dir cmd_dir skills_dir
-  aug_dir="$(mktemp -d)"
+  local src_dir cmd_dir skills_dir
+  src_dir="$(mktemp -d)"
   cmd_dir="$(mktemp -d)"
   skills_dir="$(mktemp -d)"
 
-  # Augment menu has skill named "foo"
-  mkdir -p "$aug_dir/foo"
-  printf -- '---\nname: foo\ndescription: "Augment version"\n---\n\nBody.\n' \
-    > "$aug_dir/foo/SKILL.md"
+  # Shared directory has skill named "foo"
+  mkdir -p "$src_dir/foo"
+  printf -- '---\nname: foo\ndescription: "Shared version"\n---\n\nBody.\n' \
+    > "$src_dir/foo/SKILL.md"
 
   # ~/.claude/skills/foo/ already exists (e.g., overlay installed it there)
   mkdir -p "$skills_dir/foo"
 
-  AUGMENT_MENU_DIR="$aug_dir" CLAUDE_COMMANDS_DIR="$cmd_dir" CLAUDE_SKILLS_DIR="$skills_dir" \
+  AGENT_SKILLS_DIR="$src_dir" CLAUDE_COMMANDS_DIR="$cmd_dir" CLAUDE_SKILLS_DIR="$skills_dir" \
     run bash "$REPO_ROOT/tools/claude-commands-mirror.sh"
   [ "$status" -eq 0 ]
 
@@ -2277,7 +2129,7 @@ BROKEN
   grep -q '^disable-model-invocation: true$' "$cmd_dir/foo.md"
   grep -q 'Invoke the `foo` skill' "$cmd_dir/foo.md"
 
-  rm -rf "$aug_dir" "$cmd_dir" "$skills_dir"
+  rm -rf "$src_dir" "$cmd_dir" "$skills_dir"
 }
 
 # ---------------------------------------------------------------------------
@@ -3349,6 +3201,15 @@ if not any('user-prompt-submit-skill-router' in c for c in cmds):
 # Item 7 — PostToolUse verify
 # ---------------------------------------------------------------------------
 
+@test "item 7: PostToolUse verifies Claude settings after a write" {
+  mkdir -p "$HOME/.claude"
+  printf '%s\n' '{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"check"}]}]}}' > "$HOME/.claude/settings.json"
+  run bash "$REPO_ROOT/tools/claude-hooks/post-tool-use-verify.sh" \
+    <<<'{"tool_input":{"command":"cp settings.json ~/.claude/settings.json"}}'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"settings.json valid JSON, hook commands = 1"* ]]
+}
+
 @test "item 7: PostToolUse verify surfaces commit summary" {
   local repo
   repo="$(mktemp -d)"
@@ -4324,7 +4185,7 @@ _direct_case() {
 
 # --- No file-based approval (shipit issue 567) ------------------------------
 # Any process running as the user can create a file, so the session-env
-# push and strict-disable tokens and the Augment day file are not read.
+# push and strict-disable tokens are not read.
 
 @test "item 10: no file approval: a session-env push token does not authorize a push" {
   local h; h="$(_fresh_home)"; TPATH="$(mktemp "$BATS_TEST_TMPDIR/t.XXXXXX")"
@@ -4340,15 +4201,5 @@ _direct_case() {
   _human "please review the branch"
   mkdir -p "$h/.claude/session-env"; printf strict-disable > "$h/.claude/session-env/human-only-test.strict-disable-approval"
   _red_run "$h" "tools/promotion-strict-toggle.sh disable main"; rm -rf "$h"
-  [ "$status" -eq 2 ]
-}
-
-@test "item 10: no file approval: an Augment day file does not authorize a push" {
-  local h; h="$(_fresh_home)"
-  : > "$h/.red-autonomy-augment-approved-$(date +%Y%m%d)"
-  HOME="$h" CLAUDE_HOOKS_PATTERNS_FILE_OVERRIDE="$REPO_ROOT/claude-config/red-autonomy-patterns.txt" \
-    run bash "$REPO_ROOT/tools/claude-hooks/pre-tool-use-red-autonomy.sh" \
-    <<<'{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin feature/x"},"conversation_id":"augment-conv-1","cwd":"/tmp"}'
-  rm -rf "$h"
   [ "$status" -eq 2 ]
 }

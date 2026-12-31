@@ -60,10 +60,10 @@ For 3+ step plans, use **TODO.md** (PRIMARY, survives crashes/compaction) + **MC
 | `todo-lock.sh` | Debug lock issues (`status`, `steal` commands). Same directory as `todo-crud.sh` above; present on every install, not an optional add-on. |
 ### 🔴 DESTRUCTIVE WRITE BAN (NON-NEGOTIABLE — DATA LOSS PREVENTION)
 **NEVER write to TODO.md except through the approved TODO tools** (`todo-crud.sh`, `todo-preflight.sh --create-if-missing`, `todo-maintenance.sh`). This ban includes:
-- ❌ `save-file` / `str-replace-editor` / `echo >` / `cat >` / `sed -i` / inline python
+- ❌ `Write` / `Edit` / `echo >` / `cat >` / `sed -i` / inline python
 - ❌ ANY method that bypasses preflight, locking, backup, or structure validation
 
-**Incident 2026-03-23:** An agent used `save-file` to overwrite TODO.md with a raw task list. Dozens of unstarted tasks were permanently destroyed. No backup was created. Recovery was impossible.
+**Incident 2026-03-23:** An agent overwrote TODO.md directly with a raw task list. Dozens of unstarted tasks were permanently destroyed. No backup was created. Recovery was impossible.
 
 `todo-crud.sh` prevents this by: (1) resolving the correct `TODO_FILE_PATH`, (2) acquiring an advisory lock, (3) creating a timestamped backup, (4) validating section structure (required headers in order, priority subsections, and at least one task or history artifact). Bypassing it bypasses ALL of these protections.
 ### Defense Layers (enforced by `todo-engine.py`)
@@ -72,7 +72,7 @@ For 3+ step plans, use **TODO.md** (PRIMARY, survives crashes/compaction) + **MC
 | 1. Rules | This ban + AGENTS.md + core.always.md | Cooperating agents |
 | 2. Structural validation | `validate_structure()` in `write_file()` | Malformed content through engine |
 | 3. OS immutability | `chflags uchg` (macOS) / `chattr +i` (Linux) | ALL direct writes — `Operation not permitted` |
-| 4. chmod 444 | Secondary protection if immutability unavailable | `save-file`, `str-replace-editor`, shell redirects |
+| 4. chmod 444 | Secondary protection if immutability unavailable | `Write`, `Edit`, shell redirects |
 | 5. Shadow + annihilation | Pre-write comparison vs shadow | Catastrophic data loss (>60% size drop, all tasks wiped, >5 tasks lost) |
 | 6. Stray path detection | `_validate_canonical_path()` in `write_file()` | Writes to wrong TODO.md path |
 | 7. Path obscuring | Path in private `.todo-registry`, NOT in `.env` | Agent path discovery; honeypot at `~/.codex/TODO.md` |
@@ -80,11 +80,11 @@ For 3+ step plans, use **TODO.md** (PRIMARY, survives crashes/compaction) + **MC
 **If annihilation detection blocks a legitimate write:** delete `~/.codex/todo-shadow/TODO.md` and retry.
 
 **Incidents:**
-- **2026-03-23:** Agent used `save-file` to overwrite TODO.md, destroying dozens of open tasks. Unrecoverable.
+- **2026-03-23:** Agent overwrote TODO.md with a direct file write, destroying dozens of open tasks. Unrecoverable.
 - **2026-03-26a:** Agent hit chmod 444, fell back to `~/.codex/TODO.md` — stray file. Fix: `_validate_canonical_path()`.
 - **2026-03-26b:** GPT-5.4 agent wrote directly despite all rules. Fix: `chflags uchg` + path obscuring + honeypot.
 ## Multi-Agent Coordination
-When multiple agents (Augment, Claude Code, amp, etc.) share a TODO.md, use **claim/unclaim/reap** to prevent duplicate work:
+When multiple agents (Codex, Claude Code, Grok Build, etc.) share a TODO.md, use **claim/unclaim/reap** to prevent duplicate work:
 
 1. **Before starting work:** `claim --id <ID>` — marks `[/]` with TTL metadata
 2. **On completion:** `complete --id <ID>` — moves to HISTORY (claim auto-removed)
@@ -97,7 +97,7 @@ When multiple agents (Augment, Claude Code, amp, etc.) share a TODO.md, use **cl
 
 **Claim metadata** (single line in task block):
 ```
-  - Claimed: 2026-03-25T14:30:00 by augment-session-1 ttl=30
+  - Claimed: 2026-03-25T14:30:00 by codex-session-1 ttl=30
 ```
 ## How It Works
 Conversational TODO management. Captures tasks in ≤15 seconds, P1/P2/P3 priority, auto-tagged. Commands: "Add task: X", "Show my tasks", "Complete [ID]", "What did I do?", "What should I work on?", "Triage".
@@ -120,7 +120,7 @@ P1 >5 → warn/demote. P3 >14 days → Friday sweep. Multi-day → ask progress.
 ## Failure Modes
 | Failure | Detection | Recovery |
 |---------|-----------|----------|
-| Agent uses `save-file`/`str-replace-editor` on TODO.md | OS immutability (`uchg`/`chattr +i`) blocks the write with "Operation not permitted" | No action needed — write was prevented |
+| Agent uses `Write`/`Edit` on TODO.md | OS immutability (`uchg`/`chattr +i`) blocks the write with "Operation not permitted" | No action needed — write was prevented |
 | Agent bypasses to `~/.codex/TODO.md` (honeypot) | Honeypot is also `uchg`+`444`; `sp-doctor` Check 23 detects content tampering | Run `sp-doctor --fix` to restore honeypot |
 | Honeypot immutable flag removed | `todo-crud.sh self-test` and `sp-doctor` Check 23 detect missing flag | Run `sp-doctor --fix` (macOS: `chflags uchg`, Linux: `sudo chattr +i`) |
 | `.todo-registry` missing or empty | `todo-crud.sh self-test` warns; engine falls back to `.env` → default path | Create `.todo-registry` with real TODO path |

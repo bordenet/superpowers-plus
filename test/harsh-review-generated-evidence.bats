@@ -9,7 +9,7 @@ setup() {
     PROFILE="$(mktemp -d)"
     export HOME="$PROFILE" CODEX_HOME="$PROFILE/.codex" CLAUDE_CONFIG_DIR="$PROFILE/.claude"
     export GIT_CONFIG_GLOBAL="$PROFILE/.gitconfig"
-    unset SPP_SOURCE_DIR PERSONAL_SKILLS_DIR AUGMENT_MENU_DIR SUPERPOWERS_SKILLS_DIR
+    unset SPP_SOURCE_DIR PERSONAL_SKILLS_DIR AGENT_SKILLS_DIR SUPERPOWERS_SKILLS_DIR
     WORK="$(mktemp -d)"
     git -C "$WORK" init -q
     git -C "$WORK" config user.email t@t

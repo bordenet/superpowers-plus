@@ -2,7 +2,7 @@
 name: domain-build
 disable-model-invocation: true
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 triggers: ["/sp-domain-build", "build the P0 skills", "implement the domain design", "ship the walking skeleton", "build domain skills", "execute domain plan"]
 description: Use when building, deploying, and documenting skills from a completed domain-design output. Handles the walking skeleton -> remaining P0s -> cookbook -> handoff cycle.
 summary: "Use when: building skills from a completed domain-design output. Counterpart to domain-design."

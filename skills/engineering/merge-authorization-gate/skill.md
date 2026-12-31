@@ -1,7 +1,7 @@
 ---
 name: merge-authorization-gate
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 auto_invoke: true
 description: "Hard stop before gh pr merge, glab mr merge, or any forge REST merge endpoint. These call the forge API directly -- git hooks and pre-push gates never fire. Requires an explicit human merge utterance in the current conversation, distinct from PR/MR web-UI approval and distinct from push approval."
 summary: "Use when: about to run an API-level merge (gh pr merge / glab mr merge / forge REST merge). Verify explicit approval in the current conversation covers the merge. git merge (local, hooks fire) is out of scope."

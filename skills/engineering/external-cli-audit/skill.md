@@ -2,7 +2,7 @@
 name: external-cli-audit
 disable-model-invocation: true
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 triggers: ["/sp-external-cli-audit", "audit installer", "audit wrapper script", "review claude mcp add", "review gh pr create", "review kubectl", "review aws cli", "review npm publish", "default flags", "scope flag", "what does this CLI default to", "check CLI defaults"]
 description: Use when reviewing, auditing, or fixing any script that invokes an external CLI (claude, gh, kubectl, aws, npm, terraform, helm, etc.). Forces behavioral grounding — enumerate the CLI's flags and defaults via `<cli> <subcommand> --help` BEFORE declaring the script correct. Catches silent defaults that bash syntax checks cannot.
 summary: "Use when: any script wraps an external CLI — confirm scope/persistence/identity defaults are explicit, not assumed."

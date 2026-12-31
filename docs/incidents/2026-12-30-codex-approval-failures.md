@@ -85,6 +85,23 @@ The command classifier still has limits. It is conservative with compound shell 
 
 **Replay boundary.** The incident replay recovered 32 complete ordinary single-branch command strings (22 unique) from 47 rejected tool results. All 32 passed the upgraded hook with the intended branch checked out in a disposable repository and a different launch directory. The other 15 included wrappers, diagnostics, extra options and incomplete commands. No original commands were executed. This measures classification under known checkout conditions. It cannot demonstrate live Desktop delivery or prove every historical command deserved approval.
 
+## Expanded pressure test at 21:01 Pacific
+
+A second scan covered both machines, active and archived JSONL files, including children. It used the December 30 Pacific calendar day up to scan time. It counted a session with any record in the window, grouped children by structured source metadata and deduplicated refusal records by time, call identifier and text. The original parent-only series above retains its earlier cutoff and denominator.
+
+| Machine | Parent sessions | Child sessions | Archived subset | RED refusals after checking provenance |
+|---|---:|---:|---:|---:|
+| Publisher | 6 | 205 | 47 | 47 parent and 34 child |
+| Coordinator | 5 | 29 | 4 | 0 |
+
+Two coordinator hits were reproductions of the publisher's diagnostic output during this investigation. Counting those as two new refusals would inflate the total. Of the 34 child refusals, 26 lacked a detailed reason, four reported a call-ID mismatch and four rejected the instruction. Child activity explains why looking only at the publisher's own conversation understated the disruption.
+
+For an expanded replay we extracted one simple push literal from the preceding tool call when unambiguous. This produced 67 candidates (29 distinct), including 27 from child sessions. All 67 passed in isolated checkouts with the intended branch and a foreign launcher. This set overlaps the earlier 32. A literal in a tool call is weaker evidence than a recovered executed command. The other 14 events included generated commands, alternate Git configurations, searches and fixture writes. We did not execute historical shell or Python programs.
+
+A quoted fixture containing a push example still reproduced an erroneous refusal. The follow-up admits a literal search and a single quoted test-file write with an exact closing delimiter. The [policy tests](../../tests/codex_push_policy_test.py) require rejection of unquoted bodies and appended commands. For arbitrary programs, put source in files using an editor and run the test by name. The classifier does not interpret arbitrary program text.
+
+The CI policy still excluded the wiki test because of an earlier linter mismatch. Restoring it to discovery closes that gap now that CI and local validation select the same version.
+
 ## If publication stalls again
 
 1. Identify one publisher, the actual loaded host policy, checked-out branch, reviewed commit and remote state. Stop duplicate publishers.

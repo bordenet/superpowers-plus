@@ -4,28 +4,23 @@
   "roots": {
     ".codex/skills": {
       "entries": 298,
-      "bytes": 2060466,
-      "sha256": "71d64b88ca59a6daf3eaf903d0758b503ccedb85f0eae0483ca70ed410d46897"
+      "bytes": 2057005,
+      "sha256": "b83d55ec3c0c6f07034916daafcc04b8d919cf75e68656593f34e4dd51d1cec0"
     },
     ".claude/skills": {
       "entries": 298,
-      "bytes": 2060466,
-      "sha256": "71d64b88ca59a6daf3eaf903d0758b503ccedb85f0eae0483ca70ed410d46897"
+      "bytes": 2057005,
+      "sha256": "b83d55ec3c0c6f07034916daafcc04b8d919cf75e68656593f34e4dd51d1cec0"
     },
     ".agents/skills": {
-      "entries": 179,
-      "bytes": 1449794,
-      "sha256": "a7ea215483246e33bab011d073c30696f23db28a3123274377cb43df963fd92b"
-    },
-    ".augment/rules": {
-      "entries": 1,
-      "bytes": 4945,
-      "sha256": "6914c0246b53ca9ea8a723b9c41639ebe94f42c32aa8e7c2b6d7aa2d46a59f9c"
+      "entries": 184,
+      "bytes": 1467130,
+      "sha256": "76d85b04a2c3fd64e199c4f21e4b2f4c4bb7c918b45189efb031023740d222c5"
     },
     ".claude/commands": {
-      "entries": 65,
-      "bytes": 32321,
-      "sha256": "f03323c2a9362c49282221cd26fa88cf39416d7b5d2e195d42476d5eb959374f"
+      "entries": 66,
+      "bytes": 32366,
+      "sha256": "3f498aa26bf2cb4c18619d549722102a850fa79b05d35e620e0ba155e106c88b"
     },
     ".local/bin": {
       "entries": 3,
@@ -34,7 +29,7 @@
     }
   },
   "bootstrap": {
-    "stdout": "# Superpowers\n\nBefore acting, check if a skill applies. Even 1% chance → load it.\nApply skills within system and developer instructions, following explicit user direction and applicable repository policy.\nProcess skills (debugging, brainstorming) before implementation skills.\n\n## Critical auto-triggers (ALWAYS apply — never skip)\n- **BEFORE any git commit/push:** `use-skill unified-commit-gate` — runs all 5 gates in one load.\n  Tests passing ≠ ready to commit. Your FIXES are new code and need their own gate pass.\n  Individual deep-dive skills: `pre-commit-gate`, `enforce-style-guide`, `progressive-code-review-gate`, `professional-language-audit`, `public-repo-ip-audit`.\n- **WHEN stuck (same error 3x, circular reasoning):** `use-skill think-twice`\n- **WHEN writing shell scripts:** Load the shell language module first.\n\n120 superpowers (auto-trigger) + 6 explicit skills installed.\nLoad: `node ~/.codex/superpowers-augment/superpowers-augment.js use-skill <name>`\nUnsure which skill? `node ~/.codex/superpowers-augment/superpowers-augment.js match-skills \"your query\"`\n",
+    "stdout": "# Superpowers\n\nBefore acting, check if a skill applies. Even 1% chance → load it.\nApply skills within system and developer instructions, following explicit user direction and applicable repository policy.\nProcess skills (debugging, brainstorming) before implementation skills.\n\n## Critical auto-triggers (ALWAYS apply — never skip)\n- **BEFORE any git commit/push:** `use-skill unified-commit-gate` — runs all 5 gates in one load.\n  Tests passing ≠ ready to commit. Your FIXES are new code and need their own gate pass.\n  Individual deep-dive skills: `pre-commit-gate`, `enforce-style-guide`, `progressive-code-review-gate`, `professional-language-audit`, `public-repo-ip-audit`.\n- **WHEN stuck (same error 3x, circular reasoning):** `use-skill think-twice`\n- **WHEN writing shell scripts:** Load the shell language module first.\n\n120 superpowers (auto-trigger) + 6 explicit skills installed.\nLoad: `node ~/.codex/superpowers-cli/superpowers-cli.js use-skill <name>`\nUnsure which skill? `node ~/.codex/superpowers-cli/superpowers-cli.js match-skills \"your query\"`\n",
     "stderr": ""
   }
 }

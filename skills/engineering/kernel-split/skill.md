@@ -2,7 +2,7 @@
 name: kernel-split
 disable-model-invocation: true
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 auto_invoke: false
 description: "Partition any target skill.md into a resident safety kernel and an on-demand reference. Proposes a split using keyword scoring, applies on confirmation, and installs a permanent context-budget regression test."
 summary: "Use when: splitting a large skill.md into a kernel (always loaded) and reference (on demand). Triggers on: large skill, skill too big, reduce context budget, skill byte budget, kernel split, partition skill."
@@ -89,7 +89,7 @@ Verify the routing table rows match the reference headings. Fill in the `Need` c
 
 ### Step 3 -- Wire the section-loader call
 
-Embed this origin-bound loader. Source references use their checkout loader; installed references use managed tooling. Replace `<installed-name>` with `_skill_dest_name` output (usually the first `/sp-*` trigger without `/`, such as `sp-debate`). Installed precedence is `.claude`, `.codex`, `.agents`: `deploy.sh` always refreshes `.claude`, while `--skip-augment` can preserve stale optional copies. The outer four-backtick fence renders the inner block:
+Embed this origin-bound loader. Source references use their checkout loader; installed references use managed tooling. Replace `<installed-name>` with `_skill_dest_name` output (usually the first `/sp-*` trigger without `/`, such as `sp-debate`). Installed precedence is `.claude`, `.codex`, `.agents`: check the preferred managed copy before falling back to a secondary root. The outer four-backtick fence renders the inner block:
 
 ````text
 <!-- kernel-split-reference-loader:start -->

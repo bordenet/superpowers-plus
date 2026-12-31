@@ -1,7 +1,7 @@
 ---
 name: llm-skill-review
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 triggers:
   - /sp-llm-review
   - /sp-skill-review
@@ -11,7 +11,7 @@ triggers:
   - review this agent tooling
   - review this installer
   - review this shell code for agents
-  - review this for claude augment cursor
+  - review this for claude codex grok cursor
   - harsh code review for skills
   - review skill file
   - before pushing skill changes
@@ -116,7 +116,7 @@ bash "$_ks_loader" "$_ks_ref" "$_section" \
 - `AGENTS.md`, `CLAUDE.md`, `CODEX.md`, `COPILOT.md`, `GEMINI.md`, `AGENT.md`, at any path depth (see `tools/md-files-changed.sh`'s `LLM_OWNED_REGEX` for the single source of truth on this boundary)
 - plugin manifests, routing files, hook specs, or agent-specific configuration
 
-**Also invoke when the user asks for:** harsh review of skills, prompts, shell tooling, installers, or agent infrastructure; review for Claude Code/Augment Code/Cursor compatibility; review for prompt/runtime determinism; review of MCP or tool-calling behavior; review before pushing skill changes.
+**Also invoke when the user asks for:** harsh review of skills, prompts, shell tooling, installers, or agent infrastructure; review for Claude Code/Grok Build CLI/Cursor compatibility; review for prompt/runtime determinism; review of MCP or tool-calling behavior; review before pushing skill changes.
 
 **Do NOT use as the primary skill for:** pure product UX review; ordinary application code with no skill/tooling/runtime implications; early brainstorming before artifacts exist; non-skill plans/specs/designs/documents (use `progressive-harsh-review`).
 
@@ -136,7 +136,7 @@ Score each axis from 0.0 to 10.0 and justify with evidence:
 | Tool contract safety | Whether tool use is explicit, validated, parseable, and safe under failure |
 | Failure handling | Whether errors, partial success, retries, and stop/report behavior are clearly defined |
 | Idempotency | Whether reruns avoid duplicating state, corrupting config, or masking partial prior runs |
-| Cross-agent compatibility | Whether the change works across Claude Code, Augment Code, and Cursor without hidden assumptions |
+| Cross-agent compatibility | Whether the change works across Claude Code, Grok Build CLI, and Cursor without hidden assumptions |
 | Context efficiency | Whether critical requirements are short, front-loaded, and robust under summarization |
 | Test adequacy | Whether tests validate realistic agent/runtime failure modes |
 | Operational maintainability | Whether humans can debug, repair, and evolve the behavior without guessing |
@@ -190,7 +190,7 @@ You MUST inspect these six areas and report concrete findings -- full flag lists
 - **B. Shell and Runtime Portability** -- bashisms, GNU/BSD incompatibilities, unsafe quoting, fragile paths, weak cleanup. Embedded fenced examples in the skill.md/reference.md itself are in scope too -- run `tools/test-all.sh --check ci:shell-tests-full-corpus-fence-scan-all-skills-md` (see `reference.md` for why this matters and its known limitation).
 - **C. Tool Contract Safety** -- implicit tool selection, under-specified parameters, unparseable output, unvalidated side effects
 - **D. Failure-Mode Resilience** -- missing stop-and-report rules, looping retries, asserted-not-verified success
-- **E. Cross-Agent Interoperability** -- Claude-only behavior assumed universal, unequal Cursor/Augment support
+- **E. Cross-Agent Interoperability** -- Claude-only behavior assumed universal, unequal Cursor/Grok Build CLI support
 - **F. Test Realism** -- string-grep-only tests, no idempotency/absent-tool/adversarial coverage
 
 ## Diff-Sensitive Focus Map

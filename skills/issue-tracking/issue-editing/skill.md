@@ -161,7 +161,7 @@ Before EVERY update:
 ```bash
 # Before editing: capture current state for comparison
 # After editing: verify changes applied correctly
-node ~/.codex/superpowers-augment/superpowers-augment.js use-skill issue-editing
+node ~/.codex/superpowers-cli/superpowers-cli.js use-skill issue-editing
 ```
 
 ## Failure Modes

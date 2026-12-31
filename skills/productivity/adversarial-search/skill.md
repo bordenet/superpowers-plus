@@ -38,7 +38,7 @@ Search ALL of these — never stop at the first clean scope:
 
 - Repo source code (drop `--include` — catches `.env`, `.sample`, config files)
 - Gitignored files (`.env` files contain real config)
-- Deployed/installed copies (`~/.codex/`, `~/.augment/`) — **only after in-repo search is exhausted**
+- Deployed/installed copies (`~/.codex/`, `~/.agents/`) — **only after in-repo search is exhausted**
 - Other repos (monorepo/multi-repo setups) — **only with explicit user permission**
 - Home directory configs — **only with explicit user permission**
 

@@ -36,7 +36,7 @@ ALL five must be YES. One NO, use Sonnet end-to-end, full stop.
 - [ ] **B. Analysis phase is large.** >=100K tokens in the analysis pass, OR the skill has historically required 2+ Sonnet passes to complete correctly.
 - [ ] **C. Execution phase is purely mechanical.** Fixed sequence, no editorial choices, hard preflight gates that catch agent mistakes before any destructive write occurs. Negative examples (NOT purely mechanical): choosing between output formats based on content; deciding which records are in scope; resolving ambiguity in what to write. If the execution agent needs to make any judgment call, this condition is NO.
 - [ ] **D. Baseline is Sonnet end-to-end.** The model being replaced in the analysis role is specifically Sonnet. If the baseline is Haiku, the calculation changes entirely. If the baseline is already Opus, there is nothing to save.
-- [ ] **E. Platform supports per-dispatch model selection.** You MUST verify this before proceeding, do not assume it exists. Augment Code: confirm `sub-agent-general-purpose` accepts a model-tier argument on your version (this feature may not be available). Claude Code: confirm `Task()` accepts a `model` parameter. If the feature cannot be confirmed, this condition is NO, use Sonnet end-to-end.
+- [ ] **E. Platform supports per-dispatch model selection.** You MUST verify this before proceeding, do not assume it exists. Claude Code: confirm `Task()` accepts a `model` parameter. If the feature cannot be confirmed, this condition is NO, use Sonnet end-to-end.
 
 ---
 
@@ -108,7 +108,6 @@ Validate ANALYSIS_OUTPUT before passing to Sonnet. Required fields: `safe_to_pro
 
 **Platform invocation (confirm model-tier arg availability before using):**
 
-Augment Code: `dispatch_subagent(tool="sub-agent-general-purpose", model="opus", instruction="...")` for analysis; same with `model="sonnet"` for execution. If the `model` argument is not accepted, Condition E is NO.
 
 Claude Code: `Task("...", model="claude-opus-4-8")` for analysis; `Task("...", model="claude-sonnet-5")` for execution. Confirm the `model` param is available on your Claude Code version first, and substitute whatever the current Opus/Sonnet tier names are at the time; this pairing will drift as new models ship.
 

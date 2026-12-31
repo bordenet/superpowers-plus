@@ -176,9 +176,7 @@ install_phr_fixture() {
   # cr-battery/llm-skill-review 2026-09-20 (5 converging reviewers, one with a
   # live repro): PHR's loader used to scan ALL installed candidates
   # unconditionally and hard-fail via `cmp -s` the instant any two differed --
-  # this broke the exact deploy state kernel-split's own docs call sanctioned
-  # ("`deploy.sh` always refreshes `.claude`, while `--skip-augment` can
-  # preserve stale optional copies"). debate's and context-ferry's loaders
+  # A stale secondary installation masked a valid copy. The debate and context-ferry's loaders
   # never had this: they check `.claude` first and take it on first match,
   # so a stale `.codex`/`.agents` copy is never even inspected. PHR now uses
   # the identical canonical template. This test locks in the corrected

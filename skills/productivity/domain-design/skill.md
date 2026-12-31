@@ -95,5 +95,5 @@ Before reporting "design complete": wiki design doc published, tracking page upd
 
 ```bash
 # Example: design a new skill domain
-node ~/.codex/superpowers-augment/superpowers-augment.js use-skill domain-design
+node ~/.codex/superpowers-cli/superpowers-cli.js use-skill domain-design
 ```

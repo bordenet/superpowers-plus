@@ -57,8 +57,8 @@ if printf '%s' "$CMD" | grep -qE 'git[[:space:]]+push'; then
     exit 0
 fi
 
-# settings.json or augment/rules write — validate JSON and count hooks.
-if printf '%s' "$CMD" | grep -qE '\.claude/settings\.json|\.augment/rules/'; then
+# Claude settings.json write — validate JSON and count hooks.
+if [[ "$CMD" == *".claude/settings.json"* ]]; then
     _f="$HOME/.claude/settings.json"
     if [[ -f "$_f" ]]; then
         python3 -c "

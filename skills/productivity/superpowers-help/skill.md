@@ -1,7 +1,7 @@
 ---
 name: superpowers-help
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 triggers: ["/sp-help", "what are my superpowers", "what superpowers do I have", "what skills do I have", "list available skills", "superpowers help", "how do I use skills", "what can you do", "show me your capabilities", "help me understand superpowers", "what workflows are available", "what skills are available", "list skills", "which skills"]
 anti_triggers: ["write code", "fix bug", "implement feature", "debug this"]
 description: Dynamically enumerates ALL installed skills at runtime, distinguishing superpowers (auto-triggered) from explicit skills. Never stale — always reflects current installation.
@@ -47,7 +47,7 @@ composition:
 Run this FIRST — every time, no exceptions:
 
 ```bash
-node ~/.codex/superpowers-augment/superpowers-augment.js find-skills
+node ~/.codex/superpowers-cli/superpowers-cli.js find-skills
 ```
 
 From the output, extract:
@@ -66,7 +66,7 @@ Present as a brief summary:
 If the user describes a task or asks "what should I use for X?", use `match-skills`:
 
 ```bash
-node ~/.codex/superpowers-augment/superpowers-augment.js match-skills "<user's intent>"
+node ~/.codex/superpowers-cli/superpowers-cli.js match-skills "<user's intent>"
 ```
 
 This returns the top 5 matching skills ranked by relevance with scores. Present the top 3 with their descriptions (pulled from the `find-skills` output, not from memory).
@@ -74,14 +74,14 @@ This returns the top 5 matching skills ranked by relevance with scores. Present 
 ### Step 3: Filter by Type (if asked)
 
 ```bash
-node ~/.codex/superpowers-augment/superpowers-augment.js find-skills superpowers  # auto-triggered only
-node ~/.codex/superpowers-augment/superpowers-augment.js find-skills explicit     # manual only
+node ~/.codex/superpowers-cli/superpowers-cli.js find-skills superpowers  # auto-triggered only
+node ~/.codex/superpowers-cli/superpowers-cli.js find-skills explicit     # manual only
 ```
 
 ### Step 4: Load a Specific Skill
 
 ```bash
-node ~/.codex/superpowers-augment/superpowers-augment.js use-skill "<skill-name>"
+node ~/.codex/superpowers-cli/superpowers-cli.js use-skill "<skill-name>"
 ```
 
 ---

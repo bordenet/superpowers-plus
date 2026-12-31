@@ -50,7 +50,7 @@ Paste the table above into a conversation and confirm each phrase triggers the c
 ---
 name: skill-name          # matches directory name
 source: superpowers-plus  # always this value for skills in this repo
-augment_menu: true        # include in Augment slash menu (optional)
+agent_skill: true        # export to the shared Agent Skills directory (optional)
 triggers: [...]           # phrases that auto-activate the skill
 anti_triggers: [...]      # phrases that must NOT activate it (optional)
 description: "..."        # one-sentence description for routing

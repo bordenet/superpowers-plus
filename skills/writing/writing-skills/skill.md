@@ -2,7 +2,7 @@
 name: writing-skills
 disable-model-invocation: true
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 triggers: ["skill writing style", "skill prose quality", "skill markdown format", "SKILL.md format", "skill file conventions"]
 anti_triggers: ["use skill", "find skill", "load skill", "create a skill", "make a skill", "new skill for"]
 description: "Use when reviewing skill files for prose quality, markdown formatting, and style conventions. NOT for creating new skills — see Creation Checklist within this skill."
@@ -161,8 +161,8 @@ To override a superpowers-plus skill from a private overlay repo:
 
 ## After Creation
 
-1. `node ~/.codex/superpowers-augment/superpowers-augment.js find-skills {name}` — verify discoverable
-2. `node ~/.codex/superpowers-augment/superpowers-augment.js use-skill {name}` — verify loads correctly
+1. `node ~/.codex/superpowers-cli/superpowers-cli.js find-skills {name}` — verify discoverable
+2. `node ~/.codex/superpowers-cli/superpowers-cli.js use-skill {name}` — verify loads correctly
 3. Check compressed token count — target <1000
 
 ## Failure Modes

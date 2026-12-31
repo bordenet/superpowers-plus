@@ -22,6 +22,7 @@ SCOPED_PUSH = "8973e46d3fe77f7e50652eea3e4dcf854c653b47a50b880b0316753b228a8ef0"
 # Reviewed releases and the intermediate Desktop builds deployed on Dec 30.
 MANAGED_RED = {
     LEGACY_DESKTOP, PREVIOUS, SCOPED_PUSH,
+    "0579560663fe65bf18aa9927b2b25672460b1f53d5d5400b1b98464530e2c4a5",  # 5.4.0
     "3d7b715d3c721f5555338f5df7259d54dfd48d1d76cef6b22aeffe7b95be69ff",  # 1e589c1
     "b7e81a68cee0fd7a5af9355402748731923ca5caa48e73c0547e9604a9ae1eca",  # 606e18b
     "0255ec7ed2cc20de6a4df8953498f3f570f094654d2ea3f6e34fec9e1e3927ee",  # 113e698

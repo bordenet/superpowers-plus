@@ -2,7 +2,7 @@
 name: eliminating-ai-slop
 disable-model-invocation: true
 source: superpowers-plus
-augment_menu: true
+agent_skill: true
 triggers: ["/sp-write", "remove AI slop", "fix slop", "rewrite without slop", "eliminate slop patterns", "make this less AI", "write prose for docs", "draft a message", "compose an email", "write a post", "edit this writing", "review my prose"]
 anti_triggers: ["write code", "implement function", "create test", "fix bug", "system prompt", "agent instructions"]
 description: Use when writing or editing ANY prose a human will read. Covers messaging (Teams, Slack, Discord), email, social/professional (LinkedIn, Twitter), documentation (wiki, README, commits, PRs), and business writing (meeting notes, status updates, tickets). Operates in interactive mode (confirms before rewriting) or automatic mode (GVR loop). Does NOT fire for AI-to-AI content (prompts, system instructions, agent config).
@@ -145,5 +145,5 @@ Before publishing: meaning preserved? specificity added? voice consistent? no ne
 
 ```bash
 # Example: invoke slop detection
-node ~/.codex/superpowers-augment/superpowers-augment.js use-skill eliminating-ai-slop
+node ~/.codex/superpowers-cli/superpowers-cli.js use-skill eliminating-ai-slop
 ```

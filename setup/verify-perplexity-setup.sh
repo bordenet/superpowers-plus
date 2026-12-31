@@ -11,7 +11,7 @@
 #   1. Superpowers framework installed
 #   2. Perplexity skill installed and discoverable
 #   3. Stats file exists and valid
-#   4. Perplexity MCP configured (Claude Desktop, Claude Code, or Augment)
+#   4. Perplexity MCP configured (Claude Desktop or Claude Code)
 #   5. API key configured (without revealing it)
 # -----------------------------------------------------------------------------
 set -euo pipefail
@@ -34,7 +34,7 @@ DESCRIPTION
     1. Superpowers framework installed
     2. Perplexity skill installed and discoverable
     3. Stats file exists and valid
-    4. Perplexity MCP configured (Claude Desktop, Claude Code, or Augment)
+    4. Perplexity MCP configured (Claude Desktop or Claude Code)
     5. API key configured (without revealing it)
 HELP
   exit 0
@@ -70,10 +70,11 @@ else
     errors=$((errors + 1))
 fi
 
-if [[ -f "$HOME/.codex/superpowers-augment/superpowers-augment.js" ]]; then
-    log_pass "Superpowers-augment bridge installed"
+CLI="$HOME/.codex/superpowers-cli/superpowers-cli.js"
+if [[ -f "$CLI" ]]; then
+    log_pass "Superpowers CLI installed"
 else
-    log_fail "Superpowers-augment bridge not found"
+    log_fail "Superpowers CLI not found"
     errors=$((errors + 1))
 fi
 echo ""
@@ -81,9 +82,9 @@ echo ""
 # Test 2: Perplexity skill (check every modern deployment target; any one passes)
 echo "--- Perplexity Research Skill ---"
 # Order matters: first hit wins the display. The `sp-research` name is what
-# install.sh produces when deploying to ~/.agents/skills/ (augment_menu export).
+# install.sh produces when deploying to ~/.agents/skills/ (agent_skill export).
 SKILL_CANDIDATES=(
-    "$HOME/.agents/skills/sp-research/SKILL.md"
+    "${AGENT_SKILLS_DIR:-$HOME/.agents/skills}/sp-research/SKILL.md"
     "$HOME/.codex/skills/perplexity-research/skill.md"
     "$HOME/.codex/skills/perplexity-research/SKILL.md"
     "$HOME/.claude/skills/perplexity-research/skill.md"
@@ -101,7 +102,7 @@ if [[ -n "$found_skill_path" ]]; then
     log_pass "Skill file found at $found_skill_path"
     # Accept either the canonical 'perplexity-research' or the slash-menu
     # rename 'sp-research'; both are valid per lib/install/deploy.sh.
-    if head -10 "$found_skill_path" | grep -qE '^name:[[:space:]]*(perplexity-research|sp-research)[[:space:]]*$'; then
+    if head -10 "$found_skill_path" | grep -E '^name:[[:space:]]*(perplexity-research|sp-research)[[:space:]]*$' >/dev/null; then
         log_pass "Skill frontmatter has expected name"
     else
         log_fail "Skill frontmatter name is neither perplexity-research nor sp-research"
@@ -118,12 +119,12 @@ else
     errors=$((errors + 1))
 fi
 
-# Check discoverability via superpowers-augment.js. Anchor the match so
+# Check discoverability via superpowers-cli.js. Anchor the match so
 # hypothetical suffixes like `perplexity-research-extra` don't pass.
-if command -v node &>/dev/null && [[ -f "$HOME/.codex/superpowers-augment/superpowers-augment.js" ]]; then
-    if node "$HOME/.codex/superpowers-augment/superpowers-augment.js" find-skills 2>/dev/null \
-            | grep -qE '(^|[^A-Za-z0-9_-])(superpowers:)?(perplexity-research|sp-research)([^A-Za-z0-9_-]|$)'; then
-        log_pass "Skill discoverable via superpowers-augment find-skills"
+if command -v node &>/dev/null && [[ -f "$CLI" ]]; then
+    if node "$CLI" find-skills 2>/dev/null \
+            | grep -E '^(superpowers:)?(perplexity-research|sp-research)$' >/dev/null; then
+        log_pass "Skill discoverable via superpowers-cli find-skills"
     else
         log_fail "Skill not discoverable via find-skills"
         errors=$((errors + 1))
@@ -192,20 +193,10 @@ fi
 
 # Claude Code CLI
 if command -v claude &>/dev/null; then
-    if claude mcp list 2>/dev/null | grep -qE '^[[:space:]]*perplexity[[:space:]]*:'; then
+    if claude mcp list 2>/dev/null | grep -E '^[[:space:]]*perplexity[[:space:]]*:' >/dev/null; then
         log_pass "Perplexity MCP configured in Claude Code CLI"
         mcp_found=true
     fi
-fi
-
-# Augment Code
-AUGMENT_SETTINGS="$HOME/.augment/settings.json"
-if _has_perplexity_server "$AUGMENT_SETTINGS"; then
-    log_pass "Perplexity MCP configured in Augment Code ($AUGMENT_SETTINGS)"
-    mcp_found=true
-elif [[ -f "$AUGMENT_SETTINGS" ]]; then
-    log_warn "Augment settings.json present but lacks .mcpServers.perplexity"
-    warnings=$((warnings + 1))
 fi
 
 if [[ "$mcp_found" == false ]]; then
