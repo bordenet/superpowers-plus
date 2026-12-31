@@ -41,6 +41,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Fast and scoped checks now verify the ShellCheck pin before running tests that invoke the linter. Local validation can use an isolated copy without changing the system version. See the [incident report](docs/incidents/2026-12-30-codex-approval-failures.md).
+
 - **Approval hooks** check the execution checkout for Codex pushes, including linked worktrees. Claude handles apostrophes in quoted push options and clears inherited Git paths before checking whether a branch has merged.
 
 - **The push gate resolves git aliases in the repository git will use:** `git -C <other> <alias>` and `cd <other> && git <alias>` no longer skip approval. The gate also reads Git 2.54 `[alias "name"] command` entries, and treats a non-alias `-c` as able to change which aliases apply. New tests in `tests/hook-alias-repo.bats`.

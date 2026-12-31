@@ -731,6 +731,9 @@ def main():
         os.chmod(temporary, 0o600)
         temporary.replace(receipt)
         journal.unlink()
+        if code:
+            print('validation: evidence ' + str(log),
+                  file=sys.stderr if stream_errors else sys.stdout, flush=True)
         print('validation: saved ' + outcome + ' ' + before[:12] + ' (exit ' + str(code) + ')',
               file=sys.stderr if stream_errors else sys.stdout, flush=True)
         return code
