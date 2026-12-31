@@ -195,3 +195,9 @@ Copy `.env.example` to `~/.codex/.env` for runtime integrations, then set permis
 | Stale skill count | `bash install.sh --upgrade`; verify with `node ... find-skills`; the catalog should print without errors |
 | TODO lock timeout | Another agent holds the lock; `todo-lock.sh steal` |
 | Doctor reports drift | `bash tools/doctor-checks.sh --fix-safe` |
+
+## Codex push checks and removal
+
+The installer updates a recognized Codex push hook only when it is already registered in `~/.codex/hooks.json`. It leaves custom policies alone. The publisher verifies explicit task authorization. The hook checks the execution checkout and ordinary single-branch push syntax. It does not read chat history. Git checks and host restrictions still run independently.
+
+Use `./uninstall.sh --dry-run` to preview cleanup, then `./uninstall.sh --yes` to remove managed registrations and matching scripts. Both normal removal and `--purge` handle Codex hooks. The latter also deletes the managed checkout and runtime data. A backup named `hooks.json.pre-uninstall.*` preserves the original configuration when registrations change. Older scripts with matching headers can be unregistered while their modified files stay on disk. Check the reported custom registrations separately. Restart active sessions to clear already loaded instructions.

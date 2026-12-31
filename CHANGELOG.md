@@ -23,6 +23,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Codex push authorization** now belongs to the publisher. The hook checks ordinary same-branch pushes to origin without reading chat history, consuming approvals, or depending on Desktop call IDs. Explicit task authorization and repository checks still apply. Claude Code keeps its separate approval hook.
+- **Uninstall** removes recognized Codex hook registrations and scripts in both normal and purge modes. Preview with `./uninstall.sh --dry-run`. Custom scripts are preserved.
+
 - **The hosting CLI skill is now `glab-cli`:** the previous provider-based skill name is retired. Direct callers should load `skills/engineering/glab-cli/`. The command is still `glab`.
 - **`tools/ship.sh --wait-checks` waits on pull request events:** it subscribes with `gh event listen`, ignores duplicate deliveries, and refuses to treat checks as green if the PR head changed or the PR closed. A missing listener or interrupted stream leaves the PR open.
 - **`install.ps1` installs natively on Windows instead of delegating to WSL:** anyone who ran the old WSL wrapper from PowerShell now gets an install in their Windows profile. Existing WSL installs are untouched; run `install.sh` inside WSL as before.
@@ -38,7 +41,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- **Approval hooks** keep an unused Codex push approval through unrelated messages. For branch and revision approvals, Codex checks the checkout where Git runs, including linked worktrees. Claude handles apostrophes in quoted push options and clears inherited Git paths before checking whether a branch has merged.
+- **Approval hooks** check the execution checkout for Codex pushes, including linked worktrees. Claude handles apostrophes in quoted push options and clears inherited Git paths before checking whether a branch has merged.
 
 - **The push gate resolves git aliases in the repository git will use:** `git -C <other> <alias>` and `cd <other> && git <alias>` no longer skip approval. The gate also reads Git 2.54 `[alias "name"] command` entries, and treats a non-alias `-c` as able to change which aliases apply. New tests in `tests/hook-alias-repo.bats`.
 - **The push gate stops refusing real approvals and harmless commands:** a message typed while the agent is working now counts when it is stored as a list of text parts, both to approve and to stop a push. A home path in pasted output (`/Users/<name>/...`) or git's own `Fast-forward` no longer makes the next approval read as relayed. A bare "approve push" typed after the last push covers one plain push of another existing, unshared branch to the same repository; anything else still needs the branch named. A local branch whose content is already in the history of `origin`'s `main`, `master` or `dev` can be force-deleted without approval. A script may name a tool or settings file under `~/.claude`, but not a record folder or `~/.claude` itself. A refusal no longer asks for an approval that would not count. **Tighter:** bundled and shortened flags (`-uf`, `--del`) are read as the force-push or delete they are, a command on the line before a push is checked too, and repeating a set-aside approval no longer makes it count. A `-o` / `--push-option` value is not scanned as those flags, and harness text beside `<user_query>` does not make a bare approval look target-specific. New tests in `tests/hook-approval-home-paths.bats`.

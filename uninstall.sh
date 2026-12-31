@@ -477,6 +477,15 @@ main() {
         fi
     fi
 
+    # Codex can have registered copies independent of Claude settings.
+    local registrar="$SCRIPT_DIR/setup/registered-codex-guardrails.py"
+    if [[ -f "$CODEX_DIR/hooks.json" || -d "$CODEX_DIR/hooks" ]]; then
+        [[ -f "$registrar" ]] || error_exit "Missing Codex hook registrar. Run uninstall from the full checkout."
+        local -a remove_args=(--remove)
+        if [[ "$DRY_RUN" == "true" ]]; then remove_args+=(--dry-run); fi
+        python3 -I "$registrar" "${remove_args[@]}" || error_exit "Codex hook cleanup failed."
+    fi
+
     # Step 1: Remove skills
     log_info "Removing skills..."
     local skill_count=0
