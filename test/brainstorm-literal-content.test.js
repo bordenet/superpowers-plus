@@ -54,3 +54,14 @@ test('visual companion preserves literal replacement tokens in supplied HTML', a
   const html = await response.text();
   assert.ok(html.includes(content), 'served fragment must preserve every supplied character');
 });
+
+test('visual companion uses native macOS and graphical Linux launchers only', () => {
+  const { browserLauncherForPlatform: launcher } = require('../skills/engineering/brainstorming/scripts/server.cjs');
+  const url = 'http://localhost:1234/?key=example';
+  assert.deepEqual(launcher(url, { platform: 'darwin', env: {} }), { bin: 'open', args: [url] });
+  for (const env of [{ DISPLAY: ':0' }, { WAYLAND_DISPLAY: 'wayland-0' }]) {
+    assert.deepEqual(launcher(url, { platform: 'linux', env }), { bin: 'xdg-open', args: [url] });
+  }
+  assert.equal(launcher(url, { platform: 'linux', env: {} }), null);
+  assert.equal(launcher(url, { platform: 'win32', env: { DISPLAY: ':0' } }), null);
+});

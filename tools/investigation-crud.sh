@@ -16,7 +16,7 @@
 #   investigation-crud.sh update --id UUID [--next-steps "step1|step2"] [--current-theory N] [--add-ticket T]
 #   investigation-crud.sh export --id UUID
 #
-# PLATFORM: macOS, Linux, WSL (requires Python 3.6+)
+# PLATFORM: macOS, Linux (requires Python 3.6+)
 # VERSION: 1.0.0
 # -----------------------------------------------------------------------------
 set -euo pipefail

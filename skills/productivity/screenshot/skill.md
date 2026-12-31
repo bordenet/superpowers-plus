@@ -72,28 +72,11 @@ macOS:
   If path exists → use it
   Else → use ~/Desktop
 
-WSL (detected via /proc/version containing "Microsoft" or "microsoft"):
-  Try in order:
-    1. username=$(cmd.exe /c "echo %USERNAME%" 2>/dev/null | tr -d '\r\n')
-    2. Sanitize: `username="${username//[^a-zA-Z0-9._-]/}"` (whitelist alphanumeric, dot, underscore, hyphen)
-    3. If empty → username=$USER
-    4. If still empty → username=$(whoami)
-    5. If all fail → stop; print: "Could not determine Windows username for WSL path resolution. Set SCREENSHOT_DIR manually in ~/.codex/.env."
-  Construct: `/mnt/c/Users/"${username}"/Pictures/Screenshots` (quote to prevent injection)
-  Note: Sanitization removes special characters; if username is unrecognizable after sanitization, fall back to next method.
-
-Linux (non-WSL):
+Linux:
   try $XDG_SCREENSHOTS_DIR (rarely set — not part of XDG Base Dir spec; treat
     as a bonus hint, not a reliable default)
   → ~/Pictures/Screenshots
   → ~/Screenshots
-
-Windows (PowerShell):
-  path = [Environment]::GetFolderPath('MyPictures') + '\Screenshots'
-  Note: on enterprise machines this may be a UNC path (\\server\...).
-  UNC paths cannot be used directly in ~/.codex/.env without escaping.
-  If GetFolderPath returns a UNC path, print a warning and ask the user to
-  set SCREENSHOT_DIR manually.
 ```
 
 **Validate before persisting:** After discovery returns a path, resolve it to a canonical path using `realpath` to prevent symlink and traversal attacks:
@@ -133,7 +116,7 @@ Select the N most recent files.
 
 **Guardrails:**
 
-- **File size limit:** Skip any file exceeding `SCREENSHOT_MAX_FILE_MB` MB (default 10). If the configured value is `≤0` or non-numeric, treat as 10 and warn: "Invalid SCREENSHOT_MAX_FILE_MB; using default 10MB." To get file size in bytes: `stat -f%z <file>` (macOS) or `stat -c%s <file>` (Linux/WSL); divide by 1048576 to compare against the MB limit. Print: "Skipped `<filename>` (exceeds limit)." If all selected files are skipped, stop and report.
+- **File size limit:** Skip any file exceeding `SCREENSHOT_MAX_FILE_MB` MB (default 10). If the configured value is `≤0` or non-numeric, treat as 10 and warn: "Invalid SCREENSHOT_MAX_FILE_MB; using default 10MB." To get file size in bytes: `stat -f%z <file>` (macOS) or `stat -c%s <file>` (Linux); divide by 1048576 to compare against the MB limit. Print: "Skipped `<filename>` (exceeds limit)." If all selected files are skipped, stop and report.
 - **Max images per invocation:** `SCREENSHOT_MAX_IMAGES` in `~/.codex/.env` (default 4). If the configured value is `≤0` or non-numeric, treat as 4 (default) and warn: "Invalid SCREENSHOT_MAX_IMAGES; using default 4." If requested count > cap, warn and truncate: "Capped at N images (set `SCREENSHOT_MAX_IMAGES` to increase)."
 - **Count > available:** Use all available, note: "Only X screenshots found; using X instead of requested N."
 - **Count invalid:** Default to 1, note: "Invalid count; using 1."
@@ -204,8 +187,6 @@ If no marker is found in CWD: proceed without injection, no error, no mention.
 |---|---|---|
 | macOS | `defaults read com.apple.screencapture location` | `~/Desktop` |
 | Linux | `$XDG_SCREENSHOTS_DIR` (rarely set) | `~/Pictures/Screenshots` |
-| WSL | Windows `%USERNAME%` via `cmd.exe`, then `$USER`, then `whoami` | `/mnt/c/Users/<user>/Pictures/Screenshots` |
-| Windows | PowerShell `GetFolderPath('MyPictures')` | `%USERPROFILE%\Pictures\Screenshots` |
 
 **Image reading:** Uses the Read tool. Check that the client supports image reading. Other platforms may vary — if images fail to load, confirm your platform supports image input.
 
@@ -224,8 +205,6 @@ If no marker is found in CWD: proceed without injection, no error, no mention.
 | `compare` with N=1 | Hard stop, prompt user to add count |
 | Count > cap | Warn, truncate to cap |
 | Count > available | Use all available, note shortfall |
-| WSL username resolution fails | Stop, ask user to set `SCREENSHOT_DIR` manually |
-| UNC path from Windows enterprise | Warn, ask user to set `SCREENSHOT_DIR` manually |
 
 ## Execution Traces
 

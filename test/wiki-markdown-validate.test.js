@@ -21,18 +21,18 @@ const {
 const validTable = [
     '| Phase | What It Does | Admin Required? |',
     '|-------|--------------|-----------------|',
-    '| **Phase 1** | Install WSL, Ubuntu, Node.js | Yes |',
+    '| **Phase 1** | Install Ubuntu, Node.js | Yes |',
 ].join('\n');
 
 assert.deepStrictEqual(detectMalformedTables(validTable), []);
 
-const collapsedTable = '| Phase | What It Does | Admin Required? | |-------|--------------|-----------------| | **Phase 1** | Install WSL, Ubuntu, Node.js | Yes |';
+const collapsedTable = '| Phase | What It Does | Admin Required? | |-------|--------------|-----------------| | **Phase 1** | Install Ubuntu, Node.js | Yes |';
 const tableIssues = detectMalformedTables(collapsedTable);
 assert.strictEqual(tableIssues.length, 1);
 assert.match(tableIssues[0], /collapsed table rows detected/);
 assert.match(tableIssues[0], /line 1:/);
 
-const collapsedNoLeadingPipe = 'Phase | What It Does | Admin Required? |-------|--------------|-----------------| | **Phase 1** | Install WSL, Ubuntu, Node.js | Yes |';
+const collapsedNoLeadingPipe = 'Phase | What It Does | Admin Required? |-------|--------------|-----------------| | **Phase 1** | Install Ubuntu, Node.js | Yes |';
 assert.strictEqual(detectMalformedTables(collapsedNoLeadingPipe).length, 1);
 
 const inlineCodeTable = '| Example | Value |\n|---------|-------|\n| A | `| --- |` |';

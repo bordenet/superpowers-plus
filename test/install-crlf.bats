@@ -14,7 +14,7 @@ REPO_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)"
     run bash "$source_dir/install.sh" --version
 
     [ "$status" -eq 0 ]
-    [[ "$output" == *"Fixed Windows line endings"* ]]
+    [[ "$output" == *"Fixed CRLF line endings"* ]]
     [[ "$output" == *"install.sh version "* ]]
     cmp "$module" "$REPO_ROOT/lib/install/logging.sh"
 }
@@ -31,7 +31,7 @@ REPO_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)"
 
     [ "$status" -eq 0 ]
     [[ "$output" == *"install.sh version "* ]]
-    [[ "$output" != *"Fixed Windows line endings"* ]]
+    [[ "$output" != *"Fixed CRLF line endings"* ]]
     cmp "$source_dir/original" "$source_dir/example.sh"
 }
 
@@ -40,12 +40,12 @@ REPO_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)"
     mkdir -p "$source_dir/lib"
     cp "$REPO_ROOT/uninstall.sh" "$source_dir/"
     cp -R "$REPO_ROOT/lib/install" "$source_dir/lib/"
-    printf '# Windows line ending\r\n# embedded\rreturn\n' > "$source_dir/example.sh"
+    printf '# CRLF line ending\r\n# embedded\rreturn\n' > "$source_dir/example.sh"
 
     run bash "$source_dir/uninstall.sh" --version
 
     [ "$status" -eq 0 ]
     [[ "$output" == *"uninstall.sh version "* ]]
-    printf '# Windows line ending\n# embedded\rreturn\n' > "$source_dir/expected"
+    printf '# CRLF line ending\n# embedded\rreturn\n' > "$source_dir/expected"
     cmp "$source_dir/expected" "$source_dir/example.sh"
 }

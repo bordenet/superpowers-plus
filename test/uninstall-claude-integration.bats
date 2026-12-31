@@ -186,20 +186,13 @@ PY
     [ -L "$HOME/.local/bin/sp-mine" ]
 }
 
-# Git Bash installs write wrapper scripts, not symlinks (lib/install/deploy.sh).
-# The wrapper single-quotes the script path, so the sweep must recognise that form.
-@test "uninstall --purge: removes sp-* wrapper scripts into the checkout, keeps others" {
-    local m="$HOME/.codex/superpowers-plus" b="$HOME/.local/bin"
-    printf '#!/usr/bin/env bash\n# superpowers-plus sp-* wrapper\nexec bash '"'"'%s/tools/sp-update.sh'"'"' "$@"\n' "$m" > "$b/sp-wrapped"
-    printf '#!/usr/bin/env bash\n# superpowers-plus sp-* wrapper\nexec bash '"'"'/elsewhere/sp-x.sh'"'"' "$@"\n' > "$b/sp-other-checkout"
-    printf '#!/usr/bin/env bash\necho mine\n' > "$b/sp-user-script"
-    run bash "$REPO_ROOT/uninstall.sh" --yes --purge
+@test "uninstall --purge preserves regular files sharing the sp- prefix" {
+    local f="$HOME/.local/bin/sp-user-script"
+    printf 'user command\n' > "$f"
+    run bash "$REPO_ROOT/uninstall.sh" --purge --yes
     [ "$status" -eq 0 ]
-    [ ! -e "$b/sp-wrapped" ]
-    [ -f "$b/sp-other-checkout" ]
-    [ -f "$b/sp-user-script" ]
+    [ "$(cat "$f")" = "user command" ]
 }
-
 
 # Regression (reviewer repro, 2026-09-21): matching a shipped hook path ANYWHERE
 # in the command deleted user hooks that merely mentioned one. Only the invoked
@@ -224,7 +217,7 @@ PY
 }
 
 # check_foreign_ecosystem: the SUPERPOWERS_ALLOW_FOREIGN_ECOSYSTEM=1 bypass
-# (used by install.ps1 -Force) must pass a foreign lock, and only that value.
+# must pass a foreign lock, and only that value.
 _foreign_check() {
     bash -c 'source "$1/lib/install/logging.sh"; source "$1/lib/install/deploy.sh"; check_foreign_ecosystem' _ "$REPO_ROOT"
 }

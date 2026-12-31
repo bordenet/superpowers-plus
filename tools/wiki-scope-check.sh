@@ -17,7 +17,7 @@
 #          wiki-scope-check.sh --help
 #
 # REQUIRES: bash 4+, curl, jq
-# PLATFORM: macOS, Linux, WSL2
+# PLATFORM: macOS, Linux
 # VERSION:  1.0.0
 # -----------------------------------------------------------------------------
 set -euo pipefail

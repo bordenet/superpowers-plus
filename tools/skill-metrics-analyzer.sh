@@ -7,7 +7,7 @@
 # USAGE: ./skill-metrics-analyzer.sh [--json]
 #        (no args)   Output markdown report
 #        --json      Output JSON format
-# PLATFORM: macOS, Linux, WSL (POSIX-compatible)
+# PLATFORM: macOS, Linux (POSIX-compatible)
 # VERSION: 1.0.0
 # -----------------------------------------------------------------------------
 set -euo pipefail

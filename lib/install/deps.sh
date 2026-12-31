@@ -72,7 +72,7 @@ install_dependency() {
             fi
             brew install "$pkg" || return 1
             ;;
-        linux|wsl)
+        linux)
             local SUDO
             SUDO=$(_sudo_prefix) || return 1
             case "$LINUX_DISTRO" in
@@ -97,20 +97,6 @@ install_dependency() {
                     return 1
                     ;;
             esac
-            ;;
-        windows)
-            local winget_id
-            case "$pkg" in
-                git) winget_id="Git.Git" ;;
-                node) winget_id="OpenJS.NodeJS.LTS" ;;
-                python3) winget_id="Python.Python.3.12" ;;
-                jq) winget_id="jqlang.jq" ;;
-                *) winget_id="$pkg" ;;
-            esac
-            log_error "Auto-install not supported from Git Bash."
-            log_error "Run install.ps1 from PowerShell (installs prerequisites via winget),"
-            log_error "or install manually: winget install --id $winget_id -e"
-            return 1
             ;;
         *)
             log_error "Unsupported platform: $PLATFORM"
@@ -143,11 +129,6 @@ check_dependencies() {
     fi
 
     log_warn "Missing dependencies: ${missing[*]}"
-
-    # Check if we can install automatically
-    if [[ "$PLATFORM" == "unknown" ]]; then
-        error_exit "Cannot auto-install on unknown platform. Please install: ${missing[*]}"
-    fi
 
     # Auto-accept or prompt for confirmation
     if [[ "$YES" == "true" ]]; then
@@ -200,7 +181,7 @@ check_node_version() {
         macos)
             log_warn "Run: brew upgrade node"
             ;;
-        linux|wsl)
+        linux)
             case "$LINUX_DISTRO" in
                 ubuntu|debian|pop|linuxmint)
                     log_warn "Ubuntu/Debian ship old Node.js. Install a modern version:"

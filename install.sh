@@ -12,15 +12,14 @@
 #        --force         Overwrite existing skills without prompting
 #        --upgrade       Pull latest changes before installing
 #        --version       Show version number
-# PLATFORM: macOS (Intel/Apple Silicon), Linux (Debian/Ubuntu, RHEL/Fedora, Arch), WSL,
-#           Windows via Git Bash (bootstrapped by install.ps1)
-# VERSION: 6.0.1
+# PLATFORM: macOS (Intel/Apple Silicon), Linux (Debian/Ubuntu, RHEL/Fedora, Arch)
+# VERSION: 7.0.0
 # ARCHITECTURE: This file is a thin orchestrator. Implementation lives in
 #               lib/install/*.sh modules, sourced in dependency order below.
 # -----------------------------------------------------------------------------
 set -euo pipefail
 
-VERSION="6.0.1"
+VERSION="7.0.0"
 
 # --- Shell & Bash Version Guard ---
 # Detect if accidentally run under /bin/sh, dash, zsh, etc.
@@ -82,11 +81,6 @@ if [[ -n "$_missing_cmds" ]]; then
         [[ "$_missing_cmds" == *git* ]]     && echo "║    xcode-select --install       (includes git)                  ║" >&2
         [[ "$_missing_cmds" == *node* ]]    && echo "║    brew install node            (or: https://nodejs.org)         ║" >&2
         [[ "$_missing_cmds" == *python3* ]] && echo "║    brew install python3                                          ║" >&2
-    elif [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" ]]; then
-        echo "║  Windows fix (PowerShell, from the repo root):                 ║" >&2
-        echo "║    powershell -ExecutionPolicy Bypass -File .\\install.ps1      ║" >&2
-        printf '║  %-62s║\n' "It installs python and jq via winget. If git or node is" \
-            "missing, it prints the winget command to run elevated." >&2
     else
         echo "║  Linux fix:                                                    ║" >&2
         [[ "$_missing_cmds" == *git* ]]     && echo "║    sudo apt install git         (or yum/dnf/apk)                 ║" >&2
@@ -98,11 +92,6 @@ if [[ -n "$_missing_cmds" ]]; then
     exit 1
 fi
 unset _missing_cmds _cmd
-
-# Windows Python defaults to the ANSI code page; skill files are UTF-8.
-if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" ]]; then
-    export PYTHONUTF8=1
-fi
 
 # Configuration
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -162,11 +151,10 @@ if ! [[ -t 0 ]]; then
     YES=true
 fi
 
-# Inspect and repair bytes before sourcing any modules. Git Bash's text tools
-# can disagree about carriage returns.
+# Repair CRLF before sourcing any installer modules.
 _crlf_repairs="$(cd "$SCRIPT_DIR" && python3 lib/install/repair-crlf.py)"
 if [[ "$_crlf_repairs" != 0 ]]; then
-    echo "[WARN] Fixed Windows line endings (CRLF → LF) in installer scripts."
+    echo "[WARN] Fixed CRLF line endings (CRLF → LF) in installer scripts."
     export _SPP_CRLF_RESTART=1
     exec "$BASH" "$SCRIPT_DIR/install.sh" "$@"
 fi
@@ -178,7 +166,7 @@ INSTALL_LIB_DIR="${SCRIPT_DIR}/lib/install"
 # shellcheck source=lib/install/logging.sh
 source "${INSTALL_LIB_DIR}/logging.sh"      # Colors, log_*, error_exit, create_dir
 # shellcheck source=lib/install/platform.sh
-source "${INSTALL_LIB_DIR}/platform.sh"      # detect_platform, detect_linux_distro, WSL checks
+source "${INSTALL_LIB_DIR}/platform.sh"      # detect_platform, detect_linux_distro
 # shellcheck source=lib/install/deps.sh
 source "${INSTALL_LIB_DIR}/deps.sh"          # check_dependencies, check_node_version
 # superpowers.sh removed — obra/superpowers folded into skills tree in v2.6.0

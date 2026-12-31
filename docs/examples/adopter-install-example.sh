@@ -3,7 +3,7 @@
 # Adopter Installer - Designed for non-technical users
 # 
 # USAGE: ./install.sh
-# PLATFORM: Ubuntu 20.04+, Debian 11+, WSL2
+# PLATFORM: Ubuntu 20.04+, Debian 11+
 # -----------------------------------------------------------------------------
 set -euo pipefail
 
